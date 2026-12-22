@@ -2,6 +2,8 @@
 
 package com.openvaas.vod;
 
+import java.util.List;
+
 /** Part of the OpenVOD contract. */
 public class CreateUploadVideoResponse {
     public String VideoId;
@@ -11,6 +13,15 @@ public class CreateUploadVideoResponse {
 
     /** Base64-encoded JSON containing the temporary upload token and expiry. */
     public String UploadAuth;
+
+    /** Expected file length when provided on the original upload request. */
+    public long FileSize;
+
+    /** On refresh, reuse parts only if both size and digest match the local slice. */
+    public java.util.List<UploadedPart> UploadedParts;
+
+    /** Request ID for tracing and support. */
+    public String RequestId;
 
     public CreateUploadVideoResponse videoId(String value) {
         this.VideoId = value;
@@ -24,6 +35,21 @@ public class CreateUploadVideoResponse {
 
     public CreateUploadVideoResponse uploadAuth(String value) {
         this.UploadAuth = value;
+        return this;
+    }
+
+    public CreateUploadVideoResponse fileSize(long value) {
+        this.FileSize = value;
+        return this;
+    }
+
+    public CreateUploadVideoResponse uploadedParts(java.util.List<UploadedPart> value) {
+        this.UploadedParts = value;
+        return this;
+    }
+
+    public CreateUploadVideoResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

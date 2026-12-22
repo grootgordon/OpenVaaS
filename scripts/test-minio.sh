@@ -25,7 +25,8 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "starting minio on 127.0.0.1:$PORT (data $DATA)"
-MINIO_ROOT_USER="$AK" MINIO_ROOT_PASSWORD="$SK" \
+# Supply the same pair to both the old and current MinIO environment names.
+MINIO_ACCESS_KEY="$AK" MINIO_SECRET_KEY="$SK" MINIO_ROOT_USER="$AK" MINIO_ROOT_PASSWORD="$SK" \
     "$MINIO_BIN" server "$DATA/data" --address "127.0.0.1:$PORT" >"$LOG" 2>&1 &
 MINIO_PID=$!
 
@@ -36,16 +37,14 @@ while [ "$i" -lt 50 ]; do
         break
     fi
     if ! kill -0 "$MINIO_PID" 2>/dev/null; then
-        echo "minio exited early:" >&2
-        cat "$LOG" >&2
+        echo "minio exited early. Check the binary and availability of port $PORT." >&2
         exit 1
     fi
     i=$((i + 1))
     sleep 0.2
 done
-if ! curl -sf -o /dev/null "http://127.0.0.1:$PORT/minio/health/live"; then
-    echo "minio did not become ready:" >&2
-    cat "$LOG" >&2
+if ! kill -0 "$MINIO_PID" 2>/dev/null || ! curl -sf -o /dev/null "http://127.0.0.1:$PORT/minio/health/live"; then
+    echo "minio did not become ready on port $PORT" >&2
     exit 1
 fi
 echo "minio is ready"

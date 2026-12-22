@@ -84,6 +84,7 @@ API 版本：`2017-03-21`。请求方式：HTTP POST（表单参数）或 GET（
 | `DeleteVideos` | 用户 | Deletes several videos. |
 | `DeleteVodDomain` | 用户 | Removes a CDN domain. |
 | `DeleteWatermark` | 用户 | Deletes a watermark template. |
+| `DescribeOperationLogs` | 用户 | Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked). |
 | `DescribeVodDomainConfigs` | 用户 | Queries the configuration of a domain. |
 | `DescribeVodDomainUsageData` | 用户 | Queries hourly traffic of a domain. |
 | `DescribeVodPlayerAccessKey` | 用户 | Returns the play key used for URL authentication. |
@@ -103,18 +104,22 @@ API 版本：`2017-03-21`。请求方式：HTTP POST（表单参数）或 GET（
 | `GetVideoInfos` | 用户 | Queries several videos. |
 | `GetVideoPlayAuth` | 用户 | Returns a PlayAuth token for player SDKs. |
 | `GetVodDomain` | 用户 | Queries a CDN domain. |
+| `GetVodOverview` | 用户 | Returns current account inventory, activity, quotas and consumption. |
 | `GetWatermark` | 用户 | Queries a watermark template. |
 | `ListAttachedFiles` | 用户 | Lists attached files. |
 | `ListImages` | 用户 | Lists images. |
-| `ListSnapshotJob` | 用户 | Lists the snapshot jobs of a video. |
-| `ListTranscodeTask` | 用户 | Lists the transcode tasks of a video. |
+| `ListSnapshotJob` | 用户 | Lists snapshot jobs, optionally filtered by video. |
+| `ListTranscodeTask` | 用户 | Lists transcode tasks, optionally filtered by video. |
 | `ListTranscodeTemplateGroups` | 用户 | Lists transcode template groups. |
+| `ListURLUploadJobs` | 用户 | Lists URL pull jobs, omitting query parameters from source URLs. |
 | `ListVideos` | 用户 | Lists videos. |
+| `ListVodCallbacks` | 用户 | Lists event deliveries for this account without their payloads. |
 | `ListVodDomain` | 用户 | Lists CDN domains. |
 | `ListWatermark` | 用户 | Lists watermark templates. |
 | `PreloadVodObjectCaches` | 用户 | Preloads objects into edge caches. |
 | `RefreshUploadVideo` | 用户 | Issues a new upload credential for a pending video. |
 | `RefreshVodObjectCaches` | 用户 | Refreshes cached objects (File) or purges a directory (Directory). |
+| `RetryVodCallback` | 用户 | Requeues one failed callback at the current endpoint with its original event ID. |
 | `SearchMedia` | 用户 | Searches media by keyword (Title, or the Match parameter) with optional status and category filters. |
 | `SetMessageCallback` | 用户 | Configures the callback endpoint of the user. |
 | `SetVodPlayerAccessKey` | 用户 | Rotates the play key used for URL authentication. |

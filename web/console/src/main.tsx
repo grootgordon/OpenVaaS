@@ -34,10 +34,22 @@ import {
   UserOutlined,
 } from '@ant-design/icons'
 import Login, { Brand } from './Login'
-import { Context, date, labels, post, type Session, type Action, type Row, type Call } from './api'
+import {
+  Context,
+  isVod,
+  service,
+  date,
+  labels,
+  post,
+  type Session,
+  type Action,
+  type Row,
+  type Call,
+} from './api'
 import { Resource, Details, Dashboard } from './Resources'
 import { Editor, Explorer, type Edit } from './Forms'
 import './style.css'
+import { VodPage, vodNav } from './Vod'
 
 const nav = [
   {
@@ -94,7 +106,7 @@ function Workspace({ session, logout }: { session: Session; logout: () => void }
     window.addEventListener('hashchange', change)
     return () => window.removeEventListener('hashchange', change)
   }, [])
-  const items = nav
+  const items = (isVod ? vodNav : nav)
     .map(({ title, items }) => ({
       type: 'group' as const,
       label: title,
@@ -134,6 +146,7 @@ function Workspace({ session, logout }: { session: Session; logout: () => void }
     <>
       <div className="mast">
         <Brand />
+        {isVod && <span className="vod-label">VOD</span>}
       </div>
       <Menu
         mode="inline"
@@ -200,7 +213,7 @@ function Workspace({ session, logout }: { session: Session; logout: () => void }
             icon={<MenuOutlined />}
             onClick={() => setMobile(true)}
           />
-          <Breadcrumb items={[{ title: 'MPS' }, { title: group.label }, { title: current.label }]} />
+          <Breadcrumb items={[{ title: service }, { title: group.label }, { title: current.label }]} />
           <div className="account">
             <Tooltip title="刷新数据">
               <Button
@@ -253,7 +266,9 @@ function Workspace({ session, logout }: { session: Session; logout: () => void }
               </Button>
             </div>
           )}
-          {current.key === 'overview' ? (
+          {isVod && !['users', 'keys', 'explorer', 'audit'].includes(current.key) ? (
+            <VodPage key={current.key} page={current.key} title={current.label} />
+          ) : current.key === 'overview' ? (
             <Dashboard />
           ) : current.key === 'explorer' ? (
             <Explorer />

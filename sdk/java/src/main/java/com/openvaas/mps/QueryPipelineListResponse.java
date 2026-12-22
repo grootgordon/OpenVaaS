@@ -8,8 +8,16 @@ import java.util.List;
 public class QueryPipelineListResponse {
     public java.util.List<PipelineInfo> PipelineList;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public QueryPipelineListResponse pipelineList(java.util.List<PipelineInfo> value) {
         this.PipelineList = value;
+        return this;
+    }
+
+    public QueryPipelineListResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

@@ -20,7 +20,7 @@ var (
 	reColumnConst = regexp.MustCompile("(?s)(?:const|var)\\s+(\\w+)\\s*=\\s*`([^`]*)`")
 	// The table may be a literal name, the "%s" of a fmt.Sprintf, or a
 	// backtick expression such as `+s.table+`.
-	reInsert    = regexp.MustCompile("(?is)INSERT\\s+INTO\\s+([A-Za-z_]\\w*|%s|`[^`]*`)\\s*\\(([^)]*)\\)\\s*VALUES")
+	reInsert    = regexp.MustCompile("(?is)INSERT\\s+INTO\\s+([A-Za-z_]\\w*|%s|`[^`]*`)\\s*\\(([^)]*)\\)\\s*(?:VALUES|SELECT\\b)")
 	reInsertAny = regexp.MustCompile(`(?i)INSERT\s+INTO\s`)
 	reConstRef  = regexp.MustCompile("^`\\s*\\+\\s*(\\w+)\\s*\\+\\s*`$")
 )

@@ -54,6 +54,7 @@ func registries() (*openapi.Server, *openapi.Server, *openapi.Server) {
 
 	vodSrv := openapi.NewServer("VOD", vod.APIVersion, nil)
 	vod.RegisterActions(vodSrv, nil)
+	audit.RegisterActions(vodSrv, nil)
 
 	idSrv := openapi.NewServer("Identity", identity.AdminVersion, nil)
 	identity.RegisterAdminActions(idSrv, nil, nil)
@@ -74,20 +75,13 @@ func generateIdentity(root string, srv *openapi.Server) {
 	writeFile(filepath.Join(root, "docs/contract/identity.json"), func() []byte { return raw })
 	admin := contract.BuildIdentityAdmin(srv, docs)
 	for _, a := range []*contract.Document{contract.BuildPublic(srv, docs), admin} {
-		name := strings.ToLower(a.Service)
-		api, err := contract.OpenAPI(a)
-		if err != nil {
-			log.Fatal(err)
-		}
-		writeFile(filepath.Join(root, "docs/openapi", name+".openapi.json"), func() []byte { return api })
-		writeFile(filepath.Join(root, "sdk/typescript/src", name+"-types.ts"), func() []byte { return contract.TypeScript(a) })
-		writeFile(filepath.Join(root, "sdk/typescript/src", name+".ts"), func() []byte { return contract.TypeScriptSDK(a) })
+		generateClients(root, a)
 	}
 }
 
 func generate(root string, srv *openapi.Server) {
 	name := strings.ToLower(srv.Service)
-	docs, err := contract.LoadDocs(root, "internal/"+name, "pkg/ffmpeg", "pkg/openapi")
+	docs, err := contract.LoadDocs(root, "internal/"+name, "pkg/ffmpeg", "pkg/openapi", "pkg/audit")
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -98,12 +92,17 @@ func generate(root string, srv *openapi.Server) {
 	writeFile(filepath.Join(root, "docs", "contract", name+".json"), func() []byte { return snapshot })
 
 	doc := contract.BuildPublic(srv, docs)
+	generateClients(root, doc)
+}
+
+func generateClients(root string, doc *contract.Document) {
+	name := strings.ToLower(doc.Service)
 	openapi, err := contract.OpenAPI(doc)
 	if err != nil {
 		log.Fatal(err)
 	}
 	writeFile(filepath.Join(root, "docs", "openapi", name+".openapi.json"), func() []byte { return openapi })
-	writeFile(filepath.Join(root, "docs", "api", "API-"+srv.Service+"-REFERENCE.md"), func() []byte { return contract.Markdown(doc) })
+	writeFile(filepath.Join(root, "docs", "api", "API-"+doc.Service+"-REFERENCE.md"), func() []byte { return contract.Markdown(doc) })
 	// Keep the original filenames for existing MPS imports.
 	prefix := ""
 	if name != "mps" {
@@ -122,7 +121,7 @@ func generate(root string, srv *openapi.Server) {
 	for path, content := range contract.JavaSDK(doc) {
 		writeFile(filepath.Join(root, "sdk", "java", "src", "main", "java", path), func() []byte { return content })
 	}
-	fmt.Printf("%s contract: %d public typed actions\n", srv.Service, len(doc.Actions))
+	fmt.Printf("%s contract: %d public typed actions\n", doc.Service, len(doc.Actions))
 }
 
 func writeFile(path string, content func() []byte) {

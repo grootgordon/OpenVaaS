@@ -1,8 +1,9 @@
 # OpenVaaS on containers.
 #
-#   docker compose -f deploy/docker-compose.yaml --profile quickstart up --build
-#       One container running MPS + worker + VOD + edge with the local
-#       filesystem object store. No external dependency besides FFmpeg.
+#   docker compose -f deploy/docker-compose.yaml --profile quickstart up --build openvaas
+#       Select only openvaas to avoid starting services on the same ports.
+#       Compose reads all environment variables. Use deploy/quickstart.yaml
+#       to run the single-container demo without a production .env file.
 #
 #   docker compose -f deploy/docker-compose.yaml up --build
 #       The platform topology: MySQL, Redis and MinIO as infrastructure,
@@ -23,13 +24,22 @@
 
 name: openvaas
 
-x-openvaas-env: &openvaas-env
+x-app-health: &app-health
+  interval: 5s
+  timeout: 4s
+  retries: 24
+  start_period: 10s
+
+x-storage-env: &storage-env
   # Object store (S3 compatible). Defaults to the bundled MinIO.
   OPENVAAS_S3_ENDPOINT: "${OPENVAAS_S3_ENDPOINT:-minio:9000}"
   OPENVAAS_S3_REGION: "${OPENVAAS_S3_REGION:-us-east-1}"
   OPENVAAS_S3_ACCESS_KEY: "${OPENVAAS_S3_ACCESS_KEY:-minioadmin}"
   OPENVAAS_S3_SECRET_KEY: "${OPENVAAS_S3_SECRET_KEY:-minioadmin}"
   OPENVAAS_S3_USE_SSL: "${OPENVAAS_S3_USE_SSL:-false}"
+
+x-worker-env: &worker-env
+  <<: *storage-env
   # Database. sqlite (default) keeps the zero-dependency path; set
   # OPENVAAS_DB_DRIVER=mysql to use the MySQL 5.7 container below. The DSN
   # default matches the container's default root password — development only.
@@ -42,17 +52,25 @@ x-openvaas-env: &openvaas-env
   OPENVAAS_REDIS_ADDR: "${OPENVAAS_REDIS_ADDR:-redis:6379}"
   OPENVAAS_REDIS_PASSWORD: "${OPENVAAS_REDIS_PASSWORD:-}"
   OPENVAAS_REDIS_TLS: "${OPENVAAS_REDIS_TLS:-false}"
-  # Secrets
+  OPENVAAS_WORKER_CAPABILITY: "${OPENVAAS_WORKER_CAPABILITY:-}"
+  OPENVAAS_WORKER_LABEL_KEY: "${OPENVAAS_WORKER_LABEL_KEY:-}"
+  OPENMPS_SERVICE_AK: "${OPENMPS_SERVICE_AK:-openmps-service}"
   OPENVAAS_MASTER_KEY: "${OPENVAAS_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
+
+x-control-env: &control-env
+  <<: *worker-env
   OPENVAAS_ROOT_AK: "${OPENVAAS_ROOT_AK:-openvaas-root}"
   OPENVAAS_ROOT_SK: "${OPENVAAS_ROOT_SK:?set OPENVAAS_ROOT_SK}"
-  OPENMPS_SERVICE_AK: "${OPENMPS_SERVICE_AK:-openmps-service}"
   OPENMPS_SERVICE_SK: "${OPENMPS_SERVICE_SK:?set OPENMPS_SERVICE_SK}"
+  OPENVAAS_DEMO_ENABLED: "${OPENVAAS_DEMO_ENABLED:-false}"
   OPENVAAS_DEMO_AK: "${OPENVAAS_DEMO_AK:-openvaas-demo}"
-  OPENVAAS_DEMO_SK: "${OPENVAAS_DEMO_SK:?set OPENVAAS_DEMO_SK}"
+  OPENVAAS_DEMO_SK: "${OPENVAAS_DEMO_SK:-}"
+
+x-vod-env: &vod-env
+  <<: *control-env
   OPENVAAS_INTERNAL_TOKEN: "${OPENVAAS_INTERNAL_TOKEN:?set OPENVAAS_INTERNAL_TOKEN}"
   OPENMPS_CALLBACK_SECRET: "${OPENMPS_CALLBACK_SECRET:?set OPENMPS_CALLBACK_SECRET}"
-  # VOD only (ignored by the other services)
+  OPENVOD_REDIS_ADDR: "${OPENVOD_REDIS_ADDR:-${OPENVAAS_REDIS_ADDR:-redis:6379}}"
   OPENVOD_PUBLIC_ENDPOINT: "${OPENVOD_PUBLIC_ENDPOINT:-http://localhost:8080}"
   OPENVOD_CNAME_SUFFIX: "${OPENVOD_CNAME_SUFFIX:-openvod.local}"
   OPENVOD_PLAYBACK_PORT: "${OPENVOD_PLAYBACK_PORT:-8082}"
@@ -64,6 +82,9 @@ services:
     environment:
       MYSQL_ROOT_PASSWORD: "${OPENVAAS_MYSQL_ROOT_PASSWORD:-openvaas-dev-root}"
       MYSQL_DATABASE: openvaas
+      # Optional application account scoped to the bundled database.
+      MYSQL_USER: "${OPENVAAS_MYSQL_USER:-}"
+      MYSQL_PASSWORD: "${OPENVAAS_MYSQL_PASSWORD:-}"
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_bin
@@ -117,11 +138,22 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    command: ["openvaas", "serve", "--data", "/var/lib/openvaas"]
+    command: ["openvaas", "serve", "--data", "/var/lib/openvaas", "--vod-listen", ":8080", "--mps-listen", ":8090", "--edge-listen", ":8082"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null http://127.0.0.1:8080/healthz &&
+          wget -q -O /dev/null http://127.0.0.1:8090/healthz &&
+          wget -q -O /dev/null http://127.0.0.1:8082/healthz
+      interval: 5s
+      timeout: 4s
+      retries: 24
+      start_period: 10s
     ports:
-      - "8080:8080"   # VOD OpenAPI, upload gateway, console, player
-      - "8082:8082"   # CDN edge (routes by Host)
-      - "8090:8090"   # MPS OpenAPI
+      - "127.0.0.1:8080:8080"   # VOD OpenAPI, upload gateway, console, player
+      - "127.0.0.1:8082:8082"   # CDN edge (routes by Host)
+      - "127.0.0.1:8090:8090"   # MPS OpenAPI
     volumes:
       - openvaas-data:/var/lib/openvaas
     restart: unless-stopped
@@ -132,13 +164,16 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     command: ["openmps", "-config", "/etc/openvaas/mps.yaml"]
-    environment: *openvaas-env
+    healthcheck:
+      <<: *app-health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/healthz"]
+    environment: *control-env
     volumes:
       - ./config/mps.yaml:/etc/openvaas/mps.yaml:ro
       - mps-data:/var/lib/openvaas
       - identity-data:/var/lib/openvaas/identity   # shared with vod (SQLite identity)
     ports:
-      - "8090:8090"
+      - "${OPENVAAS_BIND_HOST:-127.0.0.1}:8090:8090"
     depends_on:
       minio:
         condition: service_healthy
@@ -154,14 +189,17 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     command: ["openmps-worker", "-config", "/etc/openvaas/mps.yaml", "-concurrency", "2"]
-    environment: *openvaas-env
+    healthcheck:
+      <<: *app-health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8091/healthz"]
+    environment: *worker-env
     volumes:
       - ./config/mps.yaml:/etc/openvaas/mps.yaml:ro
       - mps-data:/var/lib/openvaas          # shares the job database with mps
       - identity-data:/var/lib/openvaas/identity
     depends_on:
       mps:
-        condition: service_started
+        condition: service_healthy
       minio:
         condition: service_healthy
       mysql:
@@ -175,16 +213,21 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     command: ["openvod", "-config", "/etc/openvaas/vod.yaml"]
-    environment: *openvaas-env
+    healthcheck:
+      <<: *app-health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+    environment: *vod-env
     volumes:
       - ./config/vod.yaml:/etc/openvaas/vod.yaml:ro
       - vod-data:/var/lib/openvaas
       - identity-data:/var/lib/openvaas/identity   # shared with mps (SQLite identity)
     ports:
-      - "8080:8080"
+      - "${OPENVAAS_BIND_HOST:-127.0.0.1}:8080:8080"
     depends_on:
       mps:
-        condition: service_started
+        condition: service_healthy
+      redis:
+        condition: service_healthy
       minio:
         condition: service_healthy
       mysql:
@@ -196,15 +239,20 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     command: ["openvaas-edge", "-config", "/etc/openvaas/edge.yaml"]
-    environment: *openvaas-env
+    healthcheck:
+      <<: *app-health
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+    environment:
+      <<: *storage-env
+      OPENVAAS_INTERNAL_TOKEN: "${OPENVAAS_INTERNAL_TOKEN:?set OPENVAAS_INTERNAL_TOKEN}"
     volumes:
       - ./config/edge.yaml:/etc/openvaas/edge.yaml:ro
       - edge-cache:/var/lib/openvaas
     ports:
-      - "8082:8080"
+      - "${OPENVAAS_BIND_HOST:-127.0.0.1}:8082:8080"
     depends_on:
       vod:
-        condition: service_started
+        condition: service_healthy
       minio:
         condition: service_healthy
     restart: unless-stopped

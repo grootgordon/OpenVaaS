@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grootgordon/OpenVaaS/pkg/identity"
 	"github.com/grootgordon/OpenVaaS/pkg/idgen"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
@@ -71,6 +72,15 @@ func (s *Service) AddDomain(ctx context.Context, tenantID int64, name, sourceTyp
 	if !domainPattern.MatchString(name) || len(name) > 128 {
 		return nil, openapi.InvalidParameter("DomainName %q is not a valid domain name", name)
 	}
+	// Reserve automatically allocated hostnames, including those belonging
+	// to accounts that have yet to provision their first resource.
+	suffix := "." + s.cfg.CDN.CNAMESuffix
+	if strings.HasPrefix(name, s.cfg.CDN.DomainPrefix) && strings.HasSuffix(name, suffix) {
+		digits := strings.TrimSuffix(strings.TrimPrefix(name, s.cfg.CDN.DomainPrefix), suffix)
+		if digits != "" && strings.Trim(digits, "0123456789") == "" && digits != fmt.Sprint(tenantID) {
+			return nil, openapi.Forbidden("this playback domain is reserved for a different account")
+		}
+	}
 	if sourceType == "" {
 		sourceType = "oss"
 	}
@@ -78,8 +88,8 @@ func (s *Service) AddDomain(ctx context.Context, tenantID int64, name, sourceTyp
 		return nil, openapi.InvalidParameter("SourceType must be oss or self")
 	}
 	if sourceType == "self" {
-		if !strings.HasPrefix(originAddress, "http://") && !strings.HasPrefix(originAddress, "https://") {
-			return nil, openapi.InvalidParameter("OriginAddress must be an http(s) URL for self-hosted origins")
+		if _, err := s.checkURL(ctx, "OriginAddress", originAddress); err != nil {
+			return nil, err
 		}
 	}
 	if _, err := s.store.GetDomainAny(ctx, name); err == nil {
@@ -94,34 +104,33 @@ func (s *Service) AddDomain(ctx context.Context, tenantID int64, name, sourceTyp
 		DomainName: name, TenantID: tenantID, CNAME: name + "." + s.cfg.CDN.CNAMESuffix, Status: "Enabled",
 		SourceType: sourceType, OriginAddress: originAddress, Description: description,
 	}
-	if err := s.store.CreateDomain(ctx, d); err != nil {
-		return nil, err
-	}
 	defaults := map[string]string{
 		FnCacheExpired:      defaultCacheExpired,
 		FnURLAuth:           `{"type":"a","ttl":3600}`,
 		FnCORS:              "on",
 		FnIgnoreQueryString: "off",
 	}
-	for fn, cfg := range defaults {
-		if err := s.store.SetDomainConfig(ctx, name, fn, cfg); err != nil {
-			return nil, err
-		}
+	if err := s.store.createDomain(ctx, d, defaults); err != nil {
+		return nil, err
 	}
 	return d, nil
 }
 
 func (s *Service) ensureDefaultDomain(ctx context.Context, tenantID int64) error {
 	name := fmt.Sprintf("%s%d.%s", s.cfg.CDN.DomainPrefix, tenantID, s.cfg.CDN.CNAMESuffix)
-	if _, err := s.store.GetDomainAny(ctx, name); err == nil {
+	if d, err := s.store.GetDomainAny(ctx, name); err == nil {
+		if d.TenantID != tenantID {
+			return openapi.Conflict("EntityAlreadyExists.Domain", "reserved playback domain is unavailable")
+		}
 		return nil
 	} else if !isNotFoundCode(err, "InvalidDomainName.NotFound") {
 		return err
 	}
 	if _, err := s.AddDomain(ctx, tenantID, name, "oss", "", "default playback domain"); err != nil {
 		if openapi.IsCode(err, "EntityAlreadyExists.Domain") {
-			s.logger.Warn("vod: default playback domain is taken by another user", "domain", name)
-			return nil
+			if _, getErr := s.store.GetDomain(ctx, tenantID, name); getErr == nil {
+				return nil
+			}
 		}
 		return err
 	}
@@ -154,8 +163,10 @@ func (s *Service) UpdateDomain(ctx context.Context, tenantID int64, name, source
 	default:
 		return nil, openapi.InvalidParameter("DomainStatus must be enabled or disabled")
 	}
-	if d.SourceType == "self" && !strings.HasPrefix(d.OriginAddress, "http://") && !strings.HasPrefix(d.OriginAddress, "https://") {
-		return nil, openapi.InvalidParameter("OriginAddress must be an http(s) URL for self-hosted origins")
+	if d.SourceType == "self" {
+		if _, err := s.checkURL(ctx, "OriginAddress", d.OriginAddress); err != nil {
+			return nil, err
+		}
 	}
 	if err := s.store.UpdateDomain(ctx, d); err != nil {
 		return nil, err
@@ -220,8 +231,8 @@ func validateFunction(name, value string) error {
 		default:
 			return openapi.InvalidParameter("url_auth type must be a, b or c")
 		}
-		if v.TTL < 0 {
-			return openapi.InvalidParameter("url_auth ttl must not be negative")
+		if v.TTL < 0 || v.TTL > 365*86400 {
+			return openapi.InvalidParameter("url_auth ttl must be between 0 and 31536000 seconds")
 		}
 	case FnIgnoreQueryString, FnCORS:
 		if value != "on" && value != "off" {
@@ -232,8 +243,8 @@ func validateFunction(name, value string) error {
 		if err := json.Unmarshal([]byte(value), &m); err != nil {
 			return openapi.InvalidParameter("set_resp_header must be a JSON object of header name / value pairs")
 		}
-		for k := range m {
-			if k == "" || strings.ContainsAny(k, ":\r\n") {
+		for k, value := range m {
+			if k == "" || strings.ContainsAny(k, ":\r\n") || strings.ContainsAny(value, "\r\n") {
 				return openapi.InvalidParameter("set_resp_header contains an invalid header name")
 			}
 		}
@@ -259,11 +270,7 @@ func (s *Service) SetDomainConfigs(ctx context.Context, tenantID int64, domainNa
 	if len(functions) == 0 {
 		return openapi.MissingParameter("Functions")
 	}
-	for _, name := range domainNames {
-		if _, err := s.store.GetDomain(ctx, tenantID, name); err != nil {
-			return err
-		}
-	}
+	changes := make(map[string]string)
 	for _, f := range functions {
 		if len(f.FunctionArgs) == 0 {
 			return openapi.InvalidParameter("each function requires at least one argument")
@@ -274,28 +281,23 @@ func (s *Service) SetDomainConfigs(ctx context.Context, tenantID int64, domainNa
 		if name == "status" && len(f.FunctionArgs) > 1 {
 			// {argName: status, argValue: off}, {argName: <function>, argValue: <config>}
 			name, value = f.FunctionArgs[1].ArgName, f.FunctionArgs[1].ArgValue
+			if strings.EqualFold(arg.ArgValue, "off") {
+				value = ""
+			}
 		}
 		if name == "status" {
 			return openapi.InvalidParameter("function name is missing")
 		}
 		if value == "" || strings.EqualFold(value, "off") {
-			for _, d := range domainNames {
-				if err := s.store.DeleteDomainConfig(ctx, d, name); err != nil {
-					return err
-				}
-			}
+			changes[name] = ""
 			continue
 		}
 		if err := validateFunction(name, value); err != nil {
 			return err
 		}
-		for _, d := range domainNames {
-			if err := s.store.SetDomainConfig(ctx, d, name, value); err != nil {
-				return err
-			}
-		}
+		changes[name] = value
 	}
-	return nil
+	return s.store.setDomainConfigs(ctx, tenantID, domainNames, changes)
 }
 
 // DomainConfigDTO is the API representation of one configuration function.
@@ -310,7 +312,7 @@ func (s *Service) DescribeDomainConfigs(ctx context.Context, tenantID int64, dom
 	if _, err := s.store.GetDomain(ctx, tenantID, domainName); err != nil {
 		return nil, err
 	}
-	configs, err := s.store.ListDomainConfigs(ctx, domainName)
+	configs, err := s.store.ListDomainConfigs(ctx, tenantID, domainName)
 	if err != nil {
 		return nil, err
 	}
@@ -395,10 +397,22 @@ func (s *Service) EdgeDomains(ctx context.Context) ([]EdgeDomain, int64, error) 
 			OriginAddress: d.OriginAddress, CacheExpired: []edgeCacheRule{}, ResponseHeaders: map[string]string{},
 			URLAuth: edgeURLAuth{Type: AuthTypeA},
 		}
-		if st, err := s.store.GetSettings(ctx, d.TenantID); err == nil {
-			ed.Bucket, ed.Store = st.Bucket, st.Store
+		account, err := s.ident.GetTenant(ctx, d.TenantID)
+		if openapi.IsCode(err, "EntityNotExists.User") {
+			continue
 		}
-		configs, err := s.store.ListDomainConfigs(ctx, d.DomainName)
+		if err != nil {
+			return nil, 0, err
+		}
+		if account.Status != identity.StatusActive || account.Role != identity.RoleUser {
+			ed.Status = "Disabled"
+		}
+		st, err := s.store.GetSettings(ctx, d.TenantID)
+		if err != nil {
+			return nil, 0, err
+		}
+		ed.Bucket, ed.Store = st.Bucket, st.Store
+		configs, err := s.store.ListDomainConfigs(ctx, d.TenantID, d.DomainName)
 		if err != nil {
 			return nil, 0, err
 		}
@@ -410,13 +424,9 @@ func (s *Service) EdgeDomains(ctx context.Context) ([]EdgeDomain, int64, error) 
 					ed.CacheExpired = rules
 				}
 			case FnURLAuth:
-				var v struct {
-					Type string `json:"type"`
-					Key  string `json:"key"`
-					TTL  int64  `json:"ttl"`
-				}
-				if json.Unmarshal([]byte(c.Config), &v) == nil && v.Type != "" {
-					ed.URLAuth = edgeURLAuth{Enabled: true, Type: strings.ToLower(v.Type), Key: v.Key, Timeout: v.TTL}
+				ed.URLAuth, err = decodeURLAuth(c.Config, st.PlayKey)
+				if err != nil {
+					return nil, 0, err
 				}
 			case FnRefererWhiteList:
 				var v struct {
@@ -444,11 +454,6 @@ func (s *Service) EdgeDomains(ctx context.Context) ([]EdgeDomain, int64, error) 
 						ed.ResponseHeaders[k] = v
 					}
 				}
-			}
-		}
-		if ed.URLAuth.Enabled && ed.URLAuth.Key == "" {
-			if st, err := s.store.GetSettings(ctx, d.TenantID); err == nil {
-				ed.URLAuth.Key = st.PlayKey
 			}
 		}
 		out = append(out, ed)
@@ -493,7 +498,7 @@ func parseObjectPath(p string) (domain, objectPath string) {
 	if !strings.HasPrefix(p, "/") {
 		p = "/" + p
 	}
-	return "*", p
+	return "", p
 }
 
 func (s *Service) createRefreshTask(ctx context.Context, tenantID int64, taskType, objectPath string) (*RefreshTask, error) {
@@ -501,16 +506,16 @@ func (s *Service) createRefreshTask(ctx context.Context, tenantID int64, taskTyp
 		return nil, openapi.MissingParameter("ObjectPath")
 	}
 	domain, p := parseObjectPath(objectPath)
-	if domain != "*" {
-		if _, err := s.store.GetDomain(ctx, tenantID, domain); err != nil {
-			return nil, err
-		}
+	if domain == "*" || p == "" || !strings.HasPrefix(p, "/") {
+		return nil, openapi.InvalidParameter("ObjectPath must be a URL or path")
 	}
-	t := &RefreshTask{TaskID: idgen.Hex(16), TenantID: tenantID, TaskType: taskType, DomainName: domain, ObjectPath: p, Status: "Pending"}
-	if err := s.store.CreateRefreshTask(ctx, t); err != nil {
+	d, err := s.resolveDomain(ctx, tenantID, domain)
+	if err != nil {
 		return nil, err
 	}
-	if err := s.store.CreateEdgeTask(ctx, &EdgeTask{RefreshTaskID: t.TaskID, Type: taskType, DomainName: domain, ObjectPath: p}); err != nil {
+	domain = d.DomainName
+	t := &RefreshTask{TaskID: idgen.Hex(16), TenantID: tenantID, TaskType: taskType, DomainName: domain, ObjectPath: p, Status: "Pending"}
+	if err := s.store.CreateRefreshTask(ctx, t); err != nil {
 		return nil, err
 	}
 	return t, nil
@@ -591,7 +596,7 @@ func (s *Service) DomainUsage(ctx context.Context, tenantID int64, domainName st
 	if start.IsZero() {
 		start = end.Add(-24 * time.Hour)
 	}
-	usage, err := s.store.ListDomainUsage(ctx, domainName, start, end)
+	usage, err := s.store.ListDomainUsage(ctx, tenantID, domainName, start, end)
 	if err != nil {
 		return nil, err
 	}

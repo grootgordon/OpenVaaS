@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class UpdateWatermarkTemplateResponse {
     public WatermarkTemplate WatermarkTemplate;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public UpdateWatermarkTemplateResponse watermarkTemplate(WatermarkTemplate value) {
         this.WatermarkTemplate = value;
+        return this;
+    }
+
+    public UpdateWatermarkTemplateResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

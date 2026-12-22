@@ -1,5 +1,7 @@
 # openvaas-edge in containers, backed by the same S3 compatible object store.
 
+# For tenant-supplied origins only. Keep disabled on shared installations.
+allow_private_origins: false
 server:
   listen: ":8080"
 

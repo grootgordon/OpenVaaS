@@ -91,10 +91,21 @@ func NewNonceStore(c redis.UniversalClient, prefix string) *NonceStore {
 	return &NonceStore{c: c, prefix: prefix, fallback: openapi.NewMemoryNonceStore()}
 }
 
+// NewRequiredNonceStore rejects authenticated calls if shared state is
+// unavailable. A per-process fallback cannot enforce a cross-replica window.
+func NewRequiredNonceStore(c redis.UniversalClient, prefix string) *NonceStore {
+	store := NewNonceStore(c, prefix)
+	store.fallback = nil
+	return store
+}
+
 // CheckAndSet records the nonce and reports whether it was already used.
 func (s *NonceStore) CheckAndSet(ctx context.Context, nonce string, ttl time.Duration) (bool, error) {
 	set, err := s.c.SetNX(ctx, s.prefix+nonce, 1, ttl).Result()
 	if err != nil {
+		if s.fallback == nil {
+			return false, errors.New("shared nonce store is unavailable")
+		}
 		return s.fallback.CheckAndSet(ctx, nonce, ttl)
 	}
 	return !set, nil

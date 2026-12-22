@@ -25,6 +25,8 @@ export interface CreateAccessKeyRequest {
 export interface CreateAccessKeyResponse {
   /** AccessKey is the created key. Its secret is only returned here. */
   AccessKey: AccessKeyDTO;
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 export interface DeleteAccessKeyRequest {
@@ -33,6 +35,8 @@ export interface DeleteAccessKeyRequest {
 }
 
 export interface DeleteAccessKeyResponse {
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 export interface ListAccessKeysRequest {
@@ -41,6 +45,8 @@ export interface ListAccessKeysRequest {
 export interface ListAccessKeysResponse {
   /** AccessKeys are the keys of the user. */
   AccessKeys?: AccessKeyDTO[];
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 export interface UpdateAccessKeyRequest {
@@ -51,6 +57,8 @@ export interface UpdateAccessKeyRequest {
 }
 
 export interface UpdateAccessKeyResponse {
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 /** Every action with its request and response type. */

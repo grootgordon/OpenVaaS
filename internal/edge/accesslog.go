@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"sync"
@@ -43,7 +44,7 @@ func newAccessLogger(path string) (*accessLogger, error) {
 	if path == "" {
 		return &accessLogger{w: os.Stdout, enc: json.NewEncoder(os.Stdout)}, nil
 	}
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return nil, fmt.Errorf("edge: access log: %w", err)
 	}
@@ -95,21 +96,33 @@ func (w *responseRecorder) Flush() {
 
 func (w *responseRecorder) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
-// accessLog records the request, accounts usage and updates the edge
-// metrics once the handler is done.
+func logReferer(value string) string {
+	u, err := url.Parse(value)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	u.User = nil
+	u.RawQuery = ""
+	u.ForceQuery = false
+	u.Fragment = ""
+	return u.String()
+}
+
+// accessLog records the request and accounts usage after the handler returns.
 func (s *Server) accessLog() httpx.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
+			host := hostOnly(r.Host)
+			d := s.lookupDomain(host)
 			rec := &responseRecorder{ResponseWriter: w}
 			next.ServeHTTP(rec, r)
 			if rec.status == 0 {
 				rec.status = http.StatusOK
 			}
 			now := s.now()
-			host := hostOnly(r.Host)
 			domain := ""
-			if d := s.lookupDomain(host); d != nil {
+			if d != nil {
 				domain = d.DomainName
 			}
 			cache := rec.Header().Get("X-Cache")
@@ -119,7 +132,7 @@ func (s *Server) accessLog() httpx.Middleware {
 				if cache == cacheHit || cache == cacheRevalidated {
 					hit = rec.bytes
 				}
-				s.usage.add(domain, now, rec.bytes, hit)
+				s.usage.add(d.TenantId, domain, now, rec.bytes, hit)
 				s.metrics.Inc("openvaas_edge_requests_total", "Edge requests by domain and status", 1, "domain", domain, "status", status)
 				s.metrics.Inc("openvaas_edge_bytes_total", "Body bytes sent to clients by domain", float64(rec.bytes), "domain", domain)
 			}
@@ -134,19 +147,20 @@ func (s *Server) accessLog() httpx.Middleware {
 				s.metrics.Inc("openvaas_edge_cache_lookups_total", "Cache lookups by result", 1, "result", "bypass")
 			}
 			s.access.write(accessRecord{
-				Time:       now.Format(time.RFC3339Nano),
-				RequestID:  httpx.RequestIDFromContext(r.Context()),
-				Domain:     host,
-				Method:     r.Method,
-				Path:       r.URL.Path,
-				Query:      r.URL.RawQuery,
+				Time:      now.Format(time.RFC3339Nano),
+				RequestID: httpx.RequestIDFromContext(r.Context()),
+				Domain:    host,
+				Method:    r.Method,
+				Path:      r.URL.Path,
+				// Query values may contain signed URLs or bearer tokens.
+				Query:      "",
 				Status:     rec.status,
 				Bytes:      rec.bytes,
 				Cache:      cache,
 				DurationMs: float64(time.Since(start).Microseconds()) / 1000,
 				ClientIP:   httpx.ClientIP(r),
 				UserAgent:  r.Header.Get("User-Agent"),
-				Referer:    r.Header.Get("Referer"),
+				Referer:    logReferer(r.Referer()),
 				Range:      r.Header.Get("Range"),
 			})
 		})

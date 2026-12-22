@@ -1,5 +1,5 @@
 # OpenVaaS backlog
 
-- [ ] Generate Identity and Admin SDKs for Go, Java, and Python. Test both scopes on MPS and VOD.
-- [ ] Type the remaining public VOD actions and `DescribeOperationLogs`. Verify OpenAPI and all four SDKs.
-- [ ] Move VOD into the shared console and reuse its layout, sessions, and permissions.
+- Validate the [container topology](docs/ops/DEPLOY.md#3-容器拓扑) on the target runtime, including volume recovery, health checks and image upgrades.
+- Exercise the [VOD delivery checklist](docs/ops/VOD-DELIVERY.md) with each deployment's network, representative media, concurrency targets and backup policy.
+- Verify sticky console routing and concurrent background processing under the target VOD replica count.

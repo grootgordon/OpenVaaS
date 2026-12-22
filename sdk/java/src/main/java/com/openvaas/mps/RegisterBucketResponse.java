@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class RegisterBucketResponse {
     public Bucket Bucket;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public RegisterBucketResponse bucket(Bucket value) {
         this.Bucket = value;
+        return this;
+    }
+
+    public RegisterBucketResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

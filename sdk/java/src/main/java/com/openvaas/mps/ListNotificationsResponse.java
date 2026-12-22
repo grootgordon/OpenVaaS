@@ -14,6 +14,9 @@ public class ListNotificationsResponse {
 
     public long PageSize;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public ListNotificationsResponse notificationList(java.util.List<NotificationInfo> value) {
         this.NotificationList = value;
         return this;
@@ -31,6 +34,11 @@ public class ListNotificationsResponse {
 
     public ListNotificationsResponse pageSize(long value) {
         this.PageSize = value;
+        return this;
+    }
+
+    public ListNotificationsResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

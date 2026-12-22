@@ -222,6 +222,7 @@ func newTestEdge(t *testing.T, o *testOptions) *testEdge {
 		t.Fatal(err)
 	}
 	cfg := DefaultConfig(dir)
+	cfg.AllowPrivateOrigins = true
 	cfg.Cache.Dir = filepath.Join(dir, "cache")
 	if o.maxBytes > 0 {
 		cfg.Cache.MaxBytes = o.maxBytes
@@ -681,7 +682,7 @@ func TestCacheIndexRebuild(t *testing.T) {
 	eq(t, e2.s.cache.bytes(), int64(10))
 
 	// A truncated data file invalidates the entry.
-	data := filepath.Join(e2.s.cfg.Cache.Dir, hashKey("vod.example.com", "/b.ts", "")+cacheDataSuffix)
+	data := filepath.Join(e2.s.cfg.Cache.Dir, e2.s.lookupDomain("vod.example.com").cacheKey("/b.ts").key()+cacheDataSuffix)
 	if err := os.Truncate(data, 2); err != nil {
 		t.Fatal(err)
 	}
@@ -804,7 +805,7 @@ func TestAccessLog(t *testing.T) {
 	e.s.access = &accessLogger{w: &buf, enc: json.NewEncoder(&buf)}
 	e.put("a.ts", "hello")
 	e.get("vod.example.com", "/a.ts?x=1")
-	e.get("vod.example.com", "/a.ts?x=1", "User-Agent", "test-agent", "Referer", "http://ref.example.com/p", "Range", "bytes=0-2")
+	e.get("vod.example.com", "/a.ts?x=1&auth_key=private-signature", "User-Agent", "test-agent", "Referer", "http://ref.example.com/p?playauth=private-token", "Range", "bytes=0-2")
 
 	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
 	eq(t, len(lines), 2)
@@ -815,7 +816,10 @@ func TestAccessLog(t *testing.T) {
 	eq(t, rec["domain"], "vod.example.com")
 	eq(t, rec["method"], "GET")
 	eq(t, rec["path"], "/a.ts")
-	eq(t, rec["query"], "x=1")
+	eq(t, rec["query"], "")
+	if strings.Contains(buf.String(), "private-") {
+		t.Error("access log leaked credentials")
+	}
 	eq(t, rec["status"], float64(206))
 	eq(t, rec["bytes"], float64(3))
 	eq(t, rec["cache"], "HIT")

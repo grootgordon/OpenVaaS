@@ -53,6 +53,12 @@ security:
   root_access_key_secret: "${OPENVAAS_ROOT_SK}"
 
 bootstrap:
+  demo_tenant:
+    enabled: ${OPENVAAS_DEMO_ENABLED:-false}
+    id: 1001
+    name: demo
+    access_key_id: "${OPENVAAS_DEMO_AK}"
+    access_key_secret: "${OPENVAAS_DEMO_SK}"
   service_account:
     id: 2
     name: vod-service

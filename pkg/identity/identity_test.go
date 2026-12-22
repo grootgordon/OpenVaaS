@@ -7,6 +7,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/grootgordon/OpenVaaS/internal/testenv"
 	"github.com/grootgordon/OpenVaaS/pkg/db"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 	"github.com/grootgordon/OpenVaaS/pkg/secret"
@@ -14,7 +15,7 @@ import (
 
 func newTestStore(t *testing.T) *Store {
 	t.Helper()
-	d, err := db.Open(db.Config{Path: filepath.Join(t.TempDir(), "id.db")})
+	d, err := db.Open(testenv.Database(t, filepath.Join(t.TempDir(), "id.db")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -141,6 +142,25 @@ func TestAccessKeys(t *testing.T) {
 		t.Errorf("expected 2 keys, got %d", len(keys))
 	}
 
+	if err := st.EnsureAccessKey(ctx, other.ID, "fixed-ak", "different-secret"); !openapi.IsCode(err, "EntityAlreadyExists.AccessKey") {
+		t.Fatalf("bootstrap reassignment = %v", err)
+	}
+	if p, secret, err := st.LookupAccessKey(ctx, "fixed-ak"); err != nil || p.TenantID != tenant.ID || secret != "rotated-sk" {
+		t.Fatal("bootstrap collision changed the original credential")
+	}
+	if err := st.EnsureAccessKey(ctx, other.ID, "root-ak", "different-secret"); !openapi.IsCode(err, "InvalidParameter") {
+		t.Fatalf("root collision = %v", err)
+	}
+	if err := st.UpdateAccessKey(ctx, tenant.ID, "fixed-ak", StatusDisabled); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.EnsureAccessKey(ctx, tenant.ID, "fixed-ak", "changed-after-restart"); err != nil {
+		t.Fatal(err)
+	}
+	if p, _, err := st.LookupAccessKey(ctx, "fixed-ak"); err != nil || p.Status != StatusDisabled {
+		t.Fatal("bootstrap re-enabled a disabled key")
+	}
+
 	// Deleting a tenant removes its keys.
 	if err := st.DeleteTenant(ctx, tenant.ID); err != nil {
 		t.Fatal(err)
@@ -172,7 +192,14 @@ func TestTenantIDFloor(t *testing.T) {
 		t.Fatalf("explicit id = %+v, %v", c, err)
 	}
 	if d, err := st.CreateTenant(ctx, "dave", RoleUser, 0); err != nil || d.ID != 5001 {
-		t.Fatalf("allocated id after an explicit one = %d, %v; want 5001", d.ID, err)
+		t.Fatalf("allocated id after an explicit one = %+v, %v; want 5001", d, err)
+	}
+	// An upgrade can restore historical IDs independently of live accounts.
+	if _, err := st.db.ExecContext(ctx, "INSERT INTO tenant_ids(id) VALUES(?)", 7000); err != nil {
+		t.Fatal(err)
+	}
+	if e, err := st.CreateTenant(ctx, "eve", RoleUser, 0); err != nil || e.ID != 7001 {
+		t.Fatalf("allocation after restored reservation: %+v %v", e, err)
 	}
 }
 
@@ -258,7 +285,7 @@ func TestSharedIdentityDatabase(t *testing.T) {
 
 func TestSecretsAreEncryptedAtRest(t *testing.T) {
 	ctx := context.Background()
-	d, err := db.Open(db.Config{Path: filepath.Join(t.TempDir(), "id.db")})
+	d, err := db.Open(testenv.Database(t, filepath.Join(t.TempDir(), "id.db")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,5 +358,27 @@ func TestAccessKeyAttributes(t *testing.T) {
 	}
 	if keys[1].LastUsedAt != nil {
 		t.Error("an unused key must have no LastUsedAt")
+	}
+}
+
+func TestRetiredTenantID(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	old, err := st.CreateTenant(ctx, "original", RoleUser, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = st.DeleteTenant(ctx, old.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = st.CreateTenant(ctx, "different", RoleUser, old.ID); !openapi.IsCode(err, "EntityAlreadyExists.User") {
+		t.Fatalf("retired id was accepted: %v", err)
+	}
+	next, err := st.CreateTenant(ctx, "original", RoleUser, 0)
+	if err != nil || next.ID <= old.ID {
+		t.Fatalf("automatic allocation: %+v %v", next, err)
+	}
+	if _, err = st.GetTenant(ctx, old.ID); !openapi.IsCode(err, "EntityNotExists.User") {
+		t.Fatalf("old tenant: %v", err)
 	}
 }

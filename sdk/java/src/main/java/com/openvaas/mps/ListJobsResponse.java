@@ -14,6 +14,9 @@ public class ListJobsResponse {
 
     public long PageSize;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public ListJobsResponse jobList(java.util.List<Job> value) {
         this.JobList = value;
         return this;
@@ -31,6 +34,11 @@ public class ListJobsResponse {
 
     public ListJobsResponse pageSize(long value) {
         this.PageSize = value;
+        return this;
+    }
+
+    public ListJobsResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"embed"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -19,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/grootgordon/OpenVaaS/docs/openapi"
 	"github.com/grootgordon/OpenVaaS/pkg/audit"
 	"github.com/grootgordon/OpenVaaS/pkg/db"
 	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
@@ -566,23 +566,7 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 	// not the OpenAPI endpoint.
 	if cfg.HasRole(RoleAPI) {
 		console.Mount(mux, api)
-		mux.HandleFunc("/api/actions", func(w http.ResponseWriter, r *http.Request) {
-			type actionInfo struct {
-				Name    string `json:"Name"`
-				Version string `json:"Version"`
-				Auth    string `json:"Auth"`
-				Doc     string `json:"Doc"`
-			}
-			var out []actionInfo
-			for _, a := range api.Actions() {
-				if a.Auth == openapi.AuthUser {
-					out = append(out, actionInfo{Name: a.Name, Version: a.Version, Auth: a.Auth.String(), Doc: a.Doc})
-				}
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"Service": "MPS", "Version": APIVersion, "Actions": out})
-		})
-		mux.Handle("/", exactRoot(api))
+		api.Mount(mux, specs.MPS, specs.Identity)
 	}
 	s.http = &http.Server{
 		Addr:              cfg.Server.Listen,
@@ -593,17 +577,6 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 		IdleTimeout:       120 * time.Second,
 	}
 	return s, nil
-}
-
-// exactRoot restricts the RPC endpoint to "/" so that unknown paths 404.
-func exactRoot(h http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/" && r.URL.Path != "" {
-			http.NotFound(w, r)
-			return
-		}
-		h.ServeHTTP(w, r)
-	})
 }
 
 // bootstrap creates the configured service account and demo tenant. It is

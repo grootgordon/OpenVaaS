@@ -16,9 +16,144 @@ public class VodClient extends OpenVaaSClient {
         super(endpoint, accessKeyId, accessKeySecret, "2017-03-21", java.time.Duration.ofSeconds(30), 3);
     }
 
+    /** Creates a category. */
+    public AddCategoryResponse addCategory(AddCategoryRequest request) throws ApiException {
+        return call("AddCategory", request, AddCategoryResponse.class);
+    }
+
+    /** Adds a CDN acceleration domain. */
+    public AddVodDomainResponse addVodDomain(AddVodDomainRequest request) throws ApiException {
+        return call("AddVodDomain", request, AddVodDomainResponse.class);
+    }
+
+    /** Creates a watermark template. */
+    public AddWatermarkResponse addWatermark(AddWatermarkRequest request) throws ApiException {
+        return call("AddWatermark", request, AddWatermarkResponse.class);
+    }
+
+    /** Sets configuration functions on one or more domains. */
+    public BatchSetVodDomainConfigsResponse batchSetVodDomainConfigs(BatchSetVodDomainConfigsRequest request) throws ApiException {
+        return call("BatchSetVodDomainConfigs", request, BatchSetVodDomainConfigsResponse.class);
+    }
+
+    /** Creates a transcode template group (mirrored to MPS). */
+    public CreateTranscodeTemplateGroupResponse createTranscodeTemplateGroup(CreateTranscodeTemplateGroupRequest request) throws ApiException {
+        return call("CreateTranscodeTemplateGroup", request, CreateTranscodeTemplateGroupResponse.class);
+    }
+
+    /** Registers an attached file and returns an upload credential. */
+    public CreateUploadAttachedFileResponse createUploadAttachedFile(CreateUploadAttachedFileRequest request) throws ApiException {
+        return call("CreateUploadAttachedFile", request, CreateUploadAttachedFileResponse.class);
+    }
+
+    /** Registers an image and returns an upload credential. */
+    public CreateUploadImageResponse createUploadImage(CreateUploadImageRequest request) throws ApiException {
+        return call("CreateUploadImage", request, CreateUploadImageResponse.class);
+    }
+
     /** Registers a video and returns an upload credential. */
     public CreateUploadVideoResponse createUploadVideo(CreateUploadVideoRequest request) throws ApiException {
         return call("CreateUploadVideo", request, CreateUploadVideoResponse.class);
+    }
+
+    /** Deletes attached files. */
+    public DeleteAttachedFilesResponse deleteAttachedFiles(DeleteAttachedFilesRequest request) throws ApiException {
+        return call("DeleteAttachedFiles", request, DeleteAttachedFilesResponse.class);
+    }
+
+    /** Deletes an empty category. */
+    public DeleteCategoryResponse deleteCategory(DeleteCategoryRequest request) throws ApiException {
+        return call("DeleteCategory", request, DeleteCategoryResponse.class);
+    }
+
+    /** Deletes an image. */
+    public DeleteImageResponse deleteImage(DeleteImageRequest request) throws ApiException {
+        return call("DeleteImage", request, DeleteImageResponse.class);
+    }
+
+    /** Deletes a transcode template group. */
+    public DeleteTranscodeTemplateGroupResponse deleteTranscodeTemplateGroup(DeleteTranscodeTemplateGroupRequest request) throws ApiException {
+        return call("DeleteTranscodeTemplateGroup", request, DeleteTranscodeTemplateGroupResponse.class);
+    }
+
+    /** Deletes a video and its objects. */
+    public DeleteVideoResponse deleteVideo(DeleteVideoRequest request) throws ApiException {
+        return call("DeleteVideo", request, DeleteVideoResponse.class);
+    }
+
+    /** Deletes several videos. */
+    public DeleteVideosResponse deleteVideos(DeleteVideosRequest request) throws ApiException {
+        return call("DeleteVideos", request, DeleteVideosResponse.class);
+    }
+
+    /** Removes a CDN domain. */
+    public DeleteVodDomainResponse deleteVodDomain(DeleteVodDomainRequest request) throws ApiException {
+        return call("DeleteVodDomain", request, DeleteVodDomainResponse.class);
+    }
+
+    /** Deletes a watermark template. */
+    public DeleteWatermarkResponse deleteWatermark(DeleteWatermarkRequest request) throws ApiException {
+        return call("DeleteWatermark", request, DeleteWatermarkResponse.class);
+    }
+
+    /** Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked). */
+    public DescribeOperationLogsResponse describeOperationLogs(DescribeOperationLogsRequest request) throws ApiException {
+        return call("DescribeOperationLogs", request, DescribeOperationLogsResponse.class);
+    }
+
+    /** Queries the configuration of a domain. */
+    public DescribeVodDomainConfigsResponse describeVodDomainConfigs(DescribeVodDomainConfigsRequest request) throws ApiException {
+        return call("DescribeVodDomainConfigs", request, DescribeVodDomainConfigsResponse.class);
+    }
+
+    /** Queries hourly traffic of a domain. */
+    public DescribeVodDomainUsageDataResponse describeVodDomainUsageData(DescribeVodDomainUsageDataRequest request) throws ApiException {
+        return call("DescribeVodDomainUsageData", request, DescribeVodDomainUsageDataResponse.class);
+    }
+
+    /** Returns the play key used for URL authentication. */
+    public DescribeVodPlayerAccessKeyResponse describeVodPlayerAccessKey(DescribeVodPlayerAccessKeyRequest request) throws ApiException {
+        return call("DescribeVodPlayerAccessKey", request, DescribeVodPlayerAccessKeyResponse.class);
+    }
+
+    /** Lists cache preload tasks. */
+    public DescribeVodPreloadTasksResponse describeVodPreloadTasks(DescribeVodPreloadTasksRequest request) throws ApiException {
+        return call("DescribeVodPreloadTasks", request, DescribeVodPreloadTasksResponse.class);
+    }
+
+    /** Lists cache refresh tasks. */
+    public DescribeVodRefreshTasksResponse describeVodRefreshTasks(DescribeVodRefreshTasksRequest request) throws ApiException {
+        return call("DescribeVodRefreshTasks", request, DescribeVodRefreshTasksResponse.class);
+    }
+
+    /** Queries the daily usage of the user (storage, transcode, CDN). */
+    public DescribeVodUsageDataResponse describeVodUsageData(DescribeVodUsageDataRequest request) throws ApiException {
+        return call("DescribeVodUsageData", request, DescribeVodUsageDataResponse.class);
+    }
+
+    /** Queries an attached file. */
+    public GetAttachedFileInfoResponse getAttachedFileInfo(GetAttachedFileInfoRequest request) throws ApiException {
+        return call("GetAttachedFileInfo", request, GetAttachedFileInfoResponse.class);
+    }
+
+    /** Lists root categories with their sub-categories, or the sub-categories of one category. */
+    public GetCategoriesResponse getCategories(GetCategoriesRequest request) throws ApiException {
+        return call("GetCategories", request, GetCategoriesResponse.class);
+    }
+
+    /** Queries an image. */
+    public GetImageInfoResponse getImageInfo(GetImageInfoRequest request) throws ApiException {
+        return call("GetImageInfo", request, GetImageInfoResponse.class);
+    }
+
+    /** Queries a media asset with its source and transcode information. */
+    public GetMediaInfoResponse getMediaInfo(GetMediaInfoRequest request) throws ApiException {
+        return call("GetMediaInfo", request, GetMediaInfoResponse.class);
+    }
+
+    /** Queries the callback configuration of the user. */
+    public GetMessageCallbackResponse getMessageCallback(GetMessageCallbackRequest request) throws ApiException {
+        return call("GetMessageCallback", request, GetMessageCallbackResponse.class);
     }
 
     /** Returns the playable renditions of a video. */
@@ -26,14 +161,184 @@ public class VodClient extends OpenVaaSClient {
         return call("GetPlayInfo", request, GetPlayInfoResponse.class);
     }
 
+    /** Queries a transcode task. */
+    public GetTranscodeTaskResponse getTranscodeTask(GetTranscodeTaskRequest request) throws ApiException {
+        return call("GetTranscodeTask", request, GetTranscodeTaskResponse.class);
+    }
+
+    /** Queries a transcode template group. */
+    public GetTranscodeTemplateGroupResponse getTranscodeTemplateGroup(GetTranscodeTemplateGroupRequest request) throws ApiException {
+        return call("GetTranscodeTemplateGroup", request, GetTranscodeTemplateGroupResponse.class);
+    }
+
+    /** Queries URL pull upload jobs. */
+    public GetURLUploadInfoResponse getURLUploadInfo(GetURLUploadInfoRequest request) throws ApiException {
+        return call("GetURLUploadInfo", request, GetURLUploadInfoResponse.class);
+    }
+
     /** Queries a video. */
     public GetVideoInfoResponse getVideoInfo(GetVideoInfoRequest request) throws ApiException {
         return call("GetVideoInfo", request, GetVideoInfoResponse.class);
     }
 
+    /** Queries several videos. */
+    public GetVideoInfosResponse getVideoInfos(GetVideoInfosRequest request) throws ApiException {
+        return call("GetVideoInfos", request, GetVideoInfosResponse.class);
+    }
+
+    /** Returns a PlayAuth token for player SDKs. */
+    public GetVideoPlayAuthResponse getVideoPlayAuth(GetVideoPlayAuthRequest request) throws ApiException {
+        return call("GetVideoPlayAuth", request, GetVideoPlayAuthResponse.class);
+    }
+
+    /** Queries a CDN domain. */
+    public GetVodDomainResponse getVodDomain(GetVodDomainRequest request) throws ApiException {
+        return call("GetVodDomain", request, GetVodDomainResponse.class);
+    }
+
+    /** Returns current account inventory, activity, quotas and consumption. */
+    public GetVodOverviewResponse getVodOverview(GetVodOverviewRequest request) throws ApiException {
+        return call("GetVodOverview", request, GetVodOverviewResponse.class);
+    }
+
+    /** Queries a watermark template. */
+    public GetWatermarkResponse getWatermark(GetWatermarkRequest request) throws ApiException {
+        return call("GetWatermark", request, GetWatermarkResponse.class);
+    }
+
+    /** Lists attached files. */
+    public ListAttachedFilesResponse listAttachedFiles(ListAttachedFilesRequest request) throws ApiException {
+        return call("ListAttachedFiles", request, ListAttachedFilesResponse.class);
+    }
+
+    /** Lists images. */
+    public ListImagesResponse listImages(ListImagesRequest request) throws ApiException {
+        return call("ListImages", request, ListImagesResponse.class);
+    }
+
+    /** Lists snapshot jobs, optionally filtered by video. */
+    public ListSnapshotJobResponse listSnapshotJob(ListSnapshotJobRequest request) throws ApiException {
+        return call("ListSnapshotJob", request, ListSnapshotJobResponse.class);
+    }
+
+    /** Lists transcode tasks, optionally filtered by video. */
+    public ListTranscodeTaskResponse listTranscodeTask(ListTranscodeTaskRequest request) throws ApiException {
+        return call("ListTranscodeTask", request, ListTranscodeTaskResponse.class);
+    }
+
+    /** Lists transcode template groups. */
+    public ListTranscodeTemplateGroupsResponse listTranscodeTemplateGroups(ListTranscodeTemplateGroupsRequest request) throws ApiException {
+        return call("ListTranscodeTemplateGroups", request, ListTranscodeTemplateGroupsResponse.class);
+    }
+
+    /** Lists URL pull jobs, omitting query parameters from source URLs. */
+    public ListURLUploadJobsResponse listURLUploadJobs(ListURLUploadJobsRequest request) throws ApiException {
+        return call("ListURLUploadJobs", request, ListURLUploadJobsResponse.class);
+    }
+
+    /** Lists videos. */
+    public ListVideosResponse listVideos(ListVideosRequest request) throws ApiException {
+        return call("ListVideos", request, ListVideosResponse.class);
+    }
+
+    /** Lists event deliveries for this account without their payloads. */
+    public ListVodCallbacksResponse listVodCallbacks(ListVodCallbacksRequest request) throws ApiException {
+        return call("ListVodCallbacks", request, ListVodCallbacksResponse.class);
+    }
+
+    /** Lists CDN domains. */
+    public ListVodDomainResponse listVodDomain(ListVodDomainRequest request) throws ApiException {
+        return call("ListVodDomain", request, ListVodDomainResponse.class);
+    }
+
+    /** Lists watermark templates. */
+    public ListWatermarkResponse listWatermark(ListWatermarkRequest request) throws ApiException {
+        return call("ListWatermark", request, ListWatermarkResponse.class);
+    }
+
+    /** Preloads objects into edge caches. */
+    public PreloadVodObjectCachesResponse preloadVodObjectCaches(PreloadVodObjectCachesRequest request) throws ApiException {
+        return call("PreloadVodObjectCaches", request, PreloadVodObjectCachesResponse.class);
+    }
+
     /** Issues a new upload credential for a pending video. */
     public RefreshUploadVideoResponse refreshUploadVideo(RefreshUploadVideoRequest request) throws ApiException {
         return call("RefreshUploadVideo", request, RefreshUploadVideoResponse.class);
+    }
+
+    /** Refreshes cached objects (File) or purges a directory (Directory). */
+    public RefreshVodObjectCachesResponse refreshVodObjectCaches(RefreshVodObjectCachesRequest request) throws ApiException {
+        return call("RefreshVodObjectCaches", request, RefreshVodObjectCachesResponse.class);
+    }
+
+    /** Requeues one failed callback at the current endpoint with its original event ID. */
+    public RetryVodCallbackResponse retryVodCallback(RetryVodCallbackRequest request) throws ApiException {
+        return call("RetryVodCallback", request, RetryVodCallbackResponse.class);
+    }
+
+    /** Searches media by keyword (Title, or the Match parameter) with optional status and category filters. */
+    public SearchMediaResponse searchMedia(SearchMediaRequest request) throws ApiException {
+        return call("SearchMedia", request, SearchMediaResponse.class);
+    }
+
+    /** Configures the callback endpoint of the user. */
+    public SetMessageCallbackResponse setMessageCallback(SetMessageCallbackRequest request) throws ApiException {
+        return call("SetMessageCallback", request, SetMessageCallbackResponse.class);
+    }
+
+    /** Rotates the play key used for URL authentication. */
+    public SetVodPlayerAccessKeyResponse setVodPlayerAccessKey(SetVodPlayerAccessKeyRequest request) throws ApiException {
+        return call("SetVodPlayerAccessKey", request, SetVodPlayerAccessKeyResponse.class);
+    }
+
+    /** Submits a snapshot or sprite job. */
+    public SubmitSnapshotJobResponse submitSnapshotJob(SubmitSnapshotJobRequest request) throws ApiException {
+        return call("SubmitSnapshotJob", request, SubmitSnapshotJobResponse.class);
+    }
+
+    /** Submits a transcode job for a video. */
+    public SubmitTranscodeJobsResponse submitTranscodeJobs(SubmitTranscodeJobsRequest request) throws ApiException {
+        return call("SubmitTranscodeJobs", request, SubmitTranscodeJobsResponse.class);
+    }
+
+    /** Updates the metadata of an attached file. */
+    public UpdateAttachedFileInfoResponse updateAttachedFileInfo(UpdateAttachedFileInfoRequest request) throws ApiException {
+        return call("UpdateAttachedFileInfo", request, UpdateAttachedFileInfoResponse.class);
+    }
+
+    /** Updates a category. */
+    public UpdateCategoryResponse updateCategory(UpdateCategoryRequest request) throws ApiException {
+        return call("UpdateCategory", request, UpdateCategoryResponse.class);
+    }
+
+    /** Updates the metadata of an image. */
+    public UpdateImageInfoResponse updateImageInfo(UpdateImageInfoRequest request) throws ApiException {
+        return call("UpdateImageInfo", request, UpdateImageInfoResponse.class);
+    }
+
+    /** Updates a transcode template group. */
+    public UpdateTranscodeTemplateGroupResponse updateTranscodeTemplateGroup(UpdateTranscodeTemplateGroupRequest request) throws ApiException {
+        return call("UpdateTranscodeTemplateGroup", request, UpdateTranscodeTemplateGroupResponse.class);
+    }
+
+    /** Updates the metadata of a video. */
+    public UpdateVideoInfoResponse updateVideoInfo(UpdateVideoInfoRequest request) throws ApiException {
+        return call("UpdateVideoInfo", request, UpdateVideoInfoResponse.class);
+    }
+
+    /** Updates a CDN domain. */
+    public UpdateVodDomainResponse updateVodDomain(UpdateVodDomainRequest request) throws ApiException {
+        return call("UpdateVodDomain", request, UpdateVodDomainResponse.class);
+    }
+
+    /** Updates a watermark template. */
+    public UpdateWatermarkResponse updateWatermark(UpdateWatermarkRequest request) throws ApiException {
+        return call("UpdateWatermark", request, UpdateWatermarkResponse.class);
+    }
+
+    /** Pulls videos from URLs into the media library. */
+    public UploadMediaByURLResponse uploadMediaByURL(UploadMediaByURLRequest request) throws ApiException {
+        return call("UploadMediaByURL", request, UploadMediaByURLResponse.class);
     }
 
 }

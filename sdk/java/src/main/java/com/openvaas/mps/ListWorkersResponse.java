@@ -10,6 +10,9 @@ public class ListWorkersResponse {
 
     public long Total;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public ListWorkersResponse workerList(java.util.List<WorkerInfo> value) {
         this.WorkerList = value;
         return this;
@@ -17,6 +20,11 @@ public class ListWorkersResponse {
 
     public ListWorkersResponse total(long value) {
         this.Total = value;
+        return this;
+    }
+
+    public ListWorkersResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

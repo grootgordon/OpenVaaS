@@ -14,6 +14,9 @@ public class ListPipelineResponse {
 
     public long PageSize;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public ListPipelineResponse pipelineList(java.util.List<PipelineInfo> value) {
         this.PipelineList = value;
         return this;
@@ -31,6 +34,11 @@ public class ListPipelineResponse {
 
     public ListPipelineResponse pageSize(long value) {
         this.PageSize = value;
+        return this;
+    }
+
+    public ListPipelineResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

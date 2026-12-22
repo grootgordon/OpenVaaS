@@ -130,6 +130,15 @@ func (c *Client) DeleteWatermarkTemplate(ctx context.Context, req *DeleteWaterma
 	return &out, nil
 }
 
+// DescribeOperationLogs queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked).
+func (c *Client) DescribeOperationLogs(ctx context.Context, req *DescribeOperationLogsRequest) (*DescribeOperationLogsResponse, error) {
+	var out DescribeOperationLogsResponse
+	if err := c.call(ctx, "DescribeOperationLogs", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // DisableBucket disables a bucket: jobs can no longer reference it.
 func (c *Client) DisableBucket(ctx context.Context, req *DisableBucketRequest) (*DisableBucketResponse, error) {
 	var out DisableBucketResponse

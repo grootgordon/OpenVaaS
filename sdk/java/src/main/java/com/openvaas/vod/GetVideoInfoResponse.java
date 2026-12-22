@@ -6,8 +6,16 @@ package com.openvaas.vod;
 public class GetVideoInfoResponse {
     public VideoDTO Video;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public GetVideoInfoResponse video(VideoDTO value) {
         this.Video = value;
+        return this;
+    }
+
+    public GetVideoInfoResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

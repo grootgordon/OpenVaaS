@@ -1,5 +1,7 @@
 # openvaas-edge configuration.
 # ${VAR} and ${VAR:-default} are expanded from the environment.
+# For tenant-supplied origins only. Keep disabled on shared installations.
+allow_private_origins: false
 server:
   listen: ":8082"
   tls_listen: ""          # optional, e.g. ":8443"

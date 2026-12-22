@@ -20,6 +20,7 @@ EDGE_PORT="${OPENVAAS_SMOKE_EDGE_PORT:-18082}"
 
 cleanup() {
     [ -n "${SERVER_PID:-}" ] && kill "$SERVER_PID" 2>/dev/null || true
+    [ -z "${SERVER_PID:-}" ] || wait "$SERVER_PID" 2>/dev/null || true
     rm -rf "$DATA"
 }
 trap cleanup EXIT INT TERM
@@ -59,11 +60,15 @@ ffmpeg -y -hide_banner -loglevel error \
     "$DATA/data/objects/mps-1001/input/sample.mp4"
 
 OPENVAAS_MPS_ENDPOINT="http://127.0.0.1:$MPS_PORT"
-OPENVAAS_ACCESS_KEY_ID="${OPENVAAS_ACCESS_KEY_ID:-openvaas-demo}"
-OPENVAAS_ACCESS_KEY_SECRET="${OPENVAAS_ACCESS_KEY_SECRET:-openvaas-demo-secret}"
+OPENVAAS_ACCESS_KEY_ID=openvaas-demo
+OPENVAAS_ACCESS_KEY_SECRET=openvaas-demo-secret
 OPENVAAS_SMOKE_BUCKET="mps-1001"
 OPENVAAS_SMOKE_OBJECT="input/sample.mp4"
 OPENVAAS_VOD_ENDPOINT="http://127.0.0.1:$VOD_PORT"
+# Fresh local-only credentials. Exercise both endpoints of the shared account API.
+export OPENVAAS_SMOKE_VIDEO="$DATA/data/objects/mps-1001/input/sample.mp4"
+export OPENVAAS_SMOKE_ADMIN_ID=openvaas-root
+export OPENVAAS_SMOKE_ADMIN_SECRET=openvaas-root-secret
 export OPENVAAS_VOD_ENDPOINT OPENVAAS_MPS_ENDPOINT OPENVAAS_ACCESS_KEY_ID OPENVAAS_ACCESS_KEY_SECRET OPENVAAS_SMOKE_BUCKET OPENVAAS_SMOKE_OBJECT
 
 curl -fsS --retry 10 --retry-connrefused --retry-delay 1 -o /dev/null "$OPENVAAS_VOD_ENDPOINT/healthz"
@@ -78,13 +83,13 @@ for sdk in "$@"; do
     case "$sdk" in
     go)
         echo "==> go"
-        (cd "$ROOT/sdk/go" && go run ./cmd/smoke) || failed=$((failed + 1))
+        (cd "$ROOT/sdk/go" && go test ./... && go run ./cmd/smoke) || failed=$((failed + 1))
         ran=$((ran + 1))
         ;;
     python)
         if command -v python3 >/dev/null 2>&1; then
             echo "==> python"
-            (cd "$ROOT/sdk/python" && python3 smoke.py) || failed=$((failed + 1))
+            (cd "$ROOT/sdk/python" && python3 -m unittest -q test_core && python3 smoke.py) || failed=$((failed + 1))
             ran=$((ran + 1))
         else
             echo "==> python: skipped (python3 not found)"
@@ -102,9 +107,9 @@ for sdk in "$@"; do
     java)
         if command -v javac >/dev/null 2>&1; then
             echo "==> java"
-            (cd "$ROOT/sdk/java" && rm -rf out && mkdir -p out &&
-                javac -d out $(find src -name '*.java') &&
-                java -cp out com.openvaas.smoke.Smoke) || failed=$((failed + 1))
+            (cd "$ROOT/sdk/java" && mkdir -p "$DATA/classes" &&
+                javac -d "$DATA/classes" $(find src -name '*.java') &&
+                java -cp "$DATA/classes" com.openvaas.smoke.Smoke) || failed=$((failed + 1))
             ran=$((ran + 1))
         else
             echo "==> java: skipped (javac not found)"

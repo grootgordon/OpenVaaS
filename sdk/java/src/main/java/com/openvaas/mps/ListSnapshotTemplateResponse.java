@@ -14,6 +14,9 @@ public class ListSnapshotTemplateResponse {
 
     public long PageSize;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public ListSnapshotTemplateResponse snapshotTemplateList(java.util.List<MpsSnapshotTemplate> value) {
         this.SnapshotTemplateList = value;
         return this;
@@ -31,6 +34,11 @@ public class ListSnapshotTemplateResponse {
 
     public ListSnapshotTemplateResponse pageSize(long value) {
         this.PageSize = value;
+        return this;
+    }
+
+    public ListSnapshotTemplateResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

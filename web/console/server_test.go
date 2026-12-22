@@ -101,7 +101,7 @@ func TestConsoleSession(t *testing.T) {
 func TestEmbeddedConsole(t *testing.T) {
 	for _, path := range []string{"", "app.js", "app.css"} {
 		w := httptest.NewRecorder()
-		static(w, httptest.NewRequest("GET", "/console/"+path, nil))
+		(&gateway{api: openapi.NewServer("MPS", "test", nil)}).static(w, httptest.NewRequest("GET", "/console/"+path, nil))
 		if w.Code != 200 || w.Body.Len() == 0 || w.Header().Get("Content-Security-Policy") == "" {
 			t.Errorf("missing console asset %s", path)
 		}

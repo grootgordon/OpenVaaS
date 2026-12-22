@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class DeleteMediaWorkflowResponse {
     public String MediaWorkflowId;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public DeleteMediaWorkflowResponse mediaWorkflowId(String value) {
         this.MediaWorkflowId = value;
+        return this;
+    }
+
+    public DeleteMediaWorkflowResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

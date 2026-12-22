@@ -4,7 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OpenVaaS 播放器</title>
+<link rel="icon" href="/console/openvaas.svg">
 <style>
+  html.embed main { padding:0; } html.embed h1,html.embed .meta {display:none} html.embed .bar{ margin:8px 10px; flex-wrap:nowrap; overflow-x:auto; } html.embed .bar button{ white-space:nowrap }
   :root { color-scheme: dark; }
   body { margin: 0; background: #0e0f12; color: #e8e8ea; font: 14px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
   main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
@@ -25,12 +27,13 @@
   <video id="video" controls playsinline poster=""></video>
   <div class="bar" id="renditions"></div>
   <div class="err" id="error"></div>
-  <pre id="raw"></pre>
+
 </main>
-<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<script src="/console/hls.min.js"></script>
 <script>
 (function () {
-  const q = new URLSearchParams(location.search);
+  const q = new URLSearchParams(location.hash.slice(1) || location.search);
+  if (window.self !== window.top) document.documentElement.classList.add('embed');
   const el = (id) => document.getElementById(id);
   const video = el('video');
   let hls = null;
@@ -38,6 +41,7 @@
   function fail(msg) { el('error').textContent = msg; el('title').textContent = '播放失败'; }
 
   function play(url) {
+    el('error').textContent = '';
     if (hls) { hls.destroy(); hls = null; }
     const isHls = /\.m3u8(\?|$)/i.test(url);
     if (isHls && window.Hls && Hls.isSupported()) {
@@ -53,10 +57,10 @@
 
   async function main() {
     const playauth = q.get('playauth');
-    if (!playauth) return fail('缺少 playauth 参数。请通过 GetVideoPlayAuth 获取后访问 /play?playauth=...');
-    const res = await fetch('/api/playinfo?playauth=' + encodeURIComponent(playauth));
+    if (!playauth) return fail('缺少 playauth 参数。请通过 GetVideoPlayAuth 获取后访问 /play#playauth=...');
+    const res = await fetch('/api/playinfo', {method: 'POST',body: new URLSearchParams({playauth}),cache:'no-store'});
     const data = await res.json();
-    el('raw').textContent = JSON.stringify(data, null, 2);
+
     if (!res.ok) return fail((data.Code || 'Error') + ': ' + (data.Message || res.statusText));
     const base = data.VideoBase || {};
     el('title').textContent = base.Title || base.VideoId || '';
@@ -65,6 +69,7 @@
     const list = data.PlayInfoList || [];
     if (!list.length) return fail('该视频暂无可播放的流（可能仍在转码）。');
     const bar = el('renditions');
+    if (list[0].MasterPlayURL) list.unshift({Definition:'自动',Format:'HLS',PlayURL:list[0].MasterPlayURL});
     list.forEach((info, i) => {
       const b = document.createElement('button');
       const label = [info.Definition, info.Format, info.Width && info.Height ? info.Width + 'x' + info.Height : ''].filter(Boolean).join(' / ');
@@ -73,7 +78,7 @@
       b.onclick = () => {
         [...bar.children].forEach((c) => c.setAttribute('aria-pressed', 'false'));
         b.setAttribute('aria-pressed', 'true');
-        play(info.MasterPlayURL || info.PlayURL);
+        play(info.PlayURL);
       };
       bar.appendChild(b);
     });

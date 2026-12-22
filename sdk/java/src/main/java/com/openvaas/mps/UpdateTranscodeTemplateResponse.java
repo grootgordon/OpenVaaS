@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class UpdateTranscodeTemplateResponse {
     public TranscodeTemplate TranscodeTemplate;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public UpdateTranscodeTemplateResponse transcodeTemplate(TranscodeTemplate value) {
         this.TranscodeTemplate = value;
+        return this;
+    }
+
+    public UpdateTranscodeTemplateResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

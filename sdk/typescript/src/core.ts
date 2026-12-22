@@ -7,7 +7,7 @@
 //   const job = await client.submitMediaInfoJob({ Input: { Bucket: 'media', Object: 'src/movie.mp4' } });
 //   await client.waitJob(job.Job.JobId);
 //
-// Works in Node 18+ and in browsers (Web Crypto, fetch).
+// Use signing credentials on trusted servers. Never ship an SK to a browser.
 
 import type { Job } from './types.ts';
 
@@ -129,6 +129,8 @@ export class RpcClient {
     values.AccessKeyId = this.accessKeyId;
     values.SignatureMethod = 'HMAC-SHA1';
     values.SignatureVersion = '1.0';
+    const safe = /^(List|Get|Search|Query|Describe)/.test(action)
+      || (this.version === '2014-06-18' && action.startsWith('Submit') && !!values.ClientRequestId);
     for (let attempt = 0; ; attempt++) {
       values.SignatureNonce = randomNonce();
       values.Timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
@@ -138,13 +140,14 @@ export class RpcClient {
       try {
         response = await this.fetchImpl(`${this.endpoint}/`, {
           method: 'POST',
+          redirect: 'manual',
           headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
           body,
           signal: AbortSignal.timeout(this.timeoutMs),
         });
       } catch (err) {
         const error = new ApiError('ServiceUnavailable', String(err), '', 503);
-        if (attempt >= this.maxRetries) throw error;
+        if (!safe || attempt >= this.maxRetries) throw error;
         await sleep(200 * 2 ** attempt);
         continue;
       }
@@ -154,7 +157,7 @@ export class RpcClient {
         try {
           payload = JSON.parse(text) as Record<string, unknown>;
         } catch {
-          payload = { Code: 'InternalError', Message: text.trim() };
+          payload = { Code: 'InternalError', Message: 'Unexpected HTTP response' };
         }
         const retryAfter = Number(response.headers.get('Retry-After') ?? 0);
         const error = new ApiError(
@@ -164,7 +167,7 @@ export class RpcClient {
           response.status,
           Number.isFinite(retryAfter) ? retryAfter : 0,
         );
-        const retryable = response.status === 429 || response.status >= 500;
+        const retryable = response.status === 429 || (safe && response.status >= 500);
         if (!retryable || attempt >= this.maxRetries) throw error;
         await sleep(retryAfter > 0 ? retryAfter * 1000 : 200 * 2 ** attempt);
         continue;
@@ -196,7 +199,7 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Verifies an OpenMPS callback: hex(HMAC-SHA1(secret, timestamp + "\\n" + body)),
+/** Verifies an OpenMPS or OpenVOD callback: hex(HMAC-SHA1(secret, timestamp + "\\n" + body)),
  * with a tolerance on the timestamp. `headers` is a Headers object or a
  * plain object with the exact header names. */
 export async function verifyCallback(
@@ -216,16 +219,15 @@ export async function verifyCallback(
   };
   const timestamp = get('X-OpenVaaS-Timestamp');
   const signature = get('X-OpenVaaS-Signature');
+  if (!secret || !/^[a-f0-9]{40}$/i.test(signature)) return false;
   const seconds = Number(timestamp);
   if (!Number.isFinite(seconds) || Math.abs(Date.now() / 1000 - seconds) > maxSkewSeconds) return false;
-  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-1' }, false, ['verify']);
   const data = new TextEncoder().encode(timestamp + '\n');
   const message = typeof body === 'string' ? new TextEncoder().encode(body) : body;
   const full = new Uint8Array(data.length + message.length);
   full.set(data, 0);
   full.set(message, data.length);
-  const digest = Array.from(new Uint8Array(await crypto.subtle.sign('HMAC', key, full)))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-  return digest === signature.toLowerCase();
+  const bytes = Uint8Array.from(signature.match(/../g)!, pair => parseInt(pair, 16));
+  return crypto.subtle.verify('HMAC', key, bytes, full);
 }

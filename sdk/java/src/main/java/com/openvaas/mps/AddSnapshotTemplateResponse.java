@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class AddSnapshotTemplateResponse {
     public MpsSnapshotTemplate SnapshotTemplate;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public AddSnapshotTemplateResponse snapshotTemplate(MpsSnapshotTemplate value) {
         this.SnapshotTemplate = value;
+        return this;
+    }
+
+    public AddSnapshotTemplateResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

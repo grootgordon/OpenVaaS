@@ -1030,6 +1030,11 @@ func TestAuthKeyVectors(t *testing.T) {
 }
 
 func TestIsPrivateIP(t *testing.T) {
+	s := &Service{}
+	isPrivateIP := func(ip net.IP) bool {
+		_, err := s.checkURL(context.Background(), "SourceURL", "http://"+net.JoinHostPort(ip.String(), "80"))
+		return openapi.IsCode(err, "Forbidden")
+	}
 	for _, s := range []string{"127.0.0.1", "10.0.0.1", "192.168.1.1", "172.16.0.1", "169.254.1.1", "::1", "fc00::1", "0.0.0.0"} {
 		if !isPrivateIP(net.ParseIP(s)) {
 			t.Errorf("%s must be treated as private", s)

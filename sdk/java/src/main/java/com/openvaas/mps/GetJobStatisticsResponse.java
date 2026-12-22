@@ -13,6 +13,9 @@ public class GetJobStatisticsResponse {
     /** Daily lists submissions on each of the last seven days, oldest first. */
     public java.util.List<DailyJobCount> Daily;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public GetJobStatisticsResponse states(java.util.Map<String, Long> value) {
         this.States = value;
         return this;
@@ -20,6 +23,11 @@ public class GetJobStatisticsResponse {
 
     public GetJobStatisticsResponse daily(java.util.List<DailyJobCount> value) {
         this.Daily = value;
+        return this;
+    }
+
+    public GetJobStatisticsResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

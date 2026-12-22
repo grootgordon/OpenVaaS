@@ -24,6 +24,11 @@
 
 # SDK build output
 /sdk/java/out/
+/sdk/typescript/dist/
+/sdk/typescript/node_modules/
+/sdk/typescript/*.tgz
+/sdk/python/build/
+/sdk/python/*.egg-info/
 __pycache__/
 
 # Console dependencies and local builds

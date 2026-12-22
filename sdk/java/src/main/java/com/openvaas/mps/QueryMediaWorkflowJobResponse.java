@@ -8,8 +8,16 @@ import java.util.List;
 public class QueryMediaWorkflowJobResponse {
     public java.util.List<WorkflowExecution> MediaWorkflowExecutionList;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public QueryMediaWorkflowJobResponse mediaWorkflowExecutionList(java.util.List<WorkflowExecution> value) {
         this.MediaWorkflowExecutionList = value;
+        return this;
+    }
+
+    public QueryMediaWorkflowJobResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

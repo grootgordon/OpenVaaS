@@ -111,7 +111,7 @@
     }
   },
   "info": {
-    "description": "Generated from the Go contract types by `go run ./cmd/openvaas-apidoc -write`. Do not edit by hand.",
+    "description": "POST a V1-signed form to / or /{Action}. Both routes use / in the string to sign. Keep the Action field in the form and send Signature only once. Generated from Go contract types by openvaas-apidoc.",
     "title": "Admin OpenAPI",
     "version": "2015-05-01"
   },
@@ -131,6 +131,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "CreateAccessKey"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -146,7 +149,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -171,6 +174,7 @@
                     "type": "integer"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -196,7 +200,7 @@
                 "schema": {
                   "properties": {
                     "AccessKey": {
-                      "description": "AccessKey is the created key. Its secret is only returned here. Sent as flattened form fields (AccessKey.Field) or as a JSON string.",
+                      "description": "AccessKey is the created key. Its secret is only returned here.",
                       "properties": {
                         "AccessKeyId": {
                           "type": "string"
@@ -246,6 +250,7 @@
                     }
                   },
                   "required": [
+                    "RequestId",
                     "AccessKey"
                   ],
                   "type": "object"
@@ -276,6 +281,8 @@
         ],
         "x-openvaas-action": "CreateAccessKey",
         "x-openvaas-auth": "root",
+        "x-openvaas-scope": "write",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     },
@@ -293,6 +300,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "CreateUser"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -304,7 +314,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -333,6 +343,7 @@
                     "type": "string"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -359,7 +370,7 @@
                   "properties": {
                     "AccessKey": {
                       "$ref": "#/components/schemas/AccessKeyDTO",
-                      "description": "AccessKey is the first access key. Its secret is only returned here. Sent as flattened form fields (AccessKey.Field) or as a JSON string."
+                      "description": "AccessKey is the first access key. Its secret is only returned here."
                     },
                     "ProvisioningWarning": {
                       "description": "ProvisioningWarning is set when the user exists but its resources could not be provisioned yet; provisioning is retried on first use.",
@@ -370,7 +381,7 @@
                       "type": "string"
                     },
                     "User": {
-                      "description": "User is the created user. Sent as flattened form fields (User.Field) or as a JSON string.",
+                      "description": "User is the created user.",
                       "properties": {
                         "CreateTime": {
                           "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
@@ -408,6 +419,7 @@
                     }
                   },
                   "required": [
+                    "RequestId",
                     "User",
                     "AccessKey"
                   ],
@@ -439,6 +451,8 @@
         ],
         "x-openvaas-action": "CreateUser",
         "x-openvaas-auth": "root",
+        "x-openvaas-scope": "write",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     },
@@ -456,6 +470,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "DeleteAccessKey"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -463,7 +480,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -492,6 +509,7 @@
                     "type": "integer"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -522,6 +540,9 @@
                       "type": "string"
                     }
                   },
+                  "required": [
+                    "RequestId"
+                  ],
                   "type": "object"
                 }
               }
@@ -550,6 +571,8 @@
         ],
         "x-openvaas-action": "DeleteAccessKey",
         "x-openvaas-auth": "root",
+        "x-openvaas-scope": "write",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     },
@@ -567,6 +590,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "DeleteUser"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -574,7 +600,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -599,6 +625,7 @@
                     "type": "integer"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -628,6 +655,9 @@
                       "type": "string"
                     }
                   },
+                  "required": [
+                    "RequestId"
+                  ],
                   "type": "object"
                 }
               }
@@ -656,6 +686,8 @@
         ],
         "x-openvaas-action": "DeleteUser",
         "x-openvaas-auth": "root",
+        "x-openvaas-scope": "write",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     },
@@ -673,6 +705,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "GetUser"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -680,7 +715,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -709,6 +744,7 @@
                     "type": "string"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -738,10 +774,11 @@
                     },
                     "User": {
                       "$ref": "#/components/schemas/UserDTO",
-                      "description": "User is the user. Sent as flattened form fields (User.Field) or as a JSON string."
+                      "description": "User is the user."
                     }
                   },
                   "required": [
+                    "RequestId",
                     "User"
                   ],
                   "type": "object"
@@ -772,6 +809,8 @@
         ],
         "x-openvaas-action": "GetUser",
         "x-openvaas-auth": "root",
+        "x-openvaas-scope": "read",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     },
@@ -789,6 +828,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "ListAccessKeys"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -796,7 +838,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -821,6 +863,7 @@
                     "type": "integer"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -846,7 +889,7 @@
                 "schema": {
                   "properties": {
                     "AccessKeys": {
-                      "description": "AccessKeys are the keys of the user. Sent as flattened form fields (AccessKeys.1.Field) or as a JSON string.",
+                      "description": "AccessKeys are the keys of the user.",
                       "items": {
                         "$ref": "#/components/schemas/AccessKeyDTO"
                       },
@@ -857,6 +900,9 @@
                       "type": "string"
                     }
                   },
+                  "required": [
+                    "RequestId"
+                  ],
                   "type": "object"
                 }
               }
@@ -885,6 +931,8 @@
         ],
         "x-openvaas-action": "ListAccessKeys",
         "x-openvaas-auth": "root",
+        "x-openvaas-scope": "read",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     },
@@ -902,6 +950,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "ListUsers"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -919,7 +970,7 @@
                     "type": "integer"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -939,6 +990,7 @@
                     "type": "string"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -982,7 +1034,7 @@
                       "type": "integer"
                     },
                     "Users": {
-                      "description": "Users are the users of this page. Sent as flattened form fields (Users.1.Field) or as a JSON string.",
+                      "description": "Users are the users of this page.",
                       "items": {
                         "$ref": "#/components/schemas/UserDTO"
                       },
@@ -990,6 +1042,7 @@
                     }
                   },
                   "required": [
+                    "RequestId",
                     "Total",
                     "PageNo",
                     "PageSize"
@@ -1022,6 +1075,8 @@
         ],
         "x-openvaas-action": "ListUsers",
         "x-openvaas-auth": "root",
+        "x-openvaas-scope": "read",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     },
@@ -1039,6 +1094,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "UpdateAccessKey"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -1046,7 +1104,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -1079,6 +1137,7 @@
                     "type": "integer"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -1110,6 +1169,9 @@
                       "type": "string"
                     }
                   },
+                  "required": [
+                    "RequestId"
+                  ],
                   "type": "object"
                 }
               }
@@ -1138,6 +1200,8 @@
         ],
         "x-openvaas-action": "UpdateAccessKey",
         "x-openvaas-auth": "root",
+        "x-openvaas-scope": "write",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     },
@@ -1155,6 +1219,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "UpdateUser"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -1166,7 +1233,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -1195,6 +1262,7 @@
                     "type": "integer"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -1225,10 +1293,11 @@
                     },
                     "User": {
                       "$ref": "#/components/schemas/UserDTO",
-                      "description": "User is the updated user. Sent as flattened form fields (User.Field) or as a JSON string."
+                      "description": "User is the updated user."
                     }
                   },
                   "required": [
+                    "RequestId",
                     "User"
                   ],
                   "type": "object"
@@ -1259,6 +1328,8 @@
         ],
         "x-openvaas-action": "UpdateUser",
         "x-openvaas-auth": "root",
+        "x-openvaas-scope": "write",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     }

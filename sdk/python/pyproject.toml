@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "openvaas"
 version = "1.0.0"
-description = "OpenVaaS SDK for Python (OpenMPS interface layer is generated from the contract)"
+description = "OpenVaaS SDK for Python for MPS, VOD, identity and administration"
 requires-python = ">=3.8"
 dependencies = []
 

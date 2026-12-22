@@ -36,6 +36,8 @@ export interface CreateAccessKeyRequest {
 export interface CreateAccessKeyResponse {
   /** AccessKey is the created key. Its secret is only returned here. */
   AccessKey: AccessKeyDTO;
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 export interface CreateUserRequest {
@@ -54,6 +56,8 @@ export interface CreateUserResponse {
   AccessKey: AccessKeyDTO;
   /** ProvisioningWarning is set when the user exists but its resources could not be provisioned yet; provisioning is retried on first use. */
   ProvisioningWarning?: string;
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 export interface DeleteAccessKeyRequest {
@@ -64,6 +68,8 @@ export interface DeleteAccessKeyRequest {
 }
 
 export interface DeleteAccessKeyResponse {
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 export interface DeleteUserRequest {
@@ -72,6 +78,8 @@ export interface DeleteUserRequest {
 }
 
 export interface DeleteUserResponse {
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 export interface GetUserRequest {
@@ -84,6 +92,8 @@ export interface GetUserRequest {
 export interface GetUserResponse {
   /** User is the user. */
   User: UserDTO;
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 export interface ListAccessKeysRequest {
@@ -94,6 +104,8 @@ export interface ListAccessKeysRequest {
 export interface ListAccessKeysResponse {
   /** AccessKeys are the keys of the user. */
   AccessKeys?: AccessKeyDTO[];
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 export interface ListUsersRequest {
@@ -112,6 +124,8 @@ export interface ListUsersResponse {
   PageNo: number;
   /** PageSize is the page size of this page. */
   PageSize: number;
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 export interface UpdateAccessKeyRequest {
@@ -124,6 +138,8 @@ export interface UpdateAccessKeyRequest {
 }
 
 export interface UpdateAccessKeyResponse {
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 export interface UpdateUserRequest {
@@ -138,6 +154,8 @@ export interface UpdateUserRequest {
 export interface UpdateUserResponse {
   /** User is the updated user. */
   User: UserDTO;
+  /** Request ID for tracing and support. */
+  RequestId?: string;
 }
 
 /** Every action with its request and response type. */

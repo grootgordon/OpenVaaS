@@ -2,6 +2,21 @@
 
 package openvaas
 
+// Entry is part of the OpenMPS contract.
+type Entry struct {
+	UserId      int64  `json:"UserId"`
+	AccessKeyId string `json:"AccessKeyId"`
+	Role        string `json:"Role"`
+	Action      string `json:"Action"`
+	RequestId   string `json:"RequestId"`
+	ClientIp    string `json:"ClientIp"`
+	Status      int64  `json:"Status"`
+	Code        string `json:"Code,omitempty"`
+	DurationMs  int64  `json:"DurationMs"`
+	Params      string `json:"Params,omitempty"`
+	CreateTime  string `json:"CreateTime"`
+}
+
 // AnalysisConfig is part of the OpenMPS contract.
 type AnalysisConfig struct {
 	Scenes   bool `json:"Scenes"`
@@ -634,6 +649,8 @@ type ActivateMediaWorkflowRequest struct {
 // ActivateMediaWorkflowResponse is part of the OpenMPS contract.
 type ActivateMediaWorkflowResponse struct {
 	MediaWorkflow MediaWorkflow `json:"MediaWorkflow"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // AddMediaWorkflowRequest is part of the OpenMPS contract.
@@ -647,6 +664,8 @@ type AddMediaWorkflowRequest struct {
 // AddMediaWorkflowResponse is part of the OpenMPS contract.
 type AddMediaWorkflowResponse struct {
 	MediaWorkflow MediaWorkflow `json:"MediaWorkflow"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // AddPipelineRequest is part of the OpenMPS contract.
@@ -666,6 +685,8 @@ type AddPipelineRequest struct {
 // AddPipelineResponse is part of the OpenMPS contract.
 type AddPipelineResponse struct {
 	Pipeline PipelineInfo `json:"Pipeline"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // AddSnapshotTemplateRequest is part of the OpenMPS contract.
@@ -698,6 +719,8 @@ type AddSnapshotTemplateRequest struct {
 // AddSnapshotTemplateResponse is part of the OpenMPS contract.
 type AddSnapshotTemplateResponse struct {
 	SnapshotTemplate MpsSnapshotTemplate `json:"SnapshotTemplate"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // AddTranscodeTemplateRequest is part of the OpenMPS contract.
@@ -721,6 +744,8 @@ type AddTranscodeTemplateRequest struct {
 // AddTranscodeTemplateResponse is part of the OpenMPS contract.
 type AddTranscodeTemplateResponse struct {
 	TranscodeTemplate TranscodeTemplate `json:"TranscodeTemplate"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // AddWatermarkTemplateRequest is part of the OpenMPS contract.
@@ -734,6 +759,8 @@ type AddWatermarkTemplateRequest struct {
 // AddWatermarkTemplateResponse is part of the OpenMPS contract.
 type AddWatermarkTemplateResponse struct {
 	WatermarkTemplate WatermarkTemplate `json:"WatermarkTemplate"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // CancelJobRequest is part of the OpenMPS contract.
@@ -746,6 +773,8 @@ type CancelJobRequest struct {
 type CancelJobResponse struct {
 	JobId string `json:"JobId"`
 	State string `json:"State"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // DeactivateMediaWorkflowRequest is part of the OpenMPS contract.
@@ -757,6 +786,8 @@ type DeactivateMediaWorkflowRequest struct {
 // DeactivateMediaWorkflowResponse is part of the OpenMPS contract.
 type DeactivateMediaWorkflowResponse struct {
 	MediaWorkflow MediaWorkflow `json:"MediaWorkflow"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // DeleteBucketRequest is part of the OpenMPS contract.
@@ -768,6 +799,8 @@ type DeleteBucketRequest struct {
 // DeleteBucketResponse is part of the OpenMPS contract.
 type DeleteBucketResponse struct {
 	Bucket string `json:"Bucket"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // DeleteMediaWorkflowRequest is part of the OpenMPS contract.
@@ -779,6 +812,8 @@ type DeleteMediaWorkflowRequest struct {
 // DeleteMediaWorkflowResponse is part of the OpenMPS contract.
 type DeleteMediaWorkflowResponse struct {
 	MediaWorkflowId string `json:"MediaWorkflowId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // DeletePipelineRequest is part of the OpenMPS contract.
@@ -790,6 +825,8 @@ type DeletePipelineRequest struct {
 // DeletePipelineResponse is part of the OpenMPS contract.
 type DeletePipelineResponse struct {
 	PipelineId string `json:"PipelineId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // DeleteSnapshotTemplateRequest is part of the OpenMPS contract.
@@ -801,6 +838,8 @@ type DeleteSnapshotTemplateRequest struct {
 // DeleteSnapshotTemplateResponse is part of the OpenMPS contract.
 type DeleteSnapshotTemplateResponse struct {
 	SnapshotTemplateId string `json:"SnapshotTemplateId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // DeleteTranscodeTemplateRequest is part of the OpenMPS contract.
@@ -812,6 +851,8 @@ type DeleteTranscodeTemplateRequest struct {
 // DeleteTranscodeTemplateResponse is part of the OpenMPS contract.
 type DeleteTranscodeTemplateResponse struct {
 	TranscodeTemplateId string `json:"TranscodeTemplateId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // DeleteWatermarkTemplateRequest is part of the OpenMPS contract.
@@ -823,6 +864,32 @@ type DeleteWatermarkTemplateRequest struct {
 // DeleteWatermarkTemplateResponse is part of the OpenMPS contract.
 type DeleteWatermarkTemplateResponse struct {
 	WatermarkTemplateId string `json:"WatermarkTemplateId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DescribeOperationLogsRequest is part of the OpenMPS contract.
+type DescribeOperationLogsRequest struct {
+	// Optional exact action name.
+	ActionName string `json:"ActionName,omitempty"`
+	// Success, Fail or All.
+	Status string `json:"Status,omitempty"`
+	// RFC3339, inclusive.
+	StartTime string `json:"StartTime,omitempty"`
+	// RFC3339, inclusive.
+	EndTime  string `json:"EndTime,omitempty"`
+	PageNo   int64  `json:"PageNo,omitempty"`
+	PageSize int64  `json:"PageSize,omitempty"`
+}
+
+// DescribeOperationLogsResponse is part of the OpenMPS contract.
+type DescribeOperationLogsResponse struct {
+	OperationLogs []Entry `json:"OperationLogs,omitempty"`
+	Total         int64   `json:"Total"`
+	PageNo        int64   `json:"PageNo"`
+	PageSize      int64   `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // DisableBucketRequest is part of the OpenMPS contract.
@@ -834,6 +901,8 @@ type DisableBucketRequest struct {
 // DisableBucketResponse is part of the OpenMPS contract.
 type DisableBucketResponse struct {
 	Bucket Bucket `json:"Bucket"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // EnableBucketRequest is part of the OpenMPS contract.
@@ -845,6 +914,8 @@ type EnableBucketRequest struct {
 // EnableBucketResponse is part of the OpenMPS contract.
 type EnableBucketResponse struct {
 	Bucket Bucket `json:"Bucket"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // GetJobStatisticsRequest is part of the OpenMPS contract.
@@ -859,6 +930,8 @@ type GetJobStatisticsResponse struct {
 	States map[string]int64 `json:"States,omitempty"`
 	// Daily lists submissions on each of the last seven days, oldest first.
 	Daily []DailyJobCount `json:"Daily,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ListBucketsRequest is part of the OpenMPS contract.
@@ -868,6 +941,8 @@ type ListBucketsRequest struct {
 // ListBucketsResponse is part of the OpenMPS contract.
 type ListBucketsResponse struct {
 	BucketList []Bucket `json:"BucketList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ListJobsRequest is part of the OpenMPS contract.
@@ -894,6 +969,8 @@ type ListJobsResponse struct {
 	Total    int64  `json:"Total"`
 	PageNo   int64  `json:"PageNo"`
 	PageSize int64  `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ListMediaWorkflowRequest is part of the OpenMPS contract.
@@ -910,6 +987,8 @@ type ListMediaWorkflowResponse struct {
 	Total             int64           `json:"Total"`
 	PageNo            int64           `json:"PageNo"`
 	PageSize          int64           `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ListMediaWorkflowExecutionRequest is part of the OpenMPS contract.
@@ -928,6 +1007,8 @@ type ListMediaWorkflowExecutionResponse struct {
 	Total                      int64                `json:"Total"`
 	PageNo                     int64                `json:"PageNo"`
 	PageSize                   int64                `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ListNotificationsRequest is part of the OpenMPS contract.
@@ -948,6 +1029,8 @@ type ListNotificationsResponse struct {
 	Total            int64              `json:"Total"`
 	PageNo           int64              `json:"PageNo"`
 	PageSize         int64              `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ListPipelineRequest is part of the OpenMPS contract.
@@ -964,6 +1047,8 @@ type ListPipelineResponse struct {
 	Total        int64          `json:"Total"`
 	PageNo       int64          `json:"PageNo"`
 	PageSize     int64          `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ListSnapshotTemplateRequest is part of the OpenMPS contract.
@@ -980,6 +1065,8 @@ type ListSnapshotTemplateResponse struct {
 	Total                int64                 `json:"Total"`
 	PageNo               int64                 `json:"PageNo"`
 	PageSize             int64                 `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ListTranscodeTemplateRequest is part of the OpenMPS contract.
@@ -996,6 +1083,8 @@ type ListTranscodeTemplateResponse struct {
 	Total                 int64               `json:"Total"`
 	PageNo                int64               `json:"PageNo"`
 	PageSize              int64               `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ListWatermarkTemplateRequest is part of the OpenMPS contract.
@@ -1012,6 +1101,8 @@ type ListWatermarkTemplateResponse struct {
 	Total                 int64               `json:"Total"`
 	PageNo                int64               `json:"PageNo"`
 	PageSize              int64               `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ListWorkersRequest is part of the OpenMPS contract.
@@ -1022,6 +1113,8 @@ type ListWorkersRequest struct {
 type ListWorkersResponse struct {
 	WorkerList []WorkerInfo `json:"WorkerList,omitempty"`
 	Total      int64        `json:"Total"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // QueryJobRequest is part of the OpenMPS contract.
@@ -1035,6 +1128,8 @@ type QueryJobRequest struct {
 // QueryJobResponse is part of the OpenMPS contract.
 type QueryJobResponse struct {
 	Job Job `json:"Job"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // QueryJobListRequest is part of the OpenMPS contract.
@@ -1048,6 +1143,8 @@ type QueryJobListRequest struct {
 // QueryJobListResponse is part of the OpenMPS contract.
 type QueryJobListResponse struct {
 	JobList []Job `json:"JobList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // QueryMediaWorkflowJobRequest is part of the OpenMPS contract.
@@ -1059,6 +1156,8 @@ type QueryMediaWorkflowJobRequest struct {
 // QueryMediaWorkflowJobResponse is part of the OpenMPS contract.
 type QueryMediaWorkflowJobResponse struct {
 	MediaWorkflowExecutionList []WorkflowExecution `json:"MediaWorkflowExecutionList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // QueryPipelineListRequest is part of the OpenMPS contract.
@@ -1070,6 +1169,8 @@ type QueryPipelineListRequest struct {
 // QueryPipelineListResponse is part of the OpenMPS contract.
 type QueryPipelineListResponse struct {
 	PipelineList []PipelineInfo `json:"PipelineList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // QuerySnapshotTemplateListRequest is part of the OpenMPS contract.
@@ -1081,6 +1182,8 @@ type QuerySnapshotTemplateListRequest struct {
 // QuerySnapshotTemplateListResponse is part of the OpenMPS contract.
 type QuerySnapshotTemplateListResponse struct {
 	SnapshotTemplateList []MpsSnapshotTemplate `json:"SnapshotTemplateList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // QueryTranscodeTemplateListRequest is part of the OpenMPS contract.
@@ -1092,6 +1195,8 @@ type QueryTranscodeTemplateListRequest struct {
 // QueryTranscodeTemplateListResponse is part of the OpenMPS contract.
 type QueryTranscodeTemplateListResponse struct {
 	TranscodeTemplateList []TranscodeTemplate `json:"TranscodeTemplateList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // QueryWatermarkTemplateListRequest is part of the OpenMPS contract.
@@ -1103,6 +1208,8 @@ type QueryWatermarkTemplateListRequest struct {
 // QueryWatermarkTemplateListResponse is part of the OpenMPS contract.
 type QueryWatermarkTemplateListResponse struct {
 	WatermarkTemplateList []WatermarkTemplate `json:"WatermarkTemplateList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // RegisterBucketRequest is part of the OpenMPS contract.
@@ -1122,6 +1229,8 @@ type RegisterBucketRequest struct {
 // RegisterBucketResponse is part of the OpenMPS contract.
 type RegisterBucketResponse struct {
 	Bucket Bucket `json:"Bucket"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ResendNotificationRequest is part of the OpenMPS contract.
@@ -1133,6 +1242,8 @@ type ResendNotificationRequest struct {
 // ResendNotificationResponse is part of the OpenMPS contract.
 type ResendNotificationResponse struct {
 	Notification NotificationInfo `json:"Notification"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // SearchMediaWorkflowRequest is part of the OpenMPS contract.
@@ -1151,6 +1262,8 @@ type SearchMediaWorkflowResponse struct {
 	Total             int64           `json:"Total"`
 	PageNo            int64           `json:"PageNo"`
 	PageSize          int64           `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // SearchPipelineRequest is part of the OpenMPS contract.
@@ -1169,6 +1282,8 @@ type SearchPipelineResponse struct {
 	Total        int64          `json:"Total"`
 	PageNo       int64          `json:"PageNo"`
 	PageSize     int64          `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // SubmitAnalysisJobRequest is part of the OpenMPS contract.
@@ -1190,6 +1305,8 @@ type SubmitAnalysisJobRequest struct {
 // SubmitAnalysisJobResponse is part of the OpenMPS contract.
 type SubmitAnalysisJobResponse struct {
 	Job Job `json:"Job"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // SubmitJobsRequest is part of the OpenMPS contract.
@@ -1215,6 +1332,8 @@ type SubmitJobsRequest struct {
 // SubmitJobsResponse is part of the OpenMPS contract.
 type SubmitJobsResponse struct {
 	JobList []Job `json:"JobList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // SubmitMediaInfoJobRequest is part of the OpenMPS contract.
@@ -1234,6 +1353,8 @@ type SubmitMediaInfoJobRequest struct {
 // SubmitMediaInfoJobResponse is part of the OpenMPS contract.
 type SubmitMediaInfoJobResponse struct {
 	Job Job `json:"Job"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // SubmitMediaWorkflowJobRequest is part of the OpenMPS contract.
@@ -1252,6 +1373,8 @@ type SubmitMediaWorkflowJobRequest struct {
 type SubmitMediaWorkflowJobResponse struct {
 	RunId                  string            `json:"RunId"`
 	MediaWorkflowExecution WorkflowExecution `json:"MediaWorkflowExecution"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // SubmitSnapshotJobRequest is part of the OpenMPS contract.
@@ -1277,6 +1400,8 @@ type SubmitSnapshotJobRequest struct {
 // SubmitSnapshotJobResponse is part of the OpenMPS contract.
 type SubmitSnapshotJobResponse struct {
 	Job Job `json:"Job"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // SubmitTranscodeJobRequest is part of the OpenMPS contract.
@@ -1302,6 +1427,8 @@ type SubmitTranscodeJobRequest struct {
 // SubmitTranscodeJobResponse is part of the OpenMPS contract.
 type SubmitTranscodeJobResponse struct {
 	JobList []Job `json:"JobList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // UpdateBucketCredentialsRequest is part of the OpenMPS contract.
@@ -1317,6 +1444,8 @@ type UpdateBucketCredentialsRequest struct {
 // UpdateBucketCredentialsResponse is part of the OpenMPS contract.
 type UpdateBucketCredentialsResponse struct {
 	Bucket Bucket `json:"Bucket"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // UpdateMediaWorkflowRequest is part of the OpenMPS contract.
@@ -1332,6 +1461,8 @@ type UpdateMediaWorkflowRequest struct {
 // UpdateMediaWorkflowResponse is part of the OpenMPS contract.
 type UpdateMediaWorkflowResponse struct {
 	MediaWorkflow MediaWorkflow `json:"MediaWorkflow"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // UpdatePipelineRequest is part of the OpenMPS contract.
@@ -1353,6 +1484,8 @@ type UpdatePipelineRequest struct {
 // UpdatePipelineResponse is part of the OpenMPS contract.
 type UpdatePipelineResponse struct {
 	Pipeline PipelineInfo `json:"Pipeline"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // UpdateSnapshotTemplateRequest is part of the OpenMPS contract.
@@ -1387,6 +1520,8 @@ type UpdateSnapshotTemplateRequest struct {
 // UpdateSnapshotTemplateResponse is part of the OpenMPS contract.
 type UpdateSnapshotTemplateResponse struct {
 	SnapshotTemplate MpsSnapshotTemplate `json:"SnapshotTemplate"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // UpdateTranscodeTemplateRequest is part of the OpenMPS contract.
@@ -1412,6 +1547,8 @@ type UpdateTranscodeTemplateRequest struct {
 // UpdateTranscodeTemplateResponse is part of the OpenMPS contract.
 type UpdateTranscodeTemplateResponse struct {
 	TranscodeTemplate TranscodeTemplate `json:"TranscodeTemplate"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // UpdateWatermarkTemplateRequest is part of the OpenMPS contract.
@@ -1427,6 +1564,8 @@ type UpdateWatermarkTemplateRequest struct {
 // UpdateWatermarkTemplateResponse is part of the OpenMPS contract.
 type UpdateWatermarkTemplateResponse struct {
 	WatermarkTemplate WatermarkTemplate `json:"WatermarkTemplate"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // ValidateBucketRequest is part of the OpenMPS contract.
@@ -1438,4 +1577,6 @@ type ValidateBucketRequest struct {
 // ValidateBucketResponse is part of the OpenMPS contract.
 type ValidateBucketResponse struct {
 	Bucket Bucket `json:"Bucket"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }

@@ -12,6 +12,7 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -116,14 +117,10 @@ const firstTenantID = 1001
 // with a fresh view of the table.
 var errTenantIDTaken = errors.New("identity: tenant id already taken")
 
-// CreateTenant adds a tenant. An id of 0 allocates the next id, never below
-// firstTenantID: via AUTO_INCREMENT on MySQL, via max(id)+1 on SQLite where
-// the write lock of the immediate transaction serializes allocators.
-//
-// The floor matters because bootstrap inserts reserved ids explicitly (the
-// service account is 2): without it, the first allocated id would follow
-// that row — 3 on SQLite, and on MySQL the counter itself would drop below
-// 1001 for good.
+// CreateTenant reserves the ID in a permanent account registry. The first
+// allocated ID must be at least 1001 even when a service has reserved ID 2.
+// A deleted tenant or a manually restored historical reservation still
+// advances allocation, including after a database restart.
 func (s *Store) CreateTenant(ctx context.Context, name, role string, id int64) (*Tenant, error) {
 	if id < 0 || id == s.rootID {
 		return nil, openapi.InvalidParameter("UserId must be 0 for automatic allocation or a positive ID other than %d", s.rootID)
@@ -138,9 +135,8 @@ func (s *Store) CreateTenant(ctx context.Context, name, role string, id int64) (
 	if role != RoleUser && role != RoleService {
 		return nil, openapi.InvalidParameter("Role must be user or service")
 	}
-	auto := id == 0 && db.DriverOf(s.db) == db.DriverMySQL
 	for attempt := 0; ; attempt++ {
-		t, err := s.insertTenant(ctx, name, role, id, auto)
+		t, err := s.insertTenant(ctx, name, role, id)
 		if errors.Is(err, errTenantIDTaken) && attempt < 3 {
 			continue
 		}
@@ -149,7 +145,7 @@ func (s *Store) CreateTenant(ctx context.Context, name, role string, id int64) (
 }
 
 // insertTenant is one creation attempt.
-func (s *Store) insertTenant(ctx context.Context, name, role string, id int64, auto bool) (*Tenant, error) {
+func (s *Store) insertTenant(ctx context.Context, name, role string, id int64) (*Tenant, error) {
 	now := db.Now()
 	var t *Tenant
 	err := db.InTx(ctx, s.db, func(tx *sql.Tx) error {
@@ -161,55 +157,48 @@ func (s *Store) insertTenant(ctx context.Context, name, role string, id int64, a
 			return openapi.Conflict("EntityAlreadyExists.User", "user %q already exists", name)
 		}
 		derived := id == 0
-		useAutoIncrement := false
 		if derived {
 			var maxID int64
-			if err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT COALESCE(MAX(id), 0) FROM %s", s.tenants())).Scan(&maxID); err != nil {
+			if err := tx.QueryRowContext(ctx, "SELECT COALESCE(MAX(id), 0) FROM tenant_ids").Scan(&maxID); err != nil {
 				return err
 			}
-			switch {
-			case maxID < firstTenantID:
+			if maxID == math.MaxInt64 {
+				return openapi.Conflict("QuotaExceeded.User", "user ID space is exhausted")
+			}
+			if maxID < firstTenantID {
 				id = firstTenantID
-			case auto:
-				useAutoIncrement = true
-			default:
-				id = maxID + 1
 			}
 		}
-		var (
-			res sql.Result
-			err error
-		)
-		if useAutoIncrement {
-			res, err = tx.ExecContext(ctx, fmt.Sprintf(
-				"INSERT INTO %s(name, role, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?)", s.tenants()),
-				name, role, StatusActive, now, now)
-		} else {
-			res, err = tx.ExecContext(ctx, fmt.Sprintf(
-				"INSERT INTO %s(id, name, role, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?)", s.tenants()),
-				id, name, role, StatusActive, now, now)
+		// Both dialects allocate a fresh primary key for NULL. Always use
+		// the counter of the table whose historical rows are retained.
+		var requested any
+		if id != 0 {
+			requested = id
 		}
+		res, err := tx.ExecContext(ctx, "INSERT INTO tenant_ids(id) VALUES(?)", requested)
 		if err != nil {
 			if !isUnique(err) {
 				return err
 			}
-			switch {
-			case useAutoIncrement:
-				// The id is unique by construction, so this is the name key:
-				// a concurrent request created the same tenant.
-				return openapi.Conflict("EntityAlreadyExists.User", "user %q already exists", name)
-			case derived:
-				// Somebody took the allocated id first.
+			if derived {
 				return errTenantIDTaken
-			default:
-				return openapi.Conflict("EntityAlreadyExists.User", "user id %d already exists", id)
 			}
+			return openapi.Conflict("EntityAlreadyExists.User", "user id %d has already been allocated", id)
 		}
-		if useAutoIncrement {
+		if id == 0 {
 			id, err = res.LastInsertId()
 			if err != nil {
 				return err
 			}
+		}
+		_, err = tx.ExecContext(ctx, fmt.Sprintf(
+			"INSERT INTO %s(id, name, role, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?)", s.tenants()),
+			id, name, role, StatusActive, now, now)
+		if err != nil {
+			if isUnique(err) {
+				return openapi.Conflict("EntityAlreadyExists.User", "user %q or id %d already exists", name, id)
+			}
+			return err
 		}
 		t = &Tenant{ID: id, Name: name, Role: role, Status: StatusActive, CreatedAt: db.Time(now), UpdatedAt: db.Time(now)}
 		return nil
@@ -374,17 +363,20 @@ func (s *Store) CreateAccessKey(ctx context.Context, tenantID int64, name, scope
 }
 
 // EnsureAccessKey inserts a specific credential pair (bootstrap), or rotates
-// the secret when the pair already exists. Safe against concurrent
-// bootstrapping: a lost insert race falls back to the update path.
+// the secret for the same owner. A bootstrap run must never re-enable
+// a disabled credential or move it across accounts.
 func (s *Store) EnsureAccessKey(ctx context.Context, tenantID int64, ak, sk string) error {
+	if ak == "" || sk == "" || ak == s.rootAK {
+		return openapi.InvalidParameter("bootstrap credentials are missing or reserved")
+	}
 	cipher, err := s.box.Encrypt(sk)
 	if err != nil {
 		return err
 	}
 	upsert := func() error {
 		res, err := s.db.ExecContext(ctx, fmt.Sprintf(
-			"UPDATE %s SET tenant_id = ?, secret_cipher = ?, status = ? WHERE access_key_id = ?", s.accessKeys()),
-			tenantID, cipher, StatusActive, ak)
+			"UPDATE %s SET secret_cipher = ? WHERE tenant_id = ? AND access_key_id = ?", s.accessKeys()),
+			cipher, tenantID, ak)
 		if err != nil {
 			return err
 		}
@@ -398,7 +390,14 @@ func (s *Store) EnsureAccessKey(ctx context.Context, tenantID int64, ak, sk stri
 	}
 	err = upsert()
 	if err != nil && isUnique(err) {
-		// Another process inserted the key between the UPDATE and the INSERT.
+		// Only a concurrent bootstrap of the same account can rotate this key.
+		owner, lookupErr := s.AccessKeyOwner(ctx, ak)
+		if lookupErr != nil {
+			return lookupErr
+		}
+		if owner != tenantID {
+			return openapi.Conflict("EntityAlreadyExists.AccessKey", "bootstrap access key belongs to another account")
+		}
 		err = upsert()
 	}
 	return err

@@ -14,7 +14,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/...
 FROM alpine:3.22
 RUN apk add --no-cache ffmpeg ca-certificates tzdata \
  && adduser -D -u 10001 -h /var/lib/openvaas openvaas \
- && mkdir -p /var/lib/openvaas /etc/openvaas \
+ && mkdir -p /var/lib/openvaas/identity /etc/openvaas \
  && chown -R openvaas:openvaas /var/lib/openvaas
 COPY --from=build /out/ /usr/local/bin/
 
@@ -22,4 +22,4 @@ USER openvaas
 WORKDIR /var/lib/openvaas
 EXPOSE 8080 8082 8090
 # Each compose service overrides the command (openmps, openvod, ...).
-CMD ["openvaas", "serve", "--data", "/var/lib/openvaas"]
+CMD ["openvaas", "serve", "--data", "/var/lib/openvaas", "--vod-listen", ":8080", "--mps-listen", ":8090", "--edge-listen", ":8082"]

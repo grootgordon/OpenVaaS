@@ -56,6 +56,17 @@ func TestIdentityArtifacts(t *testing.T) {
 			t.Fatal(err)
 		}
 		check("docs/openapi/"+name+".openapi.json", raw)
+		check("docs/api/API-"+doc.Service+"-REFERENCE.md", contract.Markdown(doc))
+		types, actions, err := contract.GoSDK(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check("sdk/go/"+name+"-types.go", types)
+		check("sdk/go/"+name+"-actions.go", actions)
+		check("sdk/python/openvaas/"+name+".py", contract.PythonSDK(doc))
+		for path, contents := range contract.JavaSDK(doc) {
+			check("sdk/java/src/main/java/"+path, contents)
+		}
 		check("sdk/typescript/src/"+name+"-types.ts", contract.TypeScript(doc))
 		check("sdk/typescript/src/"+name+".ts", contract.TypeScriptSDK(doc))
 	}

@@ -45,14 +45,44 @@ func run() error {
 		vod := openvaas.NewVODClient(cfg)
 		ticket, err := vod.CreateUploadVideo(ctx, &openvaas.CreateUploadVideoRequest{FileName: "go.mp4"})
 		if err != nil {
-			return fmt.Errorf("CreateUploadVideo: %w", err)
+			return err
 		}
-		info, err := vod.GetVideoInfo(ctx, &openvaas.GetVideoInfoRequest{VideoId: ticket.VideoId})
+		if ticket.RequestId == "" {
+			return fmt.Errorf("upload response has no RequestId")
+		}
+		if path := os.Getenv("OPENVAAS_SMOKE_VIDEO"); path != "" {
+			file, err := os.Open(path)
+			if err != nil {
+				return err
+			}
+			defer file.Close()
+			st, err := file.Stat()
+			if err != nil {
+				return err
+			}
+			if _, err = vod.Upload(ctx, ticket.UploadAddress, ticket.UploadAuth, file, st.Size()); err != nil {
+				return err
+			}
+			if err := verifyAccount(ctx, ticket.VideoId); err != nil {
+				return err
+			}
+			play, err := vod.GetPlayInfo(ctx, &openvaas.GetPlayInfoRequest{VideoId: ticket.VideoId, Formats: []string{"mp4"}})
+			if err != nil {
+				return err
+			}
+			if len(play.PlayInfoList) != 1 || play.PlayInfoList[0].PlayURL == "" {
+				return fmt.Errorf("no source URL")
+			}
+		}
+		batch, err := vod.GetVideoInfos(ctx, &openvaas.GetVideoInfosRequest{VideoIds: []string{ticket.VideoId}})
 		if err != nil {
-			return fmt.Errorf("GetVideoInfo: %w", err)
+			return err
 		}
-		if ticket.VideoId == "" || info.Video.VideoId != ticket.VideoId {
-			return fmt.Errorf("VOD video ID mismatch")
+		if len(batch.VideoList) != 1 || batch.VideoList[0].VideoId != ticket.VideoId {
+			return fmt.Errorf("VOD batch mismatch")
+		}
+		if _, err = vod.DeleteVideo(ctx, &openvaas.DeleteVideoRequest{VideoId: ticket.VideoId}); err != nil {
+			return err
 		}
 	}
 	bucket, object := env("OPENVAAS_SMOKE_BUCKET", "mps-1001"), env("OPENVAAS_SMOKE_OBJECT", "input/sample.mp4")
@@ -132,6 +162,43 @@ func run() error {
 	}
 	if done.State != "Success" || done.MediaInfo == nil {
 		return fmt.Errorf("job %s: state %s", jobID, done.State)
+	}
+	return nil
+}
+
+func verifyAccount(ctx context.Context, videoID string) error {
+	for _, endpoint := range []string{os.Getenv(openvaas.EnvMPSEndpoint), os.Getenv(openvaas.EnvVODEndpoint)} {
+		client := openvaas.NewIdentityClient(openvaas.Config{Endpoint: endpoint})
+		created, err := client.CreateAccessKey(ctx, &openvaas.CreateAccessKeyRequest{Name: "go-smoke", Scope: "readonly"})
+		if err != nil {
+			return err
+		}
+		key := created.AccessKey
+		admin := openvaas.NewAdminClient(openvaas.Config{Endpoint: endpoint, AccessKeyID: os.Getenv("OPENVAAS_SMOKE_ADMIN_ID"), AccessKeySecret: os.Getenv("OPENVAAS_SMOKE_ADMIN_SECRET")})
+		out, err := admin.ListAccessKeys(ctx, &openvaas.AdminListAccessKeysRequest{UserId: key.UserId})
+		if err != nil {
+			return err
+		}
+		if len(out.AccessKeys) < 2 {
+			return fmt.Errorf("missing key")
+		}
+		for _, item := range out.AccessKeys {
+			if item.AccessKeySecret != "" {
+				return fmt.Errorf("listed secret")
+			}
+		}
+		reader := openvaas.NewVODClient(openvaas.Config{AccessKeyID: key.AccessKeyId, AccessKeySecret: key.AccessKeySecret})
+		if _, err = reader.GetVideoInfo(ctx, &openvaas.GetVideoInfoRequest{VideoId: videoID}); err != nil {
+			return err
+		}
+		if _, err = reader.DeleteVideo(ctx, &openvaas.DeleteVideoRequest{VideoId: videoID}); err == nil {
+			return fmt.Errorf("readonly key allowed delete")
+		} else if api, ok := err.(*openvaas.Error); !ok || api.HTTPStatus != 403 {
+			return err
+		}
+		if _, err = client.DeleteAccessKey(ctx, &openvaas.DeleteAccessKeyRequest{TargetAccessKeyId: key.AccessKeyId}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

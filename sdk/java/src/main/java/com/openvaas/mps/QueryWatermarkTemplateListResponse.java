@@ -8,8 +8,16 @@ import java.util.List;
 public class QueryWatermarkTemplateListResponse {
     public java.util.List<WatermarkTemplate> WatermarkTemplateList;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public QueryWatermarkTemplateListResponse watermarkTemplateList(java.util.List<WatermarkTemplate> value) {
         this.WatermarkTemplateList = value;
+        return this;
+    }
+
+    public QueryWatermarkTemplateListResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

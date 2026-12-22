@@ -5,11 +5,13 @@
   "scripts": {
     "build": "tsc --noEmit && vite build && node pack.mjs",
     "dev": "vite",
-    "smoke": "node smoke.mjs"
+    "smoke": "node smoke.mjs",
+    "smoke:vod": "node smoke-vod.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "6.3.4",
     "antd": "6.7.4",
+    "hls.js": "1.7.5",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   },

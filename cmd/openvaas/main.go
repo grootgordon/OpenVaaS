@@ -14,12 +14,12 @@ import (
 	"flag"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -42,9 +42,9 @@ func main() {
 	fs := flag.NewFlagSet("serve", flag.ExitOnError)
 	dataDir := fs.String("data", "./data", "data directory (databases, objects, cache, work files)")
 	configDir := fs.String("config-dir", "", "directory with optional mps.yaml, vod.yaml and edge.yaml overrides (default: built-in configuration)")
-	vodListen := fs.String("vod-listen", ":8080", "VOD listen address")
-	mpsListen := fs.String("mps-listen", ":8090", "MPS listen address")
-	edgeListen := fs.String("edge-listen", ":8082", "edge listen address")
+	vodListen := fs.String("vod-listen", "127.0.0.1:8080", "VOD listen address")
+	mpsListen := fs.String("mps-listen", "127.0.0.1:8090", "MPS listen address")
+	edgeListen := fs.String("edge-listen", "127.0.0.1:8082", "edge listen address")
 	logLevel := fs.String("log-level", "info", "log level: debug, info, warn, error")
 	_ = fs.Parse(os.Args[2:])
 
@@ -113,6 +113,8 @@ func main() {
 	vodCfg.Server.PublicEndpoint = vodEndpoint
 	vodCfg.MPS.Endpoint = mpsEndpoint
 	vodCfg.CDN.PlaybackPort = portOf(*edgeListen)
+	// Browsers resolve *.localhost to loopback without editing hosts files.
+	vodCfg.CDN.CNAMESuffix = "localhost"
 	vodCfg.Storage.Stores["local"] = local
 	vodCfg.Identity.Database.Path = identityDB
 	if err := loadOptional(filepath.Join(*configDir, "vod.yaml"), &vodCfg); err != nil {
@@ -129,6 +131,7 @@ func main() {
 	// Edge.
 	edgeCfg := edge.DefaultConfig(filepath.Join(*dataDir, "edge"))
 	edgeCfg.Server.Listen = *edgeListen
+	edgeCfg.AllowPrivateOrigins = vodCfg.Upload.AllowPrivateURLs
 	edgeCfg.Storage.Stores["local"] = local
 	edgeCfg.ControlPlane.Endpoint = vodEndpoint
 	if err := loadOptional(filepath.Join(*configDir, "edge.yaml"), &edgeCfg); err != nil {
@@ -149,17 +152,12 @@ func main() {
 OpenVaaS is starting.
 
   VOD OpenAPI   %s/          (console: %s/console/)
-  MPS OpenAPI   %s/
+  MPS OpenAPI   %s/          (console: %s/console/)
   CDN edge      %s/          (routes by Host header)
 
-  Demo tenant   AccessKeyId: %s   AccessKeySecret: %s
-  Root          AccessKeyId: %s   AccessKeySecret: %s
-  Playback      play URLs use host play-1001.openvod.local:%d
-                add "127.0.0.1 play-1001.openvod.local" to /etc/hosts, or use curl --resolve
+  See README.md for the local demo login. Never expose demo credentials publicly.
 
-`, vodEndpoint, vodEndpoint, mpsEndpoint, endpointOf(*edgeListen),
-		vodCfg.Bootstrap.DemoTenant.AccessKeyID, vodCfg.Bootstrap.DemoTenant.AccessKeySecret,
-		vodCfg.Security.RootAccessKeyID, vodCfg.Security.RootAccessKeySecret, portOf(*edgeListen))
+`, vodEndpoint, vodEndpoint, mpsEndpoint, mpsEndpoint, endpointOf(*edgeListen))
 
 	select {
 	case <-ctx.Done():
@@ -197,8 +195,8 @@ func waitHealthy(ctx context.Context, url string, timeout time.Duration) error {
 
 // portOf returns the port of a listen address, or 0.
 func portOf(listen string) int {
-	_, port, ok := strings.Cut(listen, ":")
-	if !ok {
+	_, port, err := net.SplitHostPort(listen)
+	if err != nil {
 		return 0
 	}
 	n, err := strconv.Atoi(port)
@@ -210,14 +208,14 @@ func portOf(listen string) int {
 
 // endpointOf turns a listen address into a loopback URL.
 func endpointOf(listen string) string {
-	host, port, ok := strings.Cut(listen, ":")
-	if !ok {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
 		return "http://" + listen
 	}
-	if host == "" || host == "0.0.0.0" || host == "[::]" {
+	if host == "" || host == "0.0.0.0" || host == "::" {
 		host = "127.0.0.1"
 	}
-	return "http://" + host + ":" + port
+	return "http://" + net.JoinHostPort(host, port)
 }
 
 // loadOptional loads a YAML file when it exists.

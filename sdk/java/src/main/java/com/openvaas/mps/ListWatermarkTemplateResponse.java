@@ -14,6 +14,9 @@ public class ListWatermarkTemplateResponse {
 
     public long PageSize;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public ListWatermarkTemplateResponse watermarkTemplateList(java.util.List<WatermarkTemplate> value) {
         this.WatermarkTemplateList = value;
         return this;
@@ -31,6 +34,11 @@ public class ListWatermarkTemplateResponse {
 
     public ListWatermarkTemplateResponse pageSize(long value) {
         this.PageSize = value;
+        return this;
+    }
+
+    public ListWatermarkTemplateResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

@@ -8,9 +8,11 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/httpx"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
@@ -115,7 +117,7 @@ func NewMPSClient(cfg MPSConfig, logger *slog.Logger) *MPSClient {
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
-	c.HTTP = &http.Client{Timeout: timeout}
+	c.HTTP = &http.Client{Timeout: timeout, CheckRedirect: httpx.NoRedirect}
 	c.UserAgent = "openvod/1.0"
 	return &MPSClient{api: c, logger: logger}
 }
@@ -226,18 +228,20 @@ func (m mpsUserClient) DeleteTranscodeTemplate(ctx context.Context, id int64) er
 }
 
 // SubmitTranscode submits a transcode job and returns its id.
-func (m mpsUserClient) SubmitTranscode(ctx context.Context, bucket, object string, outputs []map[string]any, pipelineID int64, userData string) (string, error) {
+func (m mpsUserClient) SubmitTranscode(ctx context.Context, bucket, object string, outputs []map[string]any, pipelineID int64, userData string, priority int, taskID string) (string, error) {
 	var out struct {
 		JobList []struct {
 			JobID string `json:"JobId"`
 		} `json:"JobList"`
 	}
 	err := m.call(ctx, "SubmitJobs", map[string]any{
-		"Input":        map[string]any{"Bucket": bucket, "Object": object},
-		"Outputs":      outputs,
-		"OutputBucket": bucket,
-		"PipelineId":   pipelineID,
-		"UserData":     userData,
+		"Input":           map[string]any{"Bucket": bucket, "Object": object},
+		"Outputs":         outputs,
+		"Priority":        priority,
+		"ClientRequestId": taskID,
+		"OutputBucket":    bucket,
+		"PipelineId":      pipelineID,
+		"UserData":        userData,
 	}, &out)
 	if err != nil {
 		return "", err
@@ -249,16 +253,17 @@ func (m mpsUserClient) SubmitTranscode(ctx context.Context, bucket, object strin
 }
 
 // SubmitMediaInfo submits a probe job.
-func (m mpsUserClient) SubmitMediaInfo(ctx context.Context, bucket, object string, pipelineID int64, userData string) (string, error) {
+func (m mpsUserClient) SubmitMediaInfo(ctx context.Context, bucket, object string, pipelineID int64, userData, requestID string) (string, error) {
 	var out struct {
 		Job struct {
 			JobID string `json:"JobId"`
 		} `json:"Job"`
 	}
 	err := m.call(ctx, "SubmitMediaInfoJob", map[string]any{
-		"Input":      map[string]any{"Bucket": bucket, "Object": object},
-		"PipelineId": pipelineID,
-		"UserData":   userData,
+		"ClientRequestId": requestID,
+		"Input":           map[string]any{"Bucket": bucket, "Object": object},
+		"PipelineId":      pipelineID,
+		"UserData":        userData,
 	}, &out)
 	if err != nil {
 		return "", err
@@ -267,18 +272,19 @@ func (m mpsUserClient) SubmitMediaInfo(ctx context.Context, bucket, object strin
 }
 
 // SubmitSnapshot submits a snapshot or sprite job.
-func (m mpsUserClient) SubmitSnapshot(ctx context.Context, bucket, object string, cfg map[string]any, pipelineID int64, userData string) (string, error) {
+func (m mpsUserClient) SubmitSnapshot(ctx context.Context, bucket, object string, cfg map[string]any, pipelineID int64, userData, requestID string) (string, error) {
 	var out struct {
 		Job struct {
 			JobID string `json:"JobId"`
 		} `json:"Job"`
 	}
 	err := m.call(ctx, "SubmitSnapshotJob", map[string]any{
-		"Input":          map[string]any{"Bucket": bucket, "Object": object},
-		"SnapshotConfig": cfg,
-		"OutputBucket":   bucket,
-		"PipelineId":     pipelineID,
-		"UserData":       userData,
+		"ClientRequestId": requestID,
+		"Input":           map[string]any{"Bucket": bucket, "Object": object},
+		"SnapshotConfig":  cfg,
+		"OutputBucket":    bucket,
+		"PipelineId":      pipelineID,
+		"UserData":        userData,
 	}, &out)
 	if err != nil {
 		return "", err
@@ -288,14 +294,15 @@ func (m mpsUserClient) SubmitSnapshot(ctx context.Context, bucket, object string
 
 // QueryJobs returns the jobs with the given ids (missing ids are skipped).
 func (m mpsUserClient) QueryJobs(ctx context.Context, jobIDs []string) ([]mpsJob, error) {
-	if len(jobIDs) == 0 {
-		return nil, nil
+	var jobs []mpsJob
+	for batch := range slices.Chunk(jobIDs, 100) {
+		var out struct {
+			JobList []mpsJob `json:"JobList"`
+		}
+		if err := m.call(ctx, "QueryJobList", map[string]any{"JobIds": batch}, &out); err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, out.JobList...)
 	}
-	var out struct {
-		JobList []mpsJob `json:"JobList"`
-	}
-	if err := m.call(ctx, "QueryJobList", map[string]any{"JobIds": jobIDs}, &out); err != nil {
-		return nil, err
-	}
-	return out.JobList, nil
+	return jobs, nil
 }

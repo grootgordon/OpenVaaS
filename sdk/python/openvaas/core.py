@@ -9,6 +9,7 @@ OPENVAAS_MPS_ENDPOINT, OPENVAAS_VOD_ENDPOINT.
 import base64
 import hashlib
 import hmac
+import http.client
 import json
 import os
 import time
@@ -80,6 +81,11 @@ def flatten(params, indexed=()):
     return out
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 class RpcClient:
     """Shared transport for the service clients."""
 
@@ -98,10 +104,21 @@ class RpcClient:
         self.version = version or self.VERSION
         self.timeout = timeout
         self.max_retries = max_retries
+        self._http = urllib.request.build_opener(_NoRedirect)
 
-    def call(self, action, params=None):
-        """Invoke one action and return the decoded JSON object."""
-        values = flatten(params or {}, self.INDEXED.get(action, ()))
+    def call(self, action, params=None, **extra):
+        """Invoke one action. Extra wire fields use their original API spelling."""
+        fields = dict(params or {})
+        for key, value in extra.items():
+            if not key[:1].isupper() or key in {
+                "Action", "Version", "Format", "AccessKeyId", "AccessKeySecret",
+                "Timestamp", "Signature", "SignatureMethod", "SignatureVersion", "SignatureNonce",
+            }:
+                raise TypeError("unexpected argument: " + key)
+            if fields.get(key) is not None:
+                raise TypeError("duplicate field: " + key)
+            fields[key] = value
+        values = flatten(fields, self.INDEXED.get(action, ()))
         values.update({
             "Action": action,
             "Version": self.version,
@@ -110,6 +127,9 @@ class RpcClient:
             "SignatureMethod": "HMAC-SHA1",
             "SignatureVersion": "1.0",
         })
+        safe = action.startswith(("List", "Get", "Search", "Query", "Describe")) or (
+            self.version == "2014-06-18" and action.startswith("Submit") and values.get("ClientRequestId")
+        )
         attempt = 0
         while True:
             values["SignatureNonce"] = uuid.uuid4().hex
@@ -121,21 +141,30 @@ class RpcClient:
             request.add_header("Accept", "application/json")
             request.add_header("User-Agent", USER_AGENT)
             try:
-                with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                    return json.loads(response.read().decode() or "{}")
+                with self._http.open(request, timeout=self.timeout) as response:
+                    try:
+                        payload = json.loads(response.read())
+                    except ValueError:
+                        raise ApiError("InvalidResponse", "Expected a JSON object", http_status=response.status) from None
+                    if not isinstance(payload, dict):
+                        raise ApiError("InvalidResponse", "Expected a JSON object", http_status=response.status)
+                    return payload
             except urllib.error.HTTPError as exc:
                 raw = exc.read().decode(errors="replace")
                 try:
                     payload = json.loads(raw)
+                    if not isinstance(payload, dict):
+                        raise ValueError("invalid error body")
                 except ValueError:
-                    payload = {"Code": "InternalError", "Message": raw.strip()}
+                    payload = {"Code": "InternalError", "Message": "Unexpected HTTP response"}
+                retry_after = exc.headers.get("Retry-After") or ""
                 error = ApiError(payload.get("Code", "InternalError"), payload.get("Message", ""),
                                 payload.get("RequestId", ""), exc.code,
-                                int(exc.headers.get("Retry-After") or 0))
-                retryable = exc.code == 429 or exc.code >= 500
-            except (urllib.error.URLError, OSError) as exc:
-                error = ApiError("ServiceUnavailable", str(exc), "", 503)
-                retryable = True
+                                int(retry_after) if retry_after.isdecimal() else 0)
+                retryable = exc.code == 429 or (safe and exc.code >= 500)
+            except (urllib.error.URLError, OSError, http.client.HTTPException):
+                error = ApiError("ServiceUnavailable", "API request failed", "", 503)
+                retryable = safe
             if not retryable or attempt >= self.max_retries:
                 raise error
             wait = error.retry_after if error.retry_after > 0 else 0.2 * (2 ** attempt)
@@ -159,10 +188,13 @@ class Client(RpcClient):
 
 
 def verify_callback(headers, body, secret, max_skew=300):
-    """Verify an OpenMPS callback: hex(HMAC-SHA1(secret, timestamp + "\\n" + body)),
+    """Verify an OpenMPS or OpenVOD callback: hex(HMAC-SHA1(secret, timestamp + "\\n" + body)),
     with a tolerance on the timestamp. `headers` is any mapping with
     case-insensitive lookup (for example http.client.HTTPMessage or a dict
     with the exact header names)."""
+    if not secret:
+        return False
+
     def get(name):
         if hasattr(headers, "get"):
             value = headers.get(name)
@@ -177,9 +209,9 @@ def verify_callback(headers, body, secret, max_skew=300):
         skew = abs(time.time() - int(timestamp))
     except (TypeError, ValueError):
         return False
-    if skew > max_skew:
+    if skew > max_skew or not signature.isascii():
         return False
     if isinstance(body, str):
         body = body.encode()
     expected = hmac.new(secret.encode(), timestamp.encode() + b"\n" + body, hashlib.sha1).hexdigest()
-    return hmac.compare_digest(expected, signature)
+    return hmac.compare_digest(expected, signature.lower())

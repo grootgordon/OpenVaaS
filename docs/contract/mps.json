@@ -1856,6 +1856,184 @@
       ]
     },
     {
+      "name": "DescribeOperationLogs",
+      "version": "2014-06-18",
+      "auth": "user",
+      "doc": "Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked).",
+      "request": [
+        {
+          "name": "ActionName",
+          "doc": "Optional exact action name.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Status",
+          "doc": "Success, Fail or All.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "StartTime",
+          "doc": "RFC3339, inclusive.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "EndTime",
+          "doc": "RFC3339, inclusive.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "PageNo",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "PageSize",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "OperationLogs",
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "name": "audit.Entry",
+              "fields": [
+                {
+                  "name": "UserId",
+                  "required": true,
+                  "type": {
+                    "kind": "int",
+                    "name": "int64"
+                  }
+                },
+                {
+                  "name": "AccessKeyId",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Role",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Action",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "RequestId",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "ClientIp",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Status",
+                  "required": true,
+                  "type": {
+                    "kind": "int",
+                    "name": "int"
+                  }
+                },
+                {
+                  "name": "Code",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "DurationMs",
+                  "required": true,
+                  "type": {
+                    "kind": "int",
+                    "name": "int64"
+                  }
+                },
+                {
+                  "name": "Params",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "CreateTime",
+                  "required": true,
+                  "type": {
+                    "kind": "time",
+                    "name": "time.Time"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Total",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "PageNo",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "PageSize",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        }
+      ]
+    },
+    {
       "name": "DisableBucket",
       "version": "2014-06-18",
       "auth": "user",
@@ -5694,6 +5872,98 @@
     }
   ],
   "types": {
+    "audit.Entry": {
+      "kind": "object",
+      "name": "audit.Entry",
+      "fields": [
+        {
+          "name": "UserId",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "AccessKeyId",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Role",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Action",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "RequestId",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "ClientIp",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Status",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "Code",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "DurationMs",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "Params",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CreateTime",
+          "required": true,
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        }
+      ]
+    },
     "ffmpeg.AnalysisConfig": {
       "kind": "object",
       "name": "ffmpeg.AnalysisConfig",

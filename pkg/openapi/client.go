@@ -173,7 +173,10 @@ func (c *Client) DoInto(ctx context.Context, action string, params map[string]an
 	if client == nil {
 		client = http.DefaultClient
 	}
-	resp, err := client.Do(req)
+	// A redirect must never forward a signed form to a different origin.
+	transport := *client
+	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := transport.Do(req)
 	if err != nil {
 		return ServiceUnavailable("request to %s failed: %v", action, err)
 	}
@@ -182,7 +185,7 @@ func (c *Client) DoInto(ctx context.Context, action string, params map[string]an
 	if err != nil {
 		return ServiceUnavailable("failed to read response of %s: %v", action, err)
 	}
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode >= 300 {
 		var e struct {
 			Code      string `json:"Code"`
 			Message   string `json:"Message"`
@@ -191,7 +194,7 @@ func (c *Client) DoInto(ctx context.Context, action string, params map[string]an
 		_ = json.Unmarshal(body, &e)
 		if e.Code == "" {
 			e.Code = "InternalError"
-			e.Message = strings.TrimSpace(string(body))
+			e.Message = http.StatusText(resp.StatusCode)
 		}
 		apiErr := &Error{Code: e.Code, Message: e.Message, HTTPStatus: resp.StatusCode, Retryable: resp.StatusCode >= 500 || resp.StatusCode == 429}
 		if secs, convErr := strconv.Atoi(resp.Header.Get("Retry-After")); convErr == nil && secs > 0 {

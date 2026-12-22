@@ -1,22 +1,58 @@
 import { useState } from 'react'
+import { VodField, vodFields } from './VodFields'
 import { Alert, App, Button, Drawer, Form, Input, InputNumber, Select, Space, Tabs, Typography } from 'antd'
 import { MinusCircleOutlined, PlusOutlined, SendOutlined } from '@ant-design/icons'
+import vod from '../../../docs/contract/vod.json'
 import mps from '../../../docs/contract/mps.json'
 import identity from '../../../docs/contract/identity.json'
-import { options, pretty, useConsole, useQuery, type Row, type Action } from './api'
+import { isVod, service, options, pretty, useConsole, useQuery, type Row, type Action } from './api'
 
 export type Edit = { action: Action; title: string; row?: Row }
 type Field = { name: string; required?: boolean; doc?: string; type: { kind: string } }
 type Definition = { name: string; doc: string; auth: string; request?: Field[] | null }
-const definitions: Definition[] = [...mps.actions, ...identity.actions]
+const actions: Definition[] = isVod ? vod.actions : mps.actions
+const definitions: Definition[] = [...actions, ...identity.actions]
 // The session adapter selects the owner, including when root manages another user's keys.
 const fields = (action: string) =>
   (definitions.find((a) => a.name === action)?.request || []).filter(
     (f) => f.name !== 'UserId' || action === 'UpdateUser',
   )
-const nested = (f: Field) => ['array', 'object'].includes(f.type.kind)
+const nested = (f: Field) => ['array', 'object', 'map'].includes(f.type.kind)
 const titles: Record<string, string> = {
   Name: '名称',
+  Title: '标题',
+  FileName: '文件名',
+  Description: '描述',
+  Tags: '标签（用逗号分隔）',
+  CoverURL: '封面地址',
+  CategoryId: '分类',
+  ParentId: '上级分类',
+  CategoryName: '分类名称',
+  SortValue: '排序值',
+  TemplateGroupId: '转码模板组',
+  TranscodeTemplateList: '输出规格',
+  IsDefault: '默认模板组',
+  VideoId: '视频 ID',
+  SnapshotType: '截图类型',
+  Count: '截图数量',
+  Interval: '间隔（秒）',
+  CoverSnapshot: '设为视频封面',
+  NormalSnapshotConfig: '普通截图参数',
+  SpriteSnapshotConfig: '雪碧图参数',
+  WatermarkData: '水印列表',
+  EncryptConfig: '加密配置',
+  CallbackURL: '回调地址',
+  AuthKey: '回调签名密钥',
+  EventTypes: '订阅事件',
+  DomainName: '播放域名',
+  SourceType: '源站类型',
+  OriginAddress: '源站地址',
+  DomainStatus: '域名状态',
+  ObjectPath: '完整 URL 或对象路径',
+  ObjectType: '刷新类型',
+  DomainNames: '域名列表',
+  Functions: '配置项',
+  UploadURLs: '来源视频',
   State: '状态',
   CapabilityClass: '节点类型',
   MaxConcurrency: '并发配额（0 表示不限）',
@@ -43,7 +79,7 @@ const titles: Record<string, string> = {
   Priority: '优先级（0–9）',
   UserData: '自定义数据',
   AnalysisConfig: '分析配置',
-  AccessKey: '存储访问密钥 ID',
+  AccessKey: isVod ? '新播放密钥（16–128 个字符）' : '存储访问密钥 ID',
   SecretKey: '存储访问密钥 Secret',
 }
 const jobs: Record<string, string> = {
@@ -68,9 +104,32 @@ const defaults: Row = {
   AddPipeline: { State: 'Active', MaxConcurrency: 0 },
   CreateAccessKey: { Scope: 'readonly' },
   CreateUser: { Role: 'user' },
+  ...(isVod
+    ? {
+        SubmitSnapshotJob: { SnapshotType: 'Normal', Count: 1, CoverSnapshot: true },
+        AddVodDomain: { SourceType: 'oss' },
+        AddWatermark: {
+          WatermarkConfig: { Type: 'Text', Content: 'OpenVaaS', Position: 'BottomRight', Opacity: 0.8 },
+        },
+        CreateTranscodeTemplateGroup: {
+          TranscodeTemplateList: [
+            {
+              Definition: 'HD',
+              Container: 'hls',
+              AdjDarMethod: 'none',
+              Video: { Codec: 'H.264', Width: 1280, Height: 720, Bitrate: '1800' },
+              Audio: { Codec: 'AAC', Bitrate: '128' },
+            },
+          ],
+        },
+        RefreshVodObjectCaches: { ObjectType: 'File' },
+        UploadMediaByURL: { UploadURLs: [{}] },
+        BatchSetVodDomainConfigs: { Functions: [{ functionArgs: [{ argName: 'cors', argValue: 'on' }] }] },
+      }
+    : {}),
 }
 const required = [{ required: true, message: '请填写此项' }]
-const secret = /secret|password|accesskey$/i
+const secret = /secret|password|accesskey$|authkey|token/i
 
 function initial(action: string, row?: Row) {
   const result = { ...defaults[action], ...row }
@@ -90,20 +149,32 @@ function initial(action: string, row?: Row) {
     )
     result[action.includes('Snapshot') ? 'SnapshotConfig' : 'WatermarkConfig'] = config
   }
+  if (isVod && action === 'UpdateVideoInfo') delete result.CoverURL
+  if (isVod && action === 'SetMessageCallback') result.EventTypes ??= []
+  if (action === 'SetMessageCallback') delete result.AuthKey
   if (action === 'UpdateUser') result.NewUserName = row?.UserName
   for (const f of fields(action)) {
-    if (nested(f) && result[f.name] != null && !['NotifyConfig', 'Outputs'].includes(f.name))
+    if (
+      nested(f) &&
+      result[f.name] != null &&
+      !['NotifyConfig', 'Outputs'].includes(f.name) &&
+      !(isVod && vodFields.includes(f.name))
+    )
       result[f.name] = pretty(result[f.name])
   }
   if (action.endsWith('Pipeline')) result.Callback = row ? 'keep' : 'None'
-  if (action.startsWith('Submit')) result.ClientRequestId = crypto.randomUUID?.()
+  if (!isVod && action.startsWith('Submit')) result.ClientRequestId = crypto.randomUUID?.()
   return result
 }
 function parse(action: string, values: Row, explorer = false) {
   const result: Row = {}
   for (const f of fields(action)) {
     const value = values[f.name]
-    if (value == null || value === '') continue
+    const allowEmpty =
+      isVod &&
+      ['UpdateVideoInfo', 'UpdateImageInfo'].includes(action) &&
+      ['Tags', 'Description'].includes(f.name)
+    if (value == null || (value === '' && !allowEmpty)) continue
     if (nested(f) && typeof value === 'string') {
       const v = JSON.parse(value)
       if (v === null || typeof v !== 'object' || Array.isArray(v) !== (f.type.kind === 'array'))
@@ -129,6 +200,10 @@ function Parameter({ f, explorer = false }: { f: Field; explorer?: boolean }) {
     Scope: ['readonly', 'full'],
     Role: ['user', 'service'],
     State: ['Active', 'Paused'],
+    ObjectType: ['File', 'Directory'],
+    SourceType: ['oss', 'self'],
+    DomainStatus: ['enabled', 'disabled'],
+    SnapshotType: ['Normal', 'Sprite'],
   }
   const label = explorer ? k : titles[k] || k
   const input = nested(f) ? (
@@ -167,6 +242,11 @@ function Parameter({ f, explorer = false }: { f: Field; explorer?: boolean }) {
     <Form.Item
       name={k}
       label={label + (nested(f) ? ' · JSON' : '')}
+      extra={
+        !explorer && isVod && k === 'CoverURL'
+          ? '留空保留当前封面。也可以在视频详情中通过截图更新。'
+          : undefined
+      }
       tooltip={f.doc}
       rules={[
         ...(f.required || (!explorer && ['Topology', 'WatermarkConfig', 'SnapshotConfig'].includes(k))
@@ -290,6 +370,49 @@ function JobFields({ action }: { action: Action }) {
   )
 }
 
+export function VodChoice({ field }: { field: Field }) {
+  const { call } = useConsole()
+  const groups = field.name === 'TemplateGroupId'
+  const { data, error, loading } = useQuery(async () => {
+    if (groups)
+      return (
+        (await call('ListTranscodeTemplateGroups', { PageSize: 100 })).TranscodeTemplateGroupList?.map(
+          (g) => ({
+            value: Number(g.TranscodeTemplateGroupId),
+            label: g.Name + (g.IsDefault ? ' · 默认' : ''),
+          }),
+        ) || []
+      )
+    const list = (await call('GetCategories')).CategoryList || []
+    const opts = [{ value: 0, label: field.name === 'ParentId' ? '根分类' : '未分类' }]
+    function walk(nodes: Row[], prefix = '') {
+      for (const c of nodes) {
+        if (field.name === 'ParentId' && c.Level >= 3) continue
+        opts.push({ value: c.CategoryId, label: prefix + c.CategoryName })
+        walk(c.SubCategories || [], prefix + c.CategoryName + ' / ')
+      }
+    }
+    walk(list)
+    return opts
+  }, field.name)
+  return (
+    <Form.Item
+      name={field.name}
+      label={titles[field.name]}
+      rules={field.required ? required : []}
+      help={error}
+      validateStatus={error ? 'error' : undefined}
+    >
+      <Select
+        loading={loading}
+        options={data}
+        allowClear={!field.required}
+        placeholder={groups ? (field.required ? '选择模板组' : '仅上传源文件') : '选择分类'}
+      />
+    </Form.Item>
+  )
+}
+
 function EditorForm({ action, row, close }: { action: Action; row?: Row; close: () => void }) {
   const { call, refresh, inspect } = useConsole()
   const { message } = App.useApp()
@@ -297,7 +420,7 @@ function EditorForm({ action, row, close }: { action: Action; row?: Row; close: 
   const [error, fail] = useState('')
   const [form] = Form.useForm()
   const callback = Form.useWatch('Callback', form)
-  const isJob = action.startsWith('Submit')
+  const isJob = !isVod && action.startsWith('Submit')
   const submit = async (values: Row) => {
     busy(true)
     fail('')
@@ -305,7 +428,8 @@ function EditorForm({ action, row, close }: { action: Action; row?: Row; close: 
       const out: Row = await call(action, parse(action, values))
       close()
       refresh()
-      if (out.AccessKey) inspect('密钥已创建，请立即保存 Secret', out)
+      if (out.UploadJobIds) inspect('已提交拉取任务', out)
+      else if (out.AccessKey) inspect('密钥已创建，请立即保存 Secret', out)
       else message.success(isJob ? '已提交任务' : '已保存')
     } catch (e) {
       fail((e as Error).message)
@@ -324,7 +448,29 @@ function EditorForm({ action, row, close }: { action: Action; row?: Row; close: 
       {isJob && <JobFields action={action} />}
       {fields(action).map((f) => {
         const k = f.name
-        if (row && (k.endsWith('Id') || k === 'Bucket') && k in row)
+        if (isVod && vodFields.includes(k)) return <VodField key={k} name={k} />
+        if (
+          isVod &&
+          ((k === 'CategoryId' && !action.includes('Category')) ||
+            k === 'ParentId' ||
+            k === 'TemplateGroupId')
+        )
+          return <VodChoice key={k} field={f} />
+        if (
+          row &&
+          (isVod
+            ? [
+                'VideoId',
+                'FileId',
+                'ImageId',
+                'CategoryId',
+                'DomainName',
+                'TranscodeTemplateGroupId',
+                'WatermarkId',
+              ].includes(k) && !(action === 'UpdateAttachedFileInfo' && k === 'VideoId')
+            : k.endsWith('Id') || k === 'Bucket') &&
+          k in row
+        )
           return (
             <Form.Item key={k} name={k} hidden>
               <Input />
@@ -409,26 +555,17 @@ function Tester({ action }: { action: Action }) {
   const [loading, busy] = useState(false)
   const [tab, setTab] = useState('ts')
   const method = action[0].toLowerCase() + action.slice(1)
+  const clientName = isVod ? 'VodClient' : 'MpsClient'
   const examples: Record<string, string> = {
-    ts:
-      "import { MpsClient } from '@openvaas/sdk'\n\nconst client = new MpsClient({})\nconst result = await client." +
-      method +
-      '(' +
-      params +
-      ')\nconsole.log(result)',
-    py:
-      'import json\nfrom openvaas import MpsClient\n\nclient = MpsClient()\nparams = json.loads(' +
-      JSON.stringify(params) +
-      ')\nprint(client.call("' +
-      action +
-      '", params))',
+    ts: `import { ${clientName} } from '@openvaas/sdk'\n\nconst client = new ${clientName}()\nconst result = await client.${method}(${params})\nconsole.log(result.RequestId)`,
+    py: `import json\nfrom openvaas import ${clientName}\n\nclient = ${clientName}()\nparams = json.loads(${JSON.stringify(params)})\nresult = client.call("${action}", params)\nprint(result.get("RequestId"))`,
   }
   const run = async (v: Row) => {
     busy(true)
     try {
       const result = await call(action, parse(action, v, true))
       setResult(pretty(result))
-      if (!/^(List|Query|Search|Get)/.test(action)) refresh()
+      if (!/^(List|Query|Search|Get|Describe)/.test(action)) refresh()
     } catch (e) {
       setResult((e as Error).message)
     } finally {
@@ -453,7 +590,11 @@ function Tester({ action }: { action: Action }) {
         onValuesChange={(_, v) => {
           try {
             setParams(
-              JSON.stringify(parse(action, v, true), (key, val) => (secret.test(key) ? '***' : val), 2),
+              JSON.stringify(
+                parse(action, v, true),
+                (key, val) => (secret.test(key) || /functions|url|userdata|originaddress|notifyconfig|objectpath/i.test(key) ? '***' : val),
+                2,
+              ),
             )
           } catch {
             setParams('{}')
@@ -465,7 +606,7 @@ function Tester({ action }: { action: Action }) {
         {fields(action).map((f) => (
           <Parameter key={f.name} f={f} explorer />
         ))}
-        {!/^(Query|List|Search|Get)/.test(action) && (
+        {!/^(Query|List|Search|Get|Describe)/.test(action) && (
           <Alert type="warning" title="此操作会修改实际资源，请确认请求参数。" />
         )}
         <Button loading={loading} type="primary" htmlType="submit" icon={<SendOutlined />}>
@@ -479,7 +620,7 @@ function Tester({ action }: { action: Action }) {
         </section>
         <section className="panel">
           <h2>SDK 示例</h2>
-          <p>使用环境变量配置 MPS 端点和访问密钥。</p>
+          <p>使用环境变量配置 {service} 端点和访问密钥。</p>
           <Tabs
             activeKey={tab}
             items={[
@@ -497,8 +638,8 @@ function Tester({ action }: { action: Action }) {
 }
 
 export function Explorer() {
-  const { writable } = useConsole()
-  const [action, select] = useState<Action>('ListJobs')
+  const { writable, session } = useConsole()
+  const [action, select] = useState<Action>(isVod ? 'ListVideos' : 'ListJobs')
   return (
     <>
       <div className="title">
@@ -509,8 +650,15 @@ export function Explorer() {
           onChange={select}
           style={{ width: 285, maxWidth: '100%' }}
           options={options(
-            mps.actions
-              .filter((a) => a.auth === 'user' && (writable || /^(Query|List|Search|Get)/.test(a.name)))
+            actions
+              .filter(
+                (a) =>
+                  (a.name !== 'DescribeOperationLogs' || session.Audit) &&
+                  (a.name !== 'DescribeVodPlayerAccessKey' || writable),
+              )
+              .filter(
+                (a) => a.auth === 'user' && (writable || /^(Query|List|Search|Get|Describe)/.test(a.name)),
+              )
               .map((a) => a.name),
           )}
         />

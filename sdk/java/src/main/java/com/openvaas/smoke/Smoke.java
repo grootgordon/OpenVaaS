@@ -1,6 +1,14 @@
 package com.openvaas.smoke;
 
 import com.openvaas.core.Json;
+import com.openvaas.core.ApiException;
+import com.openvaas.core.Upload;
+import com.openvaas.admin.AdminClient;
+import com.openvaas.identity.IdentityClient;
+import com.openvaas.vod.GetVideoInfosRequest;
+import com.openvaas.vod.DeleteVideoRequest;
+import com.openvaas.vod.GetPlayInfoRequest;
+import java.nio.file.Path;
 import com.openvaas.core.OpenVaaSClient;
 import com.openvaas.mps.AddPipelineRequest;
 import com.openvaas.mps.Input;
@@ -39,10 +47,41 @@ public final class Smoke {
     public static void main(String[] args) throws Exception {
         if (!envOr("OPENVAAS_VOD_ENDPOINT", "").isEmpty()) {
             VodClient vod = new VodClient();
-            String id = vod.createUploadVideo(new CreateUploadVideoRequest().fileName("java.mp4")).VideoId;
-            if (id.isEmpty() || !id.equals(vod.getVideoInfo(new GetVideoInfoRequest().videoId(id)).Video.VideoId)) {
-                throw new AssertionError("VOD video ID mismatch");
+            var ticket = vod.createUploadVideo(new CreateUploadVideoRequest().fileName("java.mp4"));
+            if (ticket.RequestId == null || ticket.RequestId.isEmpty()) throw new AssertionError("missing RequestId");
+            String id = ticket.VideoId;
+            if (System.getenv("OPENVAAS_SMOKE_VIDEO") != null) {
+                Upload.putFile(ticket.UploadAddress, ticket.UploadAuth, Path.of(System.getenv("OPENVAAS_SMOKE_VIDEO")));
+                for (String service : List.of("MPS", "VOD")) {
+                    String endpoint = System.getenv("OPENVAAS_" + service + "_ENDPOINT");
+                    var identity = new IdentityClient(endpoint, System.getenv("OPENVAAS_ACCESS_KEY_ID"),
+                            System.getenv("OPENVAAS_ACCESS_KEY_SECRET"));
+                    var admin = new AdminClient(endpoint, System.getenv("OPENVAAS_SMOKE_ADMIN_ID"),
+                            System.getenv("OPENVAAS_SMOKE_ADMIN_SECRET"));
+                    var key = identity.createAccessKey(new com.openvaas.identity.CreateAccessKeyRequest()
+                            .name("java-smoke").scope("readonly")).AccessKey;
+                    var keys = admin.listAccessKeys(new com.openvaas.admin.ListAccessKeysRequest().userId(key.UserId)).AccessKeys;
+                    if (keys.size() < 2 || keys.stream().anyMatch(k -> k.AccessKeySecret != null)) {
+                        throw new AssertionError("bad key listing");
+                    }
+                    var reader = new VodClient(System.getenv("OPENVAAS_VOD_ENDPOINT"), key.AccessKeyId, key.AccessKeySecret);
+                    reader.getVideoInfo(new GetVideoInfoRequest().videoId(id));
+                    try {
+                        reader.deleteVideo(new DeleteVideoRequest().videoId(id));
+                        throw new AssertionError("readonly key allowed delete");
+                    } catch (ApiException e) {
+                        if (e.httpStatus != 403) throw e;
+                    }
+                    identity.deleteAccessKey(new com.openvaas.identity.DeleteAccessKeyRequest().targetAccessKeyId(key.AccessKeyId));
+                }
+                if (vod.getPlayInfo(new GetPlayInfoRequest().videoId(id)).PlayInfoList.get(0).PlayURL.isEmpty()) {
+                    throw new AssertionError("no playback URL");
+                }
             }
+            if (!id.equals(vod.getVideoInfos(new GetVideoInfosRequest().videoIds(List.of(id))).VideoList.get(0).VideoId)) {
+                throw new AssertionError("VOD batch mismatch");
+            }
+            vod.deleteVideo(new DeleteVideoRequest().videoId(id));
         }
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/callback", exchange -> {

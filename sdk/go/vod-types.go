@@ -2,6 +2,250 @@
 
 package openvaas
 
+// VODEntry is part of the OpenVOD contract.
+type VODEntry struct {
+	UserId      int64  `json:"UserId"`
+	AccessKeyId string `json:"AccessKeyId"`
+	Role        string `json:"Role"`
+	Action      string `json:"Action"`
+	RequestId   string `json:"RequestId"`
+	ClientIp    string `json:"ClientIp"`
+	Status      int64  `json:"Status"`
+	Code        string `json:"Code,omitempty"`
+	DurationMs  int64  `json:"DurationMs"`
+	Params      string `json:"Params,omitempty"`
+	CreateTime  string `json:"CreateTime"`
+}
+
+// VODAudio is part of the OpenVOD contract.
+type VODAudio struct {
+	// Codec: AAC | MP3 | AC3 | Opus | Copy | None
+	Codec string `json:"Codec,omitempty"`
+	// Profile: aac_low | aac_he | ...
+	Profile string `json:"Profile,omitempty"`
+	// kbps
+	Bitrate    string `json:"Bitrate,omitempty"`
+	SampleRate string `json:"SampleRate,omitempty"`
+	Channels   string `json:"Channels,omitempty"`
+	// Tracks: all (default; every audio track of the source is kept) | first (only the first track).
+	Tracks string `json:"Tracks,omitempty"`
+	// Remove: drop the audio stream.
+	Remove bool `json:"Remove,omitempty"`
+}
+
+// VODVideo is part of the OpenVOD contract.
+type VODVideo struct {
+	// Codec: H.264 | H.265 | VP9 | VP8 | AV1 | MPEG4 | Copy | None
+	Codec string `json:"Codec,omitempty"`
+	// Profile: baseline | main | high | high10 | ... (encoder specific)
+	Profile string `json:"Profile,omitempty"`
+	Level   string `json:"Level,omitempty"`
+	// Bitrate in kbps, e.g. "800".
+	Bitrate string `json:"Bitrate,omitempty"`
+	// Crf: constant rate factor (used when Bitrate is empty).
+	Crf string `json:"Crf,omitempty"`
+	// Width / Height in pixels. 0 keeps the source dimension.
+	Width  int64 `json:"Width,omitempty"`
+	Height int64 `json:"Height,omitempty"`
+	// LongMode / ShortMode: auto | long | short. They select which side a single given dimension applies to.
+	LongMode  string `json:"LongMode,omitempty"`
+	ShortMode string `json:"ShortMode,omitempty"`
+	// Fps: frame rate, e.g. "25" or "29.97".
+	Fps string `json:"Fps,omitempty"`
+	// Gop: keyframe interval in frames.
+	Gop string `json:"Gop,omitempty"`
+	// Preset: encoder speed preset (x264/x265).
+	Preset  string `json:"Preset,omitempty"`
+	PixFmt  string `json:"PixFmt,omitempty"`
+	Bufsize string `json:"Bufsize,omitempty"`
+	Maxrate string `json:"Maxrate,omitempty"`
+	Minrate string `json:"Minrate,omitempty"`
+	Bframes string `json:"Bframes,omitempty"`
+	// Rotate: auto | 90 | 180 | 270
+	Rotate string `json:"Rotate,omitempty"`
+	// Deinterlace: auto (default; deinterlace when the source is interlaced) | on | off.
+	Deinterlace string `json:"Deinterlace,omitempty"`
+	// HDR: empty for an SDR output (an HDR source is tone mapped to BT.709) | HDR10 | HLG (keep the source's HDR and its tags; needs a 10-bit capable encoder).
+	HDR string `json:"HDR,omitempty"`
+	// Remove: drop the video stream (audio only output).
+	Remove bool `json:"Remove,omitempty"`
+}
+
+// VODWatermark is part of the OpenVOD contract.
+type VODWatermark struct {
+	// TemplateID optionally references a stored watermark template.
+	TemplateId int64 `json:"TemplateId,omitempty"`
+	// Type: Text | Image
+	Type string `json:"Type,omitempty"`
+	// Content: the text, or the object key of the image inside the job's bucket.
+	Content string `json:"Content,omitempty"`
+	// TopLeft | TopRight | BottomLeft | BottomRight | Center
+	Position string `json:"Position,omitempty"`
+	OffsetX  int64  `json:"OffsetX,omitempty"`
+	OffsetY  int64  `json:"OffsetY,omitempty"`
+	// 0..1, default 1
+	Opacity float64 `json:"Opacity,omitempty"`
+	// image width
+	Width int64 `json:"Width,omitempty"`
+	// image height
+	Height    int64  `json:"Height,omitempty"`
+	FontSize  int64  `json:"FontSize,omitempty"`
+	FontColor string `json:"FontColor,omitempty"`
+	FontFile  string `json:"FontFile,omitempty"`
+	// StartTime / Duration in seconds; 0 means the whole video.
+	StartTime float64 `json:"StartTime,omitempty"`
+	Duration  float64 `json:"Duration,omitempty"`
+}
+
+// AttachedFileDTO is part of the OpenVOD contract.
+type AttachedFileDTO struct {
+	FileId           string `json:"FileId"`
+	VideoId          string `json:"VideoId"`
+	Title            string `json:"Title"`
+	FileName         string `json:"FileName"`
+	FileExt          string `json:"FileExt"`
+	URL              string `json:"URL"`
+	Size             int64  `json:"Size"`
+	Status           string `json:"Status"`
+	CreationTime     string `json:"CreationTime"`
+	ModificationTime string `json:"ModificationTime"`
+}
+
+// CallbackInfo is part of the OpenVOD contract.
+type CallbackInfo struct {
+	CallbackId string `json:"CallbackId"`
+	EventType  string `json:"EventType"`
+	// RequestId in the event body. Remains stable through retries.
+	EventId          string `json:"EventId"`
+	VideoId          string `json:"VideoId,omitempty"`
+	Status           string `json:"Status"`
+	Attempts         int64  `json:"Attempts"`
+	ErrorMessage     string `json:"ErrorMessage,omitempty"`
+	CreationTime     string `json:"CreationTime"`
+	ModificationTime string `json:"ModificationTime"`
+}
+
+// Category is part of the OpenVOD contract.
+type Category struct {
+	CategoryId       int64      `json:"CategoryId"`
+	ParentId         int64      `json:"ParentId"`
+	CategoryName     string     `json:"CategoryName"`
+	Level            int64      `json:"Level"`
+	SortValue        int64      `json:"SortValue"`
+	CreationTime     string     `json:"CreationTime"`
+	ModificationTime string     `json:"ModificationTime"`
+	SubCategories    []Category `json:"SubCategories,omitempty"`
+}
+
+// DomainConfigDTO is part of the OpenVOD contract.
+type DomainConfigDTO struct {
+	FunctionName string        `json:"FunctionName"`
+	ConfigId     string        `json:"ConfigId"`
+	Status       string        `json:"Status"`
+	FunctionArgs []FunctionArg `json:"FunctionArgs,omitempty"`
+}
+
+// DomainDTO is part of the OpenVOD contract.
+type DomainDTO struct {
+	DomainName    string `json:"DomainName"`
+	Cname         string `json:"Cname"`
+	DomainStatus  string `json:"DomainStatus"`
+	SourceType    string `json:"SourceType"`
+	OriginAddress string `json:"OriginAddress"`
+	Description   string `json:"Description"`
+	GmtCreated    string `json:"GmtCreated"`
+	GmtModified   string `json:"GmtModified"`
+	UserId        int64  `json:"UserId"`
+}
+
+// DomainUsageDTO is part of the OpenVOD contract.
+type DomainUsageDTO struct {
+	TimeStamp string  `json:"TimeStamp"`
+	Flow      int64   `json:"Flow"`
+	Count     int64   `json:"Count"`
+	HitBytes  int64   `json:"HitBytes"`
+	HitRate   float64 `json:"HitRate"`
+}
+
+// EncryptConfig is part of the OpenVOD contract.
+type EncryptConfig struct {
+	// EncryptType: HLS (AES-128 standard encryption)
+	EncryptType string `json:"EncryptType,omitempty"`
+}
+
+// FunctionArg is part of the OpenVOD contract.
+type FunctionArg struct {
+	ArgName  string `json:"argName,omitempty"`
+	ArgValue string `json:"argValue,omitempty"`
+}
+
+// FunctionSpec is part of the OpenVOD contract.
+type FunctionSpec struct {
+	FunctionArgs []FunctionArg `json:"functionArgs,omitempty"`
+}
+
+// GroupTemplate is part of the OpenVOD contract.
+type GroupTemplate struct {
+	// Fit within the target resolution (none), pad, crop or stretch. Omission keeps MPS padding.
+	AdjDarMethod  string        `json:"AdjDarMethod,omitempty"`
+	Definition    string        `json:"Definition,omitempty"`
+	Container     string        `json:"Container,omitempty"`
+	Video         VODVideo      `json:"Video,omitempty"`
+	Audio         VODAudio      `json:"Audio,omitempty"`
+	MuxConfig     VODMuxConfig  `json:"MuxConfig,omitempty"`
+	WatermarkIds  []string      `json:"WatermarkIds,omitempty"`
+	EncryptConfig EncryptConfig `json:"EncryptConfig,omitempty"`
+	// MpsTemplateID is the id of the mirrored MPS transcode template.
+	MpsTemplateId int64 `json:"MpsTemplateId,omitempty"`
+}
+
+// ImageDTO is part of the OpenVOD contract.
+type ImageDTO struct {
+	ImageId          string `json:"ImageId"`
+	Title            string `json:"Title"`
+	Description      string `json:"Description"`
+	CategoryId       int64  `json:"CategoryId"`
+	Tags             string `json:"Tags"`
+	URL              string `json:"URL"`
+	Size             int64  `json:"Size"`
+	Width            int64  `json:"Width"`
+	Height           int64  `json:"Height"`
+	Format           string `json:"Format"`
+	CreationTime     string `json:"CreationTime"`
+	ModificationTime string `json:"ModificationTime"`
+}
+
+// MediaDTO is part of the OpenVOD contract.
+type MediaDTO struct {
+	MediaId          string         `json:"MediaId"`
+	MediaType        string         `json:"MediaType"`
+	Title            string         `json:"Title"`
+	Description      string         `json:"Description"`
+	CategoryId       int64          `json:"CategoryId"`
+	CategoryName     string         `json:"CategoryName,omitempty"`
+	Tags             string         `json:"Tags"`
+	Status           string         `json:"Status"`
+	CoverURL         string         `json:"CoverURL"`
+	Duration         string         `json:"Duration"`
+	CreationTime     string         `json:"CreationTime"`
+	ModificationTime string         `json:"ModificationTime"`
+	SourceInfo       *SourceInfo    `json:"SourceInfo,omitempty"`
+	TranscodeInfo    *TranscodeInfo `json:"TranscodeInfo,omitempty"`
+}
+
+// MessageCallback is part of the OpenVOD contract.
+type MessageCallback struct {
+	CallbackURL  string   `json:"CallbackURL"`
+	AuthKey      string   `json:"AuthKey"`
+	EventTypes   []string `json:"EventTypes,omitempty"`
+	MNSQueueName string   `json:"MNSQueueName"`
+}
+
+// VODMuxConfig is part of the OpenVOD contract.
+type VODMuxConfig struct {
+	Segment map[string]any `json:"Segment,omitempty"`
+}
+
 // PlayInfo is part of the OpenVOD contract.
 type PlayInfo struct {
 	PlayURL       string `json:"PlayURL"`
@@ -20,6 +264,45 @@ type PlayInfo struct {
 	CreationTime  string `json:"CreationTime"`
 }
 
+// RefreshTaskDTO is part of the OpenVOD contract.
+type RefreshTaskDTO struct {
+	TaskId       string `json:"TaskId"`
+	ObjectPath   string `json:"ObjectPath"`
+	ObjectType   string `json:"ObjectType"`
+	DomainName   string `json:"DomainName"`
+	Status       string `json:"Status"`
+	CreationTime string `json:"CreationTime"`
+	ProcessRate  string `json:"ProcessRate"`
+}
+
+// SnapshotDTO is part of the OpenVOD contract.
+type SnapshotDTO struct {
+	Id     int64   `json:"Id"`
+	Object string  `json:"Object"`
+	Time   float64 `json:"Time"`
+	Width  int64   `json:"Width"`
+	Height int64   `json:"Height"`
+	Size   int64   `json:"Size"`
+	URL    string  `json:"URL"`
+}
+
+// SnapshotJobDTO is part of the OpenVOD contract.
+type SnapshotJobDTO struct {
+	JobId        string          `json:"JobId"`
+	VideoId      string          `json:"VideoId"`
+	SnapshotType string          `json:"SnapshotType"`
+	Status       string          `json:"Status"`
+	CreationTime string          `json:"CreationTime"`
+	ErrorMessage string          `json:"ErrorMessage"`
+	Result       *SnapshotResult `json:"Result,omitempty"`
+}
+
+// SnapshotResult is part of the OpenVOD contract.
+type SnapshotResult struct {
+	Snapshots []SnapshotDTO `json:"Snapshots,omitempty"`
+	Sprite    *SpriteDTO    `json:"Sprite,omitempty"`
+}
+
 // SourceInfo is part of the OpenVOD contract.
 type SourceInfo struct {
 	SourceType       string           `json:"SourceType"`
@@ -33,6 +316,123 @@ type SourceInfo struct {
 	SourceHeight     string           `json:"SourceHeight"`
 	SourceFPS        string           `json:"SourceFPS"`
 	SourceStreamInfo []map[string]any `json:"SourceStreamInfo,omitempty"`
+}
+
+// SpriteDTO is part of the OpenVOD contract.
+type SpriteDTO struct {
+	Object     string           `json:"Object"`
+	URL        string           `json:"URL"`
+	Rows       int64            `json:"Rows"`
+	Cols       int64            `json:"Cols"`
+	Count      int64            `json:"Count"`
+	Interval   float64          `json:"Interval"`
+	CellWidth  int64            `json:"CellWidth"`
+	CellHeight int64            `json:"CellHeight"`
+	Frames     []SpriteFrameDTO `json:"Frames,omitempty"`
+}
+
+// SpriteFrameDTO is part of the OpenVOD contract.
+type SpriteFrameDTO struct {
+	Id   int64   `json:"Id"`
+	Time float64 `json:"Time"`
+	X    int64   `json:"X"`
+	Y    int64   `json:"Y"`
+}
+
+// TaskRef is part of the OpenVOD contract.
+type TaskRef struct {
+	TaskId  string `json:"TaskId"`
+	VideoId string `json:"VideoId"`
+}
+
+// TemplateGroupDTO is part of the OpenVOD contract.
+type TemplateGroupDTO struct {
+	TranscodeTemplateGroupId string          `json:"TranscodeTemplateGroupId"`
+	Name                     string          `json:"Name"`
+	IsDefault                bool            `json:"IsDefault"`
+	CreationTime             string          `json:"CreationTime"`
+	ModificationTime         string          `json:"ModificationTime"`
+	TranscodeTemplateList    []GroupTemplate `json:"TranscodeTemplateList,omitempty"`
+}
+
+// TranscodeInfo is part of the OpenVOD contract.
+type TranscodeInfo struct {
+	TranscodeStreamInfos []TranscodeStreamInfo `json:"TranscodeStreamInfos,omitempty"`
+}
+
+// TranscodeStreamInfo is part of the OpenVOD contract.
+type TranscodeStreamInfo struct {
+	StreamType   string `json:"StreamType"`
+	Definition   string `json:"Definition"`
+	Format       string `json:"Format"`
+	Codec        string `json:"Codec"`
+	Width        int64  `json:"Width"`
+	Height       int64  `json:"Height"`
+	Bitrate      int64  `json:"Bitrate"`
+	Fps          string `json:"Fps"`
+	Duration     string `json:"Duration"`
+	Size         int64  `json:"Size"`
+	Encrypt      int64  `json:"Encrypt"`
+	PlayURL      string `json:"PlayURL"`
+	FileURL      string `json:"FileURL"`
+	CreationTime string `json:"CreationTime"`
+}
+
+// TranscodeTaskDTO is part of the OpenVOD contract.
+type TranscodeTaskDTO struct {
+	TaskId          string  `json:"TaskId"`
+	VideoId         string  `json:"VideoId"`
+	TemplateGroupId string  `json:"TemplateGroupId"`
+	Status          string  `json:"Status"`
+	CreationTime    string  `json:"CreationTime"`
+	ErrorCode       string  `json:"ErrorCode"`
+	ErrorMessage    string  `json:"ErrorMessage"`
+	UserData        string  `json:"UserData"`
+	CompleteTime    *string `json:"CompleteTime,omitempty"`
+}
+
+// URLUploadInfo is part of the OpenVOD contract.
+type URLUploadInfo struct {
+	UploadJobId  string `json:"UploadJobId"`
+	SourceURL    string `json:"SourceURL"`
+	Title        string `json:"Title"`
+	Status       string `json:"Status"`
+	VideoId      string `json:"VideoId"`
+	ErrorCode    string `json:"ErrorCode"`
+	ErrorMessage string `json:"ErrorMessage"`
+	CreationTime string `json:"CreationTime"`
+	FinishTime   string `json:"FinishTime"`
+}
+
+// UploadURL is part of the OpenVOD contract.
+type UploadURL struct {
+	SourceURL       string `json:"SourceURL"`
+	Title           string `json:"Title,omitempty"`
+	FileName        string `json:"FileName,omitempty"`
+	CategoryId      int64  `json:"CategoryId,omitempty"`
+	Tags            string `json:"Tags,omitempty"`
+	Description     string `json:"Description,omitempty"`
+	CoverURL        string `json:"CoverURL,omitempty"`
+	TemplateGroupId int64  `json:"TemplateGroupId,omitempty"`
+}
+
+// UploadedPart is part of the OpenVOD contract.
+type UploadedPart struct {
+	// One-based part number.
+	PartNumber int64 `json:"PartNumber"`
+	// Number of bytes stored for this part.
+	Size int64 `json:"Size"`
+	// Lowercase hexadecimal SHA-256 digest of the stored bytes.
+	SHA256 string `json:"SHA256"`
+}
+
+// UsageDTO is part of the OpenVOD contract.
+type UsageDTO struct {
+	Date             string  `json:"Date"`
+	StorageBytes     int64   `json:"StorageBytes"`
+	TranscodeSeconds float64 `json:"TranscodeSeconds"`
+	CDNTrafficBytes  int64   `json:"CDNTrafficBytes"`
+	CDNRequests      int64   `json:"CDNRequests"`
 }
 
 // VideoBase is part of the OpenVOD contract.
@@ -50,19 +450,140 @@ type VideoBase struct {
 
 // VideoDTO is part of the OpenVOD contract.
 type VideoDTO struct {
-	VideoId          string      `json:"VideoId"`
-	Title            string      `json:"Title"`
-	Description      string      `json:"Description"`
-	CategoryId       int64       `json:"CategoryId"`
-	CategoryName     string      `json:"CategoryName,omitempty"`
-	Tags             string      `json:"Tags"`
-	Status           string      `json:"Status"`
-	CreationTime     string      `json:"CreationTime"`
-	ModificationTime string      `json:"ModificationTime"`
-	CoverURL         string      `json:"CoverURL"`
-	Duration         string      `json:"Duration"`
-	MediaType        string      `json:"MediaType"`
-	SourceInfo       *SourceInfo `json:"SourceInfo,omitempty"`
+	VideoId          string     `json:"VideoId"`
+	Title            string     `json:"Title"`
+	Description      string     `json:"Description"`
+	CategoryId       int64      `json:"CategoryId"`
+	CategoryName     string     `json:"CategoryName,omitempty"`
+	Tags             string     `json:"Tags"`
+	Status           string     `json:"Status"`
+	CreationTime     string     `json:"CreationTime"`
+	ModificationTime string     `json:"ModificationTime"`
+	CoverURL         string     `json:"CoverURL"`
+	Duration         string     `json:"Duration"`
+	MediaType        string     `json:"MediaType"`
+	SourceInfo       SourceInfo `json:"SourceInfo,omitempty"`
+}
+
+// WatermarkDTO is part of the OpenVOD contract.
+type WatermarkDTO struct {
+	WatermarkId      string       `json:"WatermarkId"`
+	Name             string       `json:"Name"`
+	WatermarkConfig  VODWatermark `json:"WatermarkConfig"`
+	CreationTime     string       `json:"CreationTime"`
+	ModificationTime string       `json:"ModificationTime"`
+}
+
+// WatermarkRef is part of the OpenVOD contract.
+type WatermarkRef struct {
+	WatermarkId int64 `json:"WatermarkId"`
+}
+
+// AddCategoryRequest is part of the OpenVOD contract.
+type AddCategoryRequest struct {
+	ParentId     int64  `json:"ParentId,omitempty"`
+	CategoryName string `json:"CategoryName"`
+	SortValue    int64  `json:"SortValue,omitempty"`
+}
+
+// AddCategoryResponse is part of the OpenVOD contract.
+type AddCategoryResponse struct {
+	Category Category `json:"Category"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// AddVodDomainRequest is part of the OpenVOD contract.
+type AddVodDomainRequest struct {
+	DomainName    string `json:"DomainName"`
+	SourceType    string `json:"SourceType,omitempty"`
+	OriginAddress string `json:"OriginAddress,omitempty"`
+	Description   string `json:"Description,omitempty"`
+}
+
+// AddVodDomainResponse is part of the OpenVOD contract.
+type AddVodDomainResponse struct {
+	Domain DomainDTO `json:"Domain"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// AddWatermarkRequest is part of the OpenVOD contract.
+type AddWatermarkRequest struct {
+	Name            string       `json:"Name"`
+	WatermarkConfig VODWatermark `json:"WatermarkConfig"`
+}
+
+// AddWatermarkResponse is part of the OpenVOD contract.
+type AddWatermarkResponse struct {
+	WatermarkId string       `json:"WatermarkId"`
+	Watermark   WatermarkDTO `json:"Watermark"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// BatchSetVodDomainConfigsRequest is part of the OpenVOD contract.
+type BatchSetVodDomainConfigsRequest struct {
+	DomainNames []string       `json:"DomainNames"`
+	Functions   []FunctionSpec `json:"Functions"`
+}
+
+// BatchSetVodDomainConfigsResponse is part of the OpenVOD contract.
+type BatchSetVodDomainConfigsResponse struct {
+	DomainNames []string `json:"DomainNames,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// CreateTranscodeTemplateGroupRequest is part of the OpenVOD contract.
+type CreateTranscodeTemplateGroupRequest struct {
+	Name                  string          `json:"Name"`
+	TranscodeTemplateList []GroupTemplate `json:"TranscodeTemplateList"`
+	IsDefault             bool            `json:"IsDefault,omitempty"`
+}
+
+// CreateTranscodeTemplateGroupResponse is part of the OpenVOD contract.
+type CreateTranscodeTemplateGroupResponse struct {
+	TranscodeTemplateGroupId string           `json:"TranscodeTemplateGroupId"`
+	TranscodeTemplateGroup   TemplateGroupDTO `json:"TranscodeTemplateGroup"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// CreateUploadAttachedFileRequest is part of the OpenVOD contract.
+type CreateUploadAttachedFileRequest struct {
+	Title    string `json:"Title,omitempty"`
+	FileName string `json:"FileName,omitempty"`
+	FileExt  string `json:"FileExt,omitempty"`
+	VideoId  string `json:"VideoId,omitempty"`
+}
+
+// CreateUploadAttachedFileResponse is part of the OpenVOD contract.
+type CreateUploadAttachedFileResponse struct {
+	FileId        string `json:"FileId"`
+	UploadAddress string `json:"UploadAddress"`
+	UploadAuth    string `json:"UploadAuth"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// CreateUploadImageRequest is part of the OpenVOD contract.
+type CreateUploadImageRequest struct {
+	Title       string `json:"Title,omitempty"`
+	ImageExt    string `json:"ImageExt,omitempty"`
+	FileName    string `json:"FileName,omitempty"`
+	Description string `json:"Description,omitempty"`
+	Tags        string `json:"Tags,omitempty"`
+	CategoryId  int64  `json:"CategoryId,omitempty"`
+}
+
+// CreateUploadImageResponse is part of the OpenVOD contract.
+type CreateUploadImageResponse struct {
+	ImageId       string `json:"ImageId"`
+	UploadAddress string `json:"UploadAddress"`
+	UploadAuth    string `json:"UploadAuth"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // CreateUploadVideoRequest is part of the OpenVOD contract.
@@ -91,6 +612,283 @@ type CreateUploadVideoResponse struct {
 	UploadAddress string `json:"UploadAddress"`
 	// Base64-encoded JSON containing the temporary upload token and expiry.
 	UploadAuth string `json:"UploadAuth"`
+	// Expected file length when provided on the original upload request.
+	FileSize int64 `json:"FileSize,omitempty"`
+	// On refresh, reuse parts only if both size and digest match the local slice.
+	UploadedParts []UploadedPart `json:"UploadedParts,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DeleteAttachedFilesRequest is part of the OpenVOD contract.
+type DeleteAttachedFilesRequest struct {
+	FileIds []string `json:"FileIds" wire:"indexed"`
+}
+
+// DeleteAttachedFilesResponse is part of the OpenVOD contract.
+type DeleteAttachedFilesResponse struct {
+	FileIds []string `json:"FileIds,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DeleteCategoryRequest is part of the OpenVOD contract.
+type DeleteCategoryRequest struct {
+	CategoryId int64 `json:"CategoryId"`
+}
+
+// DeleteCategoryResponse is part of the OpenVOD contract.
+type DeleteCategoryResponse struct {
+	CategoryId int64 `json:"CategoryId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DeleteImageRequest is part of the OpenVOD contract.
+type DeleteImageRequest struct {
+	ImageId string `json:"ImageId"`
+}
+
+// DeleteImageResponse is part of the OpenVOD contract.
+type DeleteImageResponse struct {
+	ImageId string `json:"ImageId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DeleteTranscodeTemplateGroupRequest is part of the OpenVOD contract.
+type DeleteTranscodeTemplateGroupRequest struct {
+	TranscodeTemplateGroupId int64 `json:"TranscodeTemplateGroupId"`
+}
+
+// DeleteTranscodeTemplateGroupResponse is part of the OpenVOD contract.
+type DeleteTranscodeTemplateGroupResponse struct {
+	TranscodeTemplateGroupId string `json:"TranscodeTemplateGroupId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DeleteVideoRequest is part of the OpenVOD contract.
+type DeleteVideoRequest struct {
+	VideoId string `json:"VideoId"`
+}
+
+// DeleteVideoResponse is part of the OpenVOD contract.
+type DeleteVideoResponse struct {
+	VideoId string `json:"VideoId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DeleteVideosRequest is part of the OpenVOD contract.
+type DeleteVideosRequest struct {
+	VideoIds []string `json:"VideoIds" wire:"indexed"`
+}
+
+// DeleteVideosResponse is part of the OpenVOD contract.
+type DeleteVideosResponse struct {
+	VideoIds []string `json:"VideoIds,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DeleteVodDomainRequest is part of the OpenVOD contract.
+type DeleteVodDomainRequest struct {
+	DomainName string `json:"DomainName"`
+}
+
+// DeleteVodDomainResponse is part of the OpenVOD contract.
+type DeleteVodDomainResponse struct {
+	DomainName string `json:"DomainName"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DeleteWatermarkRequest is part of the OpenVOD contract.
+type DeleteWatermarkRequest struct {
+	WatermarkId int64 `json:"WatermarkId"`
+}
+
+// DeleteWatermarkResponse is part of the OpenVOD contract.
+type DeleteWatermarkResponse struct {
+	WatermarkId string `json:"WatermarkId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// VODDescribeOperationLogsRequest is part of the OpenVOD contract.
+type VODDescribeOperationLogsRequest struct {
+	// Optional exact action name.
+	ActionName string `json:"ActionName,omitempty"`
+	// Success, Fail or All.
+	Status string `json:"Status,omitempty"`
+	// RFC3339, inclusive.
+	StartTime string `json:"StartTime,omitempty"`
+	// RFC3339, inclusive.
+	EndTime  string `json:"EndTime,omitempty"`
+	PageNo   int64  `json:"PageNo,omitempty"`
+	PageSize int64  `json:"PageSize,omitempty"`
+}
+
+// VODDescribeOperationLogsResponse is part of the OpenVOD contract.
+type VODDescribeOperationLogsResponse struct {
+	OperationLogs []VODEntry `json:"OperationLogs,omitempty"`
+	Total         int64      `json:"Total"`
+	PageNo        int64      `json:"PageNo"`
+	PageSize      int64      `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DescribeVodDomainConfigsRequest is part of the OpenVOD contract.
+type DescribeVodDomainConfigsRequest struct {
+	DomainName    string   `json:"DomainName"`
+	FunctionNames []string `json:"FunctionNames,omitempty"`
+}
+
+// DescribeVodDomainConfigsResponse is part of the OpenVOD contract.
+type DescribeVodDomainConfigsResponse struct {
+	DomainConfigList []DomainConfigDTO `json:"DomainConfigList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DescribeVodDomainUsageDataRequest is part of the OpenVOD contract.
+type DescribeVodDomainUsageDataRequest struct {
+	DomainName string `json:"DomainName"`
+	// Inclusive start of the interval in RFC3339.
+	StartTime string `json:"StartTime,omitempty"`
+	// End of the interval in RFC3339.
+	EndTime string `json:"EndTime,omitempty"`
+}
+
+// DescribeVodDomainUsageDataResponse is part of the OpenVOD contract.
+type DescribeVodDomainUsageDataResponse struct {
+	DomainUsageDataList []DomainUsageDTO `json:"DomainUsageDataList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DescribeVodPlayerAccessKeyRequest is part of the OpenVOD contract.
+type DescribeVodPlayerAccessKeyRequest struct {
+}
+
+// DescribeVodPlayerAccessKeyResponse is part of the OpenVOD contract.
+type DescribeVodPlayerAccessKeyResponse struct {
+	AccessKey string `json:"AccessKey"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DescribeVodPreloadTasksRequest is part of the OpenVOD contract.
+type DescribeVodPreloadTasksRequest struct {
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// DescribeVodPreloadTasksResponse is part of the OpenVOD contract.
+type DescribeVodPreloadTasksResponse struct {
+	PreloadTaskList []RefreshTaskDTO `json:"PreloadTaskList,omitempty"`
+	Total           int64            `json:"Total"`
+	PageNo          int64            `json:"PageNo"`
+	PageSize        int64            `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DescribeVodRefreshTasksRequest is part of the OpenVOD contract.
+type DescribeVodRefreshTasksRequest struct {
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// DescribeVodRefreshTasksResponse is part of the OpenVOD contract.
+type DescribeVodRefreshTasksResponse struct {
+	RefreshTaskList []RefreshTaskDTO `json:"RefreshTaskList,omitempty"`
+	Total           int64            `json:"Total"`
+	PageNo          int64            `json:"PageNo"`
+	PageSize        int64            `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// DescribeVodUsageDataRequest is part of the OpenVOD contract.
+type DescribeVodUsageDataRequest struct {
+	// Inclusive start of the interval in RFC3339.
+	StartTime string `json:"StartTime,omitempty"`
+	// End of the interval in RFC3339.
+	EndTime string `json:"EndTime,omitempty"`
+}
+
+// DescribeVodUsageDataResponse is part of the OpenVOD contract.
+type DescribeVodUsageDataResponse struct {
+	UsageDataList []UsageDTO `json:"UsageDataList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetAttachedFileInfoRequest is part of the OpenVOD contract.
+type GetAttachedFileInfoRequest struct {
+	FileId string `json:"FileId"`
+}
+
+// GetAttachedFileInfoResponse is part of the OpenVOD contract.
+type GetAttachedFileInfoResponse struct {
+	AttachedFileInfo AttachedFileDTO `json:"AttachedFileInfo"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetCategoriesRequest is part of the OpenVOD contract.
+type GetCategoriesRequest struct {
+	CategoryId int64 `json:"CategoryId,omitempty"`
+}
+
+// GetCategoriesResponse is part of the OpenVOD contract.
+type GetCategoriesResponse struct {
+	CategoryList []Category `json:"CategoryList,omitempty"`
+	Total        int64      `json:"Total"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetImageInfoRequest is part of the OpenVOD contract.
+type GetImageInfoRequest struct {
+	ImageId string `json:"ImageId"`
+}
+
+// GetImageInfoResponse is part of the OpenVOD contract.
+type GetImageInfoResponse struct {
+	ImageInfo ImageDTO `json:"ImageInfo"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetMediaInfoRequest is part of the OpenVOD contract.
+type GetMediaInfoRequest struct {
+	MediaId string `json:"MediaId"`
+}
+
+// GetMediaInfoResponse is part of the OpenVOD contract.
+type GetMediaInfoResponse struct {
+	MediaInfo MediaDTO `json:"MediaInfo"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetMessageCallbackRequest is part of the OpenVOD contract.
+type GetMessageCallbackRequest struct {
+}
+
+// GetMessageCallbackResponse is part of the OpenVOD contract.
+type GetMessageCallbackResponse struct {
+	MessageCallback MessageCallback `json:"MessageCallback"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // GetPlayInfoRequest is part of the OpenVOD contract.
@@ -111,6 +909,44 @@ type GetPlayInfoResponse struct {
 	VideoBase    VideoBase  `json:"VideoBase"`
 	PlayInfoList []PlayInfo `json:"PlayInfoList,omitempty"`
 	Total        int64      `json:"Total"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetTranscodeTaskRequest is part of the OpenVOD contract.
+type GetTranscodeTaskRequest struct {
+	TaskId string `json:"TaskId"`
+}
+
+// GetTranscodeTaskResponse is part of the OpenVOD contract.
+type GetTranscodeTaskResponse struct {
+	TranscodeTask TranscodeTaskDTO `json:"TranscodeTask"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetTranscodeTemplateGroupRequest is part of the OpenVOD contract.
+type GetTranscodeTemplateGroupRequest struct {
+	TranscodeTemplateGroupId int64 `json:"TranscodeTemplateGroupId"`
+}
+
+// GetTranscodeTemplateGroupResponse is part of the OpenVOD contract.
+type GetTranscodeTemplateGroupResponse struct {
+	TranscodeTemplateGroup TemplateGroupDTO `json:"TranscodeTemplateGroup"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetURLUploadInfoRequest is part of the OpenVOD contract.
+type GetURLUploadInfoRequest struct {
+	UploadJobIds []string `json:"UploadJobIds" wire:"indexed"`
+}
+
+// GetURLUploadInfoResponse is part of the OpenVOD contract.
+type GetURLUploadInfoResponse struct {
+	URLUploadInfoList []URLUploadInfo `json:"URLUploadInfoList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // GetVideoInfoRequest is part of the OpenVOD contract.
@@ -121,6 +957,298 @@ type GetVideoInfoRequest struct {
 // GetVideoInfoResponse is part of the OpenVOD contract.
 type GetVideoInfoResponse struct {
 	Video VideoDTO `json:"Video"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetVideoInfosRequest is part of the OpenVOD contract.
+type GetVideoInfosRequest struct {
+	// Up to 20 video IDs.
+	VideoIds []string `json:"VideoIds" wire:"indexed"`
+}
+
+// GetVideoInfosResponse is part of the OpenVOD contract.
+type GetVideoInfosResponse struct {
+	VideoList []VideoDTO `json:"VideoList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetVideoPlayAuthRequest is part of the OpenVOD contract.
+type GetVideoPlayAuthRequest struct {
+	VideoId     string `json:"VideoId"`
+	AuthTimeout int64  `json:"AuthTimeout,omitempty"`
+	PlayDomain  string `json:"PlayDomain,omitempty"`
+}
+
+// GetVideoPlayAuthResponse is part of the OpenVOD contract.
+type GetVideoPlayAuthResponse struct {
+	PlayAuth string `json:"PlayAuth"`
+	VideoId  string `json:"VideoId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetVodDomainRequest is part of the OpenVOD contract.
+type GetVodDomainRequest struct {
+	DomainName string `json:"DomainName"`
+}
+
+// GetVodDomainResponse is part of the OpenVOD contract.
+type GetVodDomainResponse struct {
+	Domain DomainDTO `json:"Domain"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetVodOverviewRequest is part of the OpenVOD contract.
+type GetVodOverviewRequest struct {
+}
+
+// GetVodOverviewResponse is part of the OpenVOD contract.
+type GetVodOverviewResponse struct {
+	// Non-deleted videos, including pending uploads.
+	VideoCount     int64 `json:"VideoCount"`
+	PendingUploads int64 `json:"PendingUploads"`
+	// Transcode and snapshot jobs that have not reached a terminal state.
+	ActiveJobs int64 `json:"ActiveJobs"`
+	// Current total for source files, renditions, images and attachments.
+	StorageBytes int64 `json:"StorageBytes"`
+	// Zero means unlimited.
+	StorageQuotaBytes int64 `json:"StorageQuotaBytes"`
+	// Total output duration for the current month in UTC.
+	TranscodeSeconds float64 `json:"TranscodeSeconds"`
+	// Zero means unlimited.
+	TranscodeQuotaSeconds int64 `json:"TranscodeQuotaSeconds"`
+	EnabledDomains        int64 `json:"EnabledDomains"`
+	FailedCallbacks       int64 `json:"FailedCallbacks"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// GetWatermarkRequest is part of the OpenVOD contract.
+type GetWatermarkRequest struct {
+	WatermarkId int64 `json:"WatermarkId"`
+}
+
+// GetWatermarkResponse is part of the OpenVOD contract.
+type GetWatermarkResponse struct {
+	Watermark WatermarkDTO `json:"Watermark"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// ListAttachedFilesRequest is part of the OpenVOD contract.
+type ListAttachedFilesRequest struct {
+	VideoId string `json:"VideoId,omitempty"`
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// ListAttachedFilesResponse is part of the OpenVOD contract.
+type ListAttachedFilesResponse struct {
+	AttachedFileList []AttachedFileDTO `json:"AttachedFileList,omitempty"`
+	Total            int64             `json:"Total"`
+	PageNo           int64             `json:"PageNo"`
+	PageSize         int64             `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// ListImagesRequest is part of the OpenVOD contract.
+type ListImagesRequest struct {
+	CategoryId int64 `json:"CategoryId,omitempty"`
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// ListImagesResponse is part of the OpenVOD contract.
+type ListImagesResponse struct {
+	ImageList []ImageDTO `json:"ImageList,omitempty"`
+	Total     int64      `json:"Total"`
+	PageNo    int64      `json:"PageNo"`
+	PageSize  int64      `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// ListSnapshotJobRequest is part of the OpenVOD contract.
+type ListSnapshotJobRequest struct {
+	// Omit to list jobs for all videos of the signed account.
+	VideoId string `json:"VideoId,omitempty"`
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// ListSnapshotJobResponse is part of the OpenVOD contract.
+type ListSnapshotJobResponse struct {
+	SnapshotJobList []SnapshotJobDTO `json:"SnapshotJobList,omitempty"`
+	Total           int64            `json:"Total"`
+	PageNo          int64            `json:"PageNo"`
+	PageSize        int64            `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// ListTranscodeTaskRequest is part of the OpenVOD contract.
+type ListTranscodeTaskRequest struct {
+	// Omit to list jobs for all videos of the signed account.
+	VideoId string `json:"VideoId,omitempty"`
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// ListTranscodeTaskResponse is part of the OpenVOD contract.
+type ListTranscodeTaskResponse struct {
+	TranscodeTaskList []TranscodeTaskDTO `json:"TranscodeTaskList,omitempty"`
+	Total             int64              `json:"Total"`
+	PageNo            int64              `json:"PageNo"`
+	PageSize          int64              `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// ListTranscodeTemplateGroupsRequest is part of the OpenVOD contract.
+type ListTranscodeTemplateGroupsRequest struct {
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// ListTranscodeTemplateGroupsResponse is part of the OpenVOD contract.
+type ListTranscodeTemplateGroupsResponse struct {
+	TranscodeTemplateGroupList []TemplateGroupDTO `json:"TranscodeTemplateGroupList,omitempty"`
+	Total                      int64              `json:"Total"`
+	PageNo                     int64              `json:"PageNo"`
+	PageSize                   int64              `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// ListURLUploadJobsRequest is part of the OpenVOD contract.
+type ListURLUploadJobsRequest struct {
+	// Optional exact job ID.
+	UploadJobId string `json:"UploadJobId,omitempty"`
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// ListURLUploadJobsResponse is part of the OpenVOD contract.
+type ListURLUploadJobsResponse struct {
+	URLUploadInfoList []URLUploadInfo `json:"URLUploadInfoList,omitempty"`
+	Total             int64           `json:"Total"`
+	PageNo            int64           `json:"PageNo"`
+	PageSize          int64           `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// ListVideosRequest is part of the OpenVOD contract.
+type ListVideosRequest struct {
+	// Uploading, Normal, Transcoding or Blocked.
+	Status     string `json:"Status,omitempty"`
+	CategoryId int64  `json:"CategoryId,omitempty"`
+	// Inclusive start of the interval in RFC3339.
+	StartTime string `json:"StartTime,omitempty"`
+	// End of the interval in RFC3339.
+	EndTime string `json:"EndTime,omitempty"`
+	SortBy  string `json:"SortBy,omitempty"`
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// ListVideosResponse is part of the OpenVOD contract.
+type ListVideosResponse struct {
+	VideoList []VideoDTO `json:"VideoList,omitempty"`
+	Total     int64      `json:"Total"`
+	PageNo    int64      `json:"PageNo"`
+	PageSize  int64      `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// ListVodCallbacksRequest is part of the OpenVOD contract.
+type ListVodCallbacksRequest struct {
+	// Pending, Success or Failed. Omit to list every status.
+	Status string `json:"Status,omitempty"`
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// ListVodCallbacksResponse is part of the OpenVOD contract.
+type ListVodCallbacksResponse struct {
+	CallbackList []CallbackInfo `json:"CallbackList,omitempty"`
+	Total        int64          `json:"Total"`
+	PageNo       int64          `json:"PageNo"`
+	PageSize     int64          `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// ListVodDomainRequest is part of the OpenVOD contract.
+type ListVodDomainRequest struct {
+	DomainName   string `json:"DomainName,omitempty"`
+	DomainStatus string `json:"DomainStatus,omitempty"`
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// ListVodDomainResponse is part of the OpenVOD contract.
+type ListVodDomainResponse struct {
+	DomainList []DomainDTO `json:"DomainList,omitempty"`
+	Total      int64       `json:"Total"`
+	PageNo     int64       `json:"PageNo"`
+	PageSize   int64       `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// ListWatermarkRequest is part of the OpenVOD contract.
+type ListWatermarkRequest struct {
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// ListWatermarkResponse is part of the OpenVOD contract.
+type ListWatermarkResponse struct {
+	WatermarkList []WatermarkDTO `json:"WatermarkList,omitempty"`
+	Total         int64          `json:"Total"`
+	PageNo        int64          `json:"PageNo"`
+	PageSize      int64          `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// PreloadVodObjectCachesRequest is part of the OpenVOD contract.
+type PreloadVodObjectCachesRequest struct {
+	ObjectPath string `json:"ObjectPath"`
+}
+
+// PreloadVodObjectCachesResponse is part of the OpenVOD contract.
+type PreloadVodObjectCachesResponse struct {
+	PreloadTaskId string `json:"PreloadTaskId"`
+	ObjectPath    string `json:"ObjectPath"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }
 
 // RefreshUploadVideoRequest is part of the OpenVOD contract.
@@ -135,4 +1263,241 @@ type RefreshUploadVideoResponse struct {
 	UploadAddress string `json:"UploadAddress"`
 	// Base64-encoded JSON containing the temporary upload token and expiry.
 	UploadAuth string `json:"UploadAuth"`
+	// Expected file length when provided on the original upload request.
+	FileSize int64 `json:"FileSize,omitempty"`
+	// On refresh, reuse parts only if both size and digest match the local slice.
+	UploadedParts []UploadedPart `json:"UploadedParts,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// RefreshVodObjectCachesRequest is part of the OpenVOD contract.
+type RefreshVodObjectCachesRequest struct {
+	ObjectPath string `json:"ObjectPath"`
+	ObjectType string `json:"ObjectType,omitempty"`
+}
+
+// RefreshVodObjectCachesResponse is part of the OpenVOD contract.
+type RefreshVodObjectCachesResponse struct {
+	RefreshTaskId string `json:"RefreshTaskId"`
+	ObjectPath    string `json:"ObjectPath"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// RetryVodCallbackRequest is part of the OpenVOD contract.
+type RetryVodCallbackRequest struct {
+	// ID of a failed delivery from ListVodCallbacks.
+	CallbackId int64 `json:"CallbackId"`
+}
+
+// RetryVodCallbackResponse is part of the OpenVOD contract.
+type RetryVodCallbackResponse struct {
+	CallbackId string `json:"CallbackId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// SearchMediaRequest is part of the OpenVOD contract.
+type SearchMediaRequest struct {
+	Title      string `json:"Title,omitempty"`
+	Match      string `json:"Match,omitempty"`
+	Status     string `json:"Status,omitempty"`
+	CategoryId int64  `json:"CategoryId,omitempty"`
+	// One-based page number, default 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// Items per page, 1 to 100, default 20.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// SearchMediaResponse is part of the OpenVOD contract.
+type SearchMediaResponse struct {
+	MediaList []MediaDTO `json:"MediaList,omitempty"`
+	Total     int64      `json:"Total"`
+	PageNo    int64      `json:"PageNo"`
+	PageSize  int64      `json:"PageSize"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// SetMessageCallbackRequest is part of the OpenVOD contract.
+type SetMessageCallbackRequest struct {
+	// HTTPS notification endpoint. An empty URL disables delivery.
+	CallbackURL string   `json:"CallbackURL,omitempty"`
+	AuthKey     string   `json:"AuthKey,omitempty"`
+	EventTypes  []string `json:"EventTypes,omitempty"`
+}
+
+// SetMessageCallbackResponse is part of the OpenVOD contract.
+type SetMessageCallbackResponse struct {
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// SetVodPlayerAccessKeyRequest is part of the OpenVOD contract.
+type SetVodPlayerAccessKeyRequest struct {
+	AccessKey string `json:"AccessKey"`
+}
+
+// SetVodPlayerAccessKeyResponse is part of the OpenVOD contract.
+type SetVodPlayerAccessKeyResponse struct {
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// VODSubmitSnapshotJobRequest is part of the OpenVOD contract.
+type VODSubmitSnapshotJobRequest struct {
+	VideoId              string         `json:"VideoId"`
+	SnapshotType         string         `json:"SnapshotType,omitempty"`
+	Count                int64          `json:"Count,omitempty"`
+	Interval             float64        `json:"Interval,omitempty"`
+	CoverSnapshot        bool           `json:"CoverSnapshot,omitempty"`
+	NormalSnapshotConfig map[string]any `json:"NormalSnapshotConfig,omitempty"`
+	SpriteSnapshotConfig map[string]any `json:"SpriteSnapshotConfig,omitempty"`
+}
+
+// VODSubmitSnapshotJobResponse is part of the OpenVOD contract.
+type VODSubmitSnapshotJobResponse struct {
+	JobId   string `json:"JobId"`
+	VideoId string `json:"VideoId"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// SubmitTranscodeJobsRequest is part of the OpenVOD contract.
+type SubmitTranscodeJobsRequest struct {
+	VideoId         string         `json:"VideoId"`
+	TemplateGroupId int64          `json:"TemplateGroupId"`
+	EncryptConfig   EncryptConfig  `json:"EncryptConfig,omitempty"`
+	WatermarkData   []WatermarkRef `json:"WatermarkData,omitempty"`
+	UserData        string         `json:"UserData,omitempty"`
+	// MPS pipeline priority from 0 (lowest) to 9 (highest).
+	Priority int64 `json:"Priority,omitempty"`
+}
+
+// SubmitTranscodeJobsResponse is part of the OpenVOD contract.
+type SubmitTranscodeJobsResponse struct {
+	TranscodeTaskList []TaskRef `json:"TranscodeTaskList,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// UpdateAttachedFileInfoRequest is part of the OpenVOD contract.
+type UpdateAttachedFileInfoRequest struct {
+	FileId  string `json:"FileId"`
+	Title   string `json:"Title,omitempty"`
+	VideoId string `json:"VideoId,omitempty"`
+}
+
+// UpdateAttachedFileInfoResponse is part of the OpenVOD contract.
+type UpdateAttachedFileInfoResponse struct {
+	AttachedFileInfo AttachedFileDTO `json:"AttachedFileInfo"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// UpdateCategoryRequest is part of the OpenVOD contract.
+type UpdateCategoryRequest struct {
+	CategoryId   int64  `json:"CategoryId"`
+	CategoryName string `json:"CategoryName,omitempty"`
+	SortValue    *int64 `json:"SortValue,omitempty"`
+}
+
+// UpdateCategoryResponse is part of the OpenVOD contract.
+type UpdateCategoryResponse struct {
+	Category Category `json:"Category"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// UpdateImageInfoRequest is part of the OpenVOD contract.
+type UpdateImageInfoRequest struct {
+	ImageId     string  `json:"ImageId"`
+	Title       string  `json:"Title,omitempty"`
+	Description string  `json:"Description,omitempty"`
+	CategoryId  *int64  `json:"CategoryId,omitempty"`
+	Tags        *string `json:"Tags,omitempty"`
+}
+
+// UpdateImageInfoResponse is part of the OpenVOD contract.
+type UpdateImageInfoResponse struct {
+	ImageInfo ImageDTO `json:"ImageInfo"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// UpdateTranscodeTemplateGroupRequest is part of the OpenVOD contract.
+type UpdateTranscodeTemplateGroupRequest struct {
+	TranscodeTemplateGroupId int64           `json:"TranscodeTemplateGroupId"`
+	Name                     string          `json:"Name,omitempty"`
+	TranscodeTemplateList    []GroupTemplate `json:"TranscodeTemplateList,omitempty"`
+	IsDefault                *bool           `json:"IsDefault,omitempty"`
+}
+
+// UpdateTranscodeTemplateGroupResponse is part of the OpenVOD contract.
+type UpdateTranscodeTemplateGroupResponse struct {
+	TranscodeTemplateGroup TemplateGroupDTO `json:"TranscodeTemplateGroup"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// UpdateVideoInfoRequest is part of the OpenVOD contract.
+type UpdateVideoInfoRequest struct {
+	VideoId     string  `json:"VideoId"`
+	Title       string  `json:"Title,omitempty"`
+	Description string  `json:"Description,omitempty"`
+	CategoryId  *int64  `json:"CategoryId,omitempty"`
+	Tags        *string `json:"Tags,omitempty"`
+	CoverURL    *string `json:"CoverURL,omitempty"`
+}
+
+// UpdateVideoInfoResponse is part of the OpenVOD contract.
+type UpdateVideoInfoResponse struct {
+	Video VideoDTO `json:"Video"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// UpdateVodDomainRequest is part of the OpenVOD contract.
+type UpdateVodDomainRequest struct {
+	DomainName    string `json:"DomainName"`
+	SourceType    string `json:"SourceType,omitempty"`
+	OriginAddress string `json:"OriginAddress,omitempty"`
+	Description   string `json:"Description,omitempty"`
+	DomainStatus  string `json:"DomainStatus,omitempty"`
+}
+
+// UpdateVodDomainResponse is part of the OpenVOD contract.
+type UpdateVodDomainResponse struct {
+	Domain DomainDTO `json:"Domain"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// UpdateWatermarkRequest is part of the OpenVOD contract.
+type UpdateWatermarkRequest struct {
+	WatermarkId     int64        `json:"WatermarkId"`
+	Name            string       `json:"Name,omitempty"`
+	WatermarkConfig VODWatermark `json:"WatermarkConfig,omitempty"`
+}
+
+// UpdateWatermarkResponse is part of the OpenVOD contract.
+type UpdateWatermarkResponse struct {
+	Watermark WatermarkDTO `json:"Watermark"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
+}
+
+// UploadMediaByURLRequest is part of the OpenVOD contract.
+type UploadMediaByURLRequest struct {
+	UploadURLs      []UploadURL `json:"UploadURLs"`
+	TemplateGroupId int64       `json:"TemplateGroupId,omitempty"`
+	UserData        string      `json:"UserData,omitempty"`
+}
+
+// UploadMediaByURLResponse is part of the OpenVOD contract.
+type UploadMediaByURLResponse struct {
+	UploadJobIds []string `json:"UploadJobIds,omitempty"`
+	// Request ID for tracing and support.
+	RequestId string `json:"RequestId,omitempty"`
 }

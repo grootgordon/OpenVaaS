@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"net/url"
 	"os"
 	"path"
@@ -44,7 +45,7 @@ func TestDocsStructure(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
-	paths := []string{"README.md", "AGENTS.md", "TODO.md"}
+	paths := []string{"README.md", "README.en.md", "AGENTS.md", "TODO.md", "llms.txt"}
 	err = filepath.WalkDir("docs", func(filename string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -157,5 +158,51 @@ func checkADR(t *testing.T, file, body string, ids map[string]string) {
 		if !strings.Contains(body, "\n## "+section+"\n") {
 			t.Errorf("%s: missing %s section", file, section)
 		}
+	}
+}
+
+// A request ID belongs on the response envelope. Adding it to every
+// nested schema creates duplicate or nonexistent required properties.
+func TestDocsOpenAPISchemas(t *testing.T) {
+	root, err := contract.ModuleRoot(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, service := range []string{"vod", "mps", "identity", "admin"} {
+		t.Run(service, func(t *testing.T) {
+			b, err := os.ReadFile(filepath.Join(root, "docs", "openapi", service+".openapi.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var spec map[string]any
+			if err = json.Unmarshal(b, &spec); err != nil {
+				t.Fatal(err)
+			}
+			var visit func(string, any)
+			visit = func(location string, value any) {
+				switch v := value.(type) {
+				case map[string]any:
+					if fields, ok := v["required"].([]any); ok {
+						properties, _ := v["properties"].(map[string]any)
+						seen := map[string]bool{}
+						for _, field := range fields {
+							key, ok := field.(string)
+							if !ok || seen[key] || properties[key] == nil {
+								t.Errorf("%s: duplicate or undefined required property %v", location, field)
+							}
+							seen[key] = true
+						}
+					}
+					for name, child := range v {
+						visit(location+"/"+name, child)
+					}
+				case []any:
+					for _, item := range v {
+						visit(location, item)
+					}
+				}
+			}
+			visit("", spec)
+		})
 	}
 }

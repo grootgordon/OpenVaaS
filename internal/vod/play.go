@@ -2,6 +2,7 @@ package vod
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/md5"
 	"encoding/base64"
 	"encoding/hex"
@@ -45,59 +46,67 @@ func AuthKey(scheme, path, key string, ts int64, rand, uid string) string {
 	return tsStr + "-" + rand + "-" + uid + "-" + hex.EncodeToString(sum[:])
 }
 
-// domainAuth is the effective URL authentication of a domain.
-type domainAuth struct {
-	Enabled bool
-	Type    string
-	Key     string
-	TTL     int64
+type playbackDomain struct {
+	*Domain
+	scheme string
+	auth   edgeURLAuth
 }
 
-func (s *Service) domainAuthConfig(ctx context.Context, tenantID int64, d *Domain) domainAuth {
-	cfg := domainAuth{Enabled: false, Type: AuthTypeA}
-	configs, err := s.store.ListDomainConfigs(ctx, d.DomainName)
+// Both the URL issuer and edge must use the same nonzero expiration window.
+func decodeURLAuth(value, playKey string) (edgeURLAuth, error) {
+	var v struct {
+		Type string `json:"type"`
+		Key  string `json:"key"`
+		TTL  int64  `json:"ttl"`
+	}
+	if err := json.Unmarshal([]byte(value), &v); err != nil || validateFunction(FnURLAuth, value) != nil {
+		return edgeURLAuth{}, openapi.InternalError("invalid stored domain authentication configuration")
+	}
+	if v.TTL == 0 {
+		v.TTL = 3600
+	}
+	if v.Key == "" {
+		v.Key = playKey
+	}
+	if v.Key == "" {
+		return edgeURLAuth{}, openapi.InternalError("missing domain signing key")
+	}
+	return edgeURLAuth{Enabled: true, Type: strings.ToLower(v.Type), Key: v.Key, Timeout: v.TTL}, nil
+}
+
+func (s *Service) playDomain(ctx context.Context, tenantID int64, name string) (*playbackDomain, error) {
+	d, err := s.resolveDomain(ctx, tenantID, name)
 	if err != nil {
-		return cfg
+		return nil, err
+	}
+	p := &playbackDomain{Domain: d, scheme: "http"}
+	configs, err := s.store.ListDomainConfigs(ctx, tenantID, d.DomainName)
+	if err != nil {
+		return nil, err
 	}
 	for _, c := range configs {
 		switch c.FunctionName {
 		case FnURLAuth:
-			var raw struct {
-				Type string `json:"type"`
-				Key  string `json:"key"`
-				TTL  int64  `json:"ttl"`
+			st, err := s.store.GetSettings(ctx, tenantID)
+			if err != nil {
+				return nil, err
 			}
-			if json.Unmarshal([]byte(c.Config), &raw) == nil && raw.Type != "" {
-				cfg.Enabled = true
-				cfg.Type = strings.ToLower(raw.Type)
-				cfg.TTL = raw.TTL
-				cfg.Key = raw.Key
+			p.auth, err = decodeURLAuth(c.Config, st.PlayKey)
+			if err != nil {
+				return nil, err
+			}
+		case FnHTTPS:
+			if c.Config == "on" || strings.Contains(strings.ToLower(c.Config), `"on"`) {
+				p.scheme = "https"
 			}
 		}
 	}
-	if cfg.Enabled && cfg.Key == "" {
-		if st, err := s.store.GetSettings(ctx, tenantID); err == nil {
-			cfg.Key = st.PlayKey
-		}
-	}
-	return cfg
+	return p, nil
 }
 
-func (s *Service) domainScheme(ctx context.Context, d *Domain) string {
-	configs, err := s.store.ListDomainConfigs(ctx, d.DomainName)
-	if err == nil {
-		for _, c := range configs {
-			if c.FunctionName == FnHTTPS && strings.Contains(strings.ToLower(c.Config), `"on"`) {
-				return "https"
-			}
-		}
-	}
-	return "http"
-}
-
-// playDomain resolves the playback domain: the requested one or the first
+// resolveDomain resolves the playback domain: the requested one or the first
 // enabled domain of the tenant.
-func (s *Service) playDomain(ctx context.Context, tenantID int64, name string) (*Domain, error) {
+func (s *Service) resolveDomain(ctx context.Context, tenantID int64, name string) (*Domain, error) {
 	if name != "" {
 		return s.store.GetDomain(ctx, tenantID, name)
 	}
@@ -110,7 +119,7 @@ func (s *Service) playDomain(ctx context.Context, tenantID int64, name string) (
 	}
 	// Prefer the automatically provisioned domain.
 	for i := range domains {
-		if strings.HasPrefix(domains[i].DomainName, s.cfg.CDN.DomainPrefix) {
+		if domains[i].DomainName == s.cfg.CDN.DomainPrefix+strconv.FormatInt(tenantID, 10)+"."+s.cfg.CDN.CNAMESuffix {
 			return &domains[i], nil
 		}
 	}
@@ -119,20 +128,28 @@ func (s *Service) playDomain(ctx context.Context, tenantID int64, name string) (
 
 // signedURL builds a playback URL for an object key on a domain, adding URL
 // authentication when the domain has it enabled.
-func (s *Service) signedURL(ctx context.Context, tenantID int64, d *Domain, key string, ttl int64) string {
+func (s *Service) signedURL(tenantID int64, d *playbackDomain, key string, ttl int64) string {
+	if key == "" || strings.HasPrefix(key, "https://") || strings.HasPrefix(key, "http://") {
+		return key
+	}
 	host := d.DomainName
-	if port := s.cfg.CDN.PlaybackPort; port > 0 && s.domainScheme(ctx, d) == "http" {
+	if port := s.cfg.CDN.PlaybackPort; port > 0 && d.scheme == "http" {
 		host = net.JoinHostPort(host, strconv.Itoa(port))
 	}
-	u := s.domainScheme(ctx, d) + "://" + host + (&url.URL{Path: "/" + key}).EscapedPath()
-	auth := s.domainAuthConfig(ctx, tenantID, d)
+	u := d.scheme + "://" + host + (&url.URL{Path: "/" + key}).EscapedPath()
+	auth := d.auth
 	if !auth.Enabled || auth.Key == "" {
 		return u
 	}
 	if ttl <= 0 {
 		ttl = int64(s.cfg.Play.DefaultAuthTimeout.Seconds())
 	}
-	ts := time.Now().Unix() + ttl
+	if ttl > 24*3600 {
+		ttl = 24 * 3600
+	}
+	// The edge accepts ts + domain timeout. Encode the requested expiry,
+	// without extending the lifetime by a second domain timeout.
+	ts := time.Now().Unix() + ttl - auth.Timeout
 	rand := idgen.Alnum(8)
 	uid := strconv.FormatInt(tenantID, 10)
 	return u + "?auth_key=" + url.QueryEscape(AuthKey(auth.Type, "/"+key, auth.Key, ts, rand, uid))
@@ -195,7 +212,7 @@ func (s *Service) GetPlayInfo(ctx context.Context, tenantID int64, videoID strin
 	if err != nil {
 		return nil, err
 	}
-	if v.Status == StatusUploading || v.SourceKey == "" {
+	if v.Status == StatusUploading || v.Status == StatusBlocked || v.SourceKey == "" {
 		return nil, openapi.Conflict("InvalidVideo.Status", "video %q has not finished uploading", videoID)
 	}
 	d, err := s.playDomain(ctx, tenantID, playDomain)
@@ -207,7 +224,7 @@ func (s *Service) GetPlayInfo(ctx context.Context, tenantID int64, videoID strin
 	}
 	base := VideoBase{
 		VideoID: v.VideoID, Title: v.Title, Duration: fmtFloat(v.Duration), Status: v.Status,
-		CoverURL: s.signedURL(ctx, tenantID, d, v.CoverKey, authTimeout), CreationTime: v.CreatedAt,
+		CoverURL: s.signedURL(tenantID, d, v.CoverKey, authTimeout), CreationTime: v.CreatedAt,
 		MediaType: "video", CategoryID: v.CategoryID, Tags: strings.Join(v.Tags, ","),
 	}
 	want := formatFilter(formats)
@@ -224,13 +241,13 @@ func (s *Service) GetPlayInfo(ctx context.Context, tenantID int64, videoID strin
 			continue
 		}
 		pi := PlayInfo{
-			PlayURL: s.signedURL(ctx, tenantID, d, st.ObjectKey, authTimeout), Format: st.Format, Definition: st.Definition,
+			PlayURL: s.signedURL(tenantID, d, st.ObjectKey, authTimeout), Format: st.Format, Definition: st.Definition,
 			Height: st.Height, Width: st.Width, Bitrate: strconv.FormatFloat(float64(st.Bitrate)/1e6, 'f', 3, 64),
 			Duration: fmtFloat(st.Duration), Size: st.Size, StreamType: "video", Encrypt: boolInt(st.Encrypt),
 			Fps: fmtFloat(st.FPS), Codec: st.Codec, CreationTime: st.CreatedAt,
 		}
 		if st.MasterKey != "" {
-			pi.MasterPlayURL = s.signedURL(ctx, tenantID, d, st.MasterKey, authTimeout)
+			pi.MasterPlayURL = s.signedURL(tenantID, d, st.MasterKey, authTimeout)
 		}
 		list = append(list, pi)
 	}
@@ -239,7 +256,7 @@ func (s *Service) GetPlayInfo(ctx context.Context, tenantID int64, videoID strin
 		ext := extOf(v.SourceKey)
 		if directPlayExts[ext] && (want == nil || want[normalizeContainer(ext)]) && (definition == "" || strings.EqualFold(definition, "Source")) {
 			list = append(list, PlayInfo{
-				PlayURL: s.signedURL(ctx, tenantID, d, v.SourceKey, authTimeout), Format: normalizeContainer(ext),
+				PlayURL: s.signedURL(tenantID, d, v.SourceKey, authTimeout), Format: normalizeContainer(ext),
 				Definition: "Source", Duration: fmtFloat(v.Duration), Size: v.SourceSize, StreamType: "video",
 				CreationTime: v.CreatedAt,
 			})
@@ -275,7 +292,7 @@ func (s *Service) GetPlayAuth(ctx context.Context, tenantID int64, videoID strin
 	if err != nil {
 		return "", err
 	}
-	if v.Status == StatusUploading || v.SourceKey == "" {
+	if v.Status == StatusUploading || v.Status == StatusBlocked || v.SourceKey == "" {
 		return "", openapi.Conflict("InvalidVideo.Status", "video %q has not finished uploading", videoID)
 	}
 	st, err := s.Settings(ctx, tenantID)
@@ -285,6 +302,9 @@ func (s *Service) GetPlayAuth(ctx context.Context, tenantID int64, videoID strin
 	d, err := s.playDomain(ctx, tenantID, playDomain)
 	if err != nil {
 		return "", err
+	}
+	if d.Status != "Enabled" {
+		return "", openapi.Forbidden("playback domain is disabled")
 	}
 	if authTimeout <= 0 {
 		authTimeout = int64(s.cfg.Play.DefaultAuthTimeout.Seconds())
@@ -296,7 +316,7 @@ func (s *Service) GetPlayAuth(ctx context.Context, tenantID int64, videoID strin
 	payload := PlayAuthPayload{
 		VideoMeta: VideoBase{
 			VideoID: v.VideoID, Title: v.Title, Duration: fmtFloat(v.Duration), Status: v.Status,
-			CoverURL: s.signedURL(ctx, tenantID, d, v.CoverKey, authTimeout), CreationTime: v.CreatedAt,
+			CoverURL: s.signedURL(tenantID, d, v.CoverKey, authTimeout), CreationTime: v.CreatedAt,
 			MediaType: "video", CategoryID: v.CategoryID, Tags: strings.Join(v.Tags, ","),
 		},
 		PlayDomainList: []string{d.DomainName},
@@ -340,18 +360,22 @@ func (s *Service) PlayInfoFromAuth(ctx context.Context, playAuth string) (*PlayI
 	if err != nil {
 		return nil, openapi.Forbidden("PlayAuth is not valid")
 	}
+	if err := s.ident.ValidateDelegatedUser(ctx, tenantID); err != nil {
+		return nil, openapi.Forbidden("account is unavailable")
+	}
 	expected := playKeySignature(payload.VideoID, st.PlayKey, ts, parts[1], parts[2])
-	if !strings.EqualFold(expected, payload.PlayKey) {
+	if !hmac.Equal([]byte(expected), []byte(payload.PlayKey)) {
 		return nil, openapi.Forbidden("PlayAuth signature does not match")
 	}
-	if time.Now().Unix() > ts {
+	remaining := ts - time.Now().Unix()
+	if remaining <= 0 {
 		return nil, openapi.Forbidden("PlayAuth has expired")
 	}
 	domain := ""
 	if len(payload.PlayDomainList) > 0 {
 		domain = payload.PlayDomainList[0]
 	}
-	return s.GetPlayInfo(ctx, tenantID, payload.VideoID, nil, "", domain, ts-time.Now().Unix())
+	return s.GetPlayInfo(ctx, tenantID, payload.VideoID, nil, "", domain, remaining)
 }
 
 // DescribePlayerAccessKey returns the tenant's play key (used for URL auth).
@@ -365,13 +389,11 @@ func (s *Service) DescribePlayerAccessKey(ctx context.Context, tenantID int64) (
 
 // SetPlayerAccessKey rotates the tenant's play key.
 func (s *Service) SetPlayerAccessKey(ctx context.Context, tenantID int64, key string) error {
-	st, err := s.Settings(ctx, tenantID)
-	if err != nil {
+	if _, err := s.Settings(ctx, tenantID); err != nil {
 		return err
 	}
 	if len(key) < 16 || len(key) > 128 {
 		return openapi.InvalidParameter("AccessKey must be 16-128 characters")
 	}
-	st.PlayKey = key
-	return s.store.UpsertSettings(ctx, st)
+	return s.store.setPlayKey(ctx, tenantID, key)
 }

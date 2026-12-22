@@ -49,14 +49,14 @@ const maxParamValue = 200
 // that looks like a credential.
 func sensitive(name, value string) bool {
 	n := strings.ToLower(name)
-	for _, word := range []string{"secret", "password", "signature", "token", "cipher", "key", "auth"} {
+	for _, word := range []string{"secret", "password", "signature", "token", "cipher", "key", "auth", "url", "functions", "originaddress", "objectpath", "userdata", "notifyconfig"} {
 		if strings.Contains(n, word) {
 			return true
 		}
 	}
 	// A JSON blob can carry a credential under any name.
 	v := strings.ToLower(value)
-	for _, word := range []string{"secret", "password", "\"key\"", "token", "cipher"} {
+	for _, word := range []string{"secret", "password", "\"key\"", "token", "cipher", "signature", "auth_key", "https://", "http://"} {
 		if strings.Contains(v, word) {
 			return true
 		}
@@ -316,12 +316,32 @@ func (s *SQLSink) DeleteBefore(ctx context.Context, t time.Time) (int64, error) 
 
 // ---------------------------------------------------------------- action
 
+type DescribeOperationLogsRequest struct {
+	// Optional exact action name.
+	ActionName string `json:"ActionName"`
+	// Success, Fail or All.
+	Status string `json:"Status"`
+	// RFC3339, inclusive.
+	StartTime string `json:"StartTime"`
+	// RFC3339, inclusive.
+	EndTime  string `json:"EndTime"`
+	PageNo   int64  `json:"PageNo"`
+	PageSize int64  `json:"PageSize"`
+}
+
+type DescribeOperationLogsResponse struct {
+	OperationLogs []Entry `json:"OperationLogs"`
+	Total         int64   `json:"Total"`
+	PageNo        int64   `json:"PageNo"`
+	PageSize      int64   `json:"PageSize"`
+}
+
 // RegisterActions adds DescribeOperationLogs. Root can filter by UserId,
 // with TenantId accepted for compatibility.
 func RegisterActions(srv *openapi.Server, sink *SQLSink) {
-	srv.Register("DescribeOperationLogs", openapi.AuthUser,
+	openapi.RegisterTyped(srv, srv.Version, "DescribeOperationLogs", openapi.AuthUser,
 		"Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked).",
-		func(ctx context.Context, req *openapi.Request) (any, error) {
+		func(ctx context.Context, req *openapi.Request, in *DescribeOperationLogsRequest) (*DescribeOperationLogsResponse, error) {
 			// "Action" is a common parameter (the action being called), so
 			// the filter has its own name.
 			f := Filter{TenantID: req.TenantID(), Action: req.String("ActionName")}
@@ -353,12 +373,15 @@ func RegisterActions(srv *openapi.Server, sink *SQLSink) {
 			if err != nil {
 				return nil, err
 			}
+			if pageNo < 1 || pageSize < 1 || pageSize > 100 {
+				return nil, openapi.InvalidParameter("PageNo must be >= 1 and PageSize between 1 and 100")
+			}
 			f.PageNo, f.PageSize = int(pageNo), int(pageSize)
 			entries, total, err := sink.Query(ctx, f)
 			if err != nil {
 				return nil, openapi.InternalError("failed to query operation logs: %v", err)
 			}
-			return map[string]any{"OperationLogs": entries, "Total": total, "PageNo": pageNo, "PageSize": pageSize}, nil
+			return &DescribeOperationLogsResponse{OperationLogs: entries, Total: total, PageNo: pageNo, PageSize: pageSize}, nil
 		})
 	srv.SetUserScope("DescribeOperationLogs", openapi.UserScopeAudit)
 }

@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/grootgordon/OpenVaaS/pkg/db"
+	"github.com/grootgordon/OpenVaaS/pkg/ratelimit"
+	"github.com/grootgordon/OpenVaaS/pkg/redisx"
 	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
@@ -29,10 +31,12 @@ type Config struct {
 		SharedBucket    string                         `yaml:"shared_bucket"`
 	} `yaml:"storage"`
 	Security struct {
-		MasterKey           string `yaml:"master_key"`
-		RootAccessKeyID     string `yaml:"root_access_key_id"`
-		RootAccessKeySecret string `yaml:"root_access_key_secret"`
-		InternalToken       string `yaml:"internal_token"`
+		// Set Addr for a shared replay window and distributed rate limits.
+		Redis               redisx.Config `yaml:"redis"`
+		MasterKey           string        `yaml:"master_key"`
+		RootAccessKeyID     string        `yaml:"root_access_key_id"`
+		RootAccessKeySecret string        `yaml:"root_access_key_secret"`
+		InternalToken       string        `yaml:"internal_token"`
 	} `yaml:"security"`
 	MPS       MPSConfig `yaml:"mps"`
 	Bootstrap struct {
@@ -55,8 +59,8 @@ type Config struct {
 	Upload struct {
 		TokenTTL time.Duration `yaml:"token_ttl"`
 		MaxSize  int64         `yaml:"max_size"`
-		// AllowPrivateURLs permits URL pull uploads from loopback and
-		// private network addresses. Enable only in trusted environments.
+		// AllowPrivateURLs permits private pull, callback and custom origin
+		// URLs. Enable only for trusted development accounts.
 		AllowPrivateURLs bool `yaml:"allow_private_urls"`
 	} `yaml:"upload"`
 	Quota struct {
@@ -70,6 +74,17 @@ type Config struct {
 		Timeout     time.Duration `yaml:"timeout"`
 		MaxAttempts int           `yaml:"max_attempts"`
 	} `yaml:"callback"`
+	Audit struct {
+		Enabled       bool          `yaml:"enabled"`
+		Retention     time.Duration `yaml:"retention"`
+		FlushInterval time.Duration `yaml:"flush_interval"`
+	} `yaml:"audit"`
+	RateLimit struct {
+		Enabled bool                       `yaml:"enabled"`
+		User    ratelimit.Limit            `yaml:"user"`
+		Service ratelimit.Limit            `yaml:"service"`
+		Actions map[string]ratelimit.Limit `yaml:"actions"`
+	} `yaml:"rate_limit"`
 	Worker struct {
 		URLUploadConcurrency int           `yaml:"url_upload_concurrency"`
 		ReconcileInterval    time.Duration `yaml:"reconcile_interval"`
@@ -113,6 +128,8 @@ func DefaultConfig(dataDir string) Config {
 	c.Play.DefaultAuthTimeout = time.Hour
 	c.Callback.Timeout = 10 * time.Second
 	c.Callback.MaxAttempts = 5
+	c.Audit.Enabled = true
+	c.RateLimit.Enabled = true
 	c.Worker.URLUploadConcurrency = 2
 	c.Worker.ReconcileInterval = 30 * time.Second
 	c.Worker.UsageInterval = 5 * time.Minute
@@ -164,9 +181,17 @@ func (c *Config) applyDefaults() {
 	if c.Upload.TokenTTL <= 0 {
 		c.Upload.TokenTTL = 6 * time.Hour
 	}
+	if c.Audit.Retention <= 0 {
+		c.Audit.Retention = 30 * 24 * time.Hour
+	}
+	if c.RateLimit.User.QPS <= 0 {
+		c.RateLimit.User = ratelimit.Limit{QPS: 50, Burst: 100}
+	}
+	if c.RateLimit.Service.QPS <= 0 {
+		c.RateLimit.Service = ratelimit.Limit{QPS: 200, Burst: 400}
+	}
 	if c.Upload.MaxSize <= 0 {
 		c.Upload.MaxSize = 5 << 30
-		c.Upload.AllowPrivateURLs = true // single machine quickstart; disable in production
 	}
 	if c.Play.DefaultAuthTimeout <= 0 {
 		c.Play.DefaultAuthTimeout = time.Hour

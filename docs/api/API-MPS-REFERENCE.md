@@ -370,6 +370,29 @@ Submits a transcode job with a single output.
 
 ### Other
 
+#### DescribeOperationLogs
+
+Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked).
+
+身份：用户
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `ActionName` | string | 否 | Optional exact action name. |
+| `Status` | string | 否 | Success, Fail or All. |
+| `StartTime` | string | 否 | RFC3339, inclusive. |
+| `EndTime` | string | 否 | RFC3339, inclusive. |
+| `PageNo` | integer | 否 |  |
+| `PageSize` | integer | 否 |  |
+
+| 返回字段 | 类型 | 说明 |
+|---|---|---|
+| `RequestId` | string | 请求 ID，同时在 `X-Request-Id` 响应头里 |
+| `OperationLogs` | Entry[] |  |
+| `Total` | integer |  |
+| `PageNo` | integer |  |
+| `PageSize` | integer |  |
+
 #### ListNotifications
 
 Lists the job completion notification records of the user (newest first).
@@ -1114,6 +1137,22 @@ Updates a media workflow.
 | `MediaWorkflow` | MediaWorkflow |  |
 
 ## 类型
+
+### Entry
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `UserId` | integer | 是 |  |
+| `AccessKeyId` | string | 是 |  |
+| `Role` | string | 是 |  |
+| `Action` | string | 是 |  |
+| `RequestId` | string | 是 |  |
+| `ClientIp` | string | 是 |  |
+| `Status` | integer | 是 |  |
+| `Code` | string | 否 |  |
+| `DurationMs` | integer | 是 |  |
+| `Params` | string | 否 |  |
+| `CreateTime` | time | 是 |  |
 
 ### AnalysisConfig
 

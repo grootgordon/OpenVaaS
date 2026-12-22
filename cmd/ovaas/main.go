@@ -33,8 +33,8 @@ const defaultVersion = "2017-03-21"
 
 func main() {
 	endpoint := flag.String("endpoint", envOr("OPENVAAS_ENDPOINT", "http://127.0.0.1:8080"), "OpenAPI endpoint")
-	ak := flag.String("ak", os.Getenv("OPENVAAS_ACCESS_KEY_ID"), "access key id (env OPENVAAS_ACCESS_KEY_ID)")
-	sk := flag.String("sk", os.Getenv("OPENVAAS_ACCESS_KEY_SECRET"), "access key secret (env OPENVAAS_ACCESS_KEY_SECRET)")
+	ak := flag.String("ak", "", "access key id (env OPENVAAS_ACCESS_KEY_ID)")
+	sk := flag.String("sk", "", "access key secret (env OPENVAAS_ACCESS_KEY_SECRET)")
 	version := flag.String("version", defaultVersion, "API version")
 	jsonParams := flag.String("json", "", "JSON object with request parameters (merged with --Name value flags)")
 	pretty := flag.Bool("pretty", true, "pretty print JSON output")
@@ -46,6 +46,12 @@ func main() {
 	if len(args) == 0 || args[0] == "help" {
 		usage()
 		return
+	}
+	if *ak == "" {
+		*ak = os.Getenv("OPENVAAS_ACCESS_KEY_ID")
+	}
+	if *sk == "" {
+		*sk = os.Getenv("OPENVAAS_ACCESS_KEY_SECRET")
 	}
 	if *ak == "" || *sk == "" {
 		fail("access key is required: pass --ak/--sk or set OPENVAAS_ACCESS_KEY_ID / OPENVAAS_ACCESS_KEY_SECRET")
@@ -300,7 +306,7 @@ func cmdUpload(ctx context.Context, client *openapi.Client, endpoint string, arg
 		return nil, fmt.Errorf("invalid UploadAuth: %w", err)
 	}
 	videoID, _ := ticket["VideoId"].(string)
-	uploadURL := fmt.Sprintf("%v/video/%s?token=%s", addr["Endpoint"], videoID, url.QueryEscape(fmt.Sprint(auth["UploadToken"])))
+	uploadURL := fmt.Sprintf("%v/video/%s", addr["Endpoint"], videoID)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, uploadURL, f)
 	if err != nil {
@@ -308,7 +314,8 @@ func cmdUpload(ctx context.Context, client *openapi.Client, endpoint string, arg
 	}
 	req.ContentLength = st.Size()
 	req.Header.Set("Content-Type", "application/octet-stream")
-	resp, err := (&http.Client{Timeout: 0}).Do(req)
+	req.Header.Set("X-Upload-Token", fmt.Sprint(auth["UploadToken"]))
+	resp, err := (&http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}).Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -340,7 +347,7 @@ func cmdPlay(ctx context.Context, client *openapi.Client, endpoint string, args 
 		}
 		return map[string]any{
 			"VideoId": videoID, "PlayAuth": auth["PlayAuth"],
-			"PlayerURL": strings.TrimRight(endpoint, "/") + "/play?playauth=" + url.QueryEscape(fmt.Sprint(auth["PlayAuth"])),
+			"PlayerURL": strings.TrimRight(endpoint, "/") + "/play#playauth=" + url.QueryEscape(fmt.Sprint(auth["PlayAuth"])),
 		}, nil
 	}
 	return client.Do(ctx, "GetPlayInfo", params)

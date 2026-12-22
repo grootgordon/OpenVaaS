@@ -59,6 +59,17 @@ type Action struct {
 	Response []Field `json:"response"`
 }
 
+// sdkResponse includes the RPC envelope for typed clients. Keep RequestId
+// optional in client code so existing response literals and mocks still work.
+func (a Action) sdkResponse() []Field {
+	for _, field := range a.Response {
+		if field.Name == "RequestId" {
+			return a.Response
+		}
+	}
+	return append(a.Response[:len(a.Response):len(a.Response)], Field{Name: "RequestId", Doc: "Request ID for tracing and support.", Type: Type{Kind: "string"}})
+}
+
 // Document is the contract of one service.
 type Document struct {
 	Service string   `json:"service"`

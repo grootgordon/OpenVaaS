@@ -8,8 +8,16 @@ import java.util.List;
 public class QuerySnapshotTemplateListResponse {
     public java.util.List<MpsSnapshotTemplate> SnapshotTemplateList;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public QuerySnapshotTemplateListResponse snapshotTemplateList(java.util.List<MpsSnapshotTemplate> value) {
         this.SnapshotTemplateList = value;
+        return this;
+    }
+
+    public QuerySnapshotTemplateListResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

@@ -6,10 +6,253 @@ import "context"
 
 const VODVersion = "2017-03-21"
 
+// AddCategory creates a category.
+func (c *VODClient) AddCategory(ctx context.Context, req *AddCategoryRequest) (*AddCategoryResponse, error) {
+	var out AddCategoryResponse
+	if err := c.call(ctx, "AddCategory", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// AddVodDomain adds a CDN acceleration domain.
+func (c *VODClient) AddVodDomain(ctx context.Context, req *AddVodDomainRequest) (*AddVodDomainResponse, error) {
+	var out AddVodDomainResponse
+	if err := c.call(ctx, "AddVodDomain", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// AddWatermark creates a watermark template.
+func (c *VODClient) AddWatermark(ctx context.Context, req *AddWatermarkRequest) (*AddWatermarkResponse, error) {
+	var out AddWatermarkResponse
+	if err := c.call(ctx, "AddWatermark", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// BatchSetVodDomainConfigs sets configuration functions on one or more domains.
+func (c *VODClient) BatchSetVodDomainConfigs(ctx context.Context, req *BatchSetVodDomainConfigsRequest) (*BatchSetVodDomainConfigsResponse, error) {
+	var out BatchSetVodDomainConfigsResponse
+	if err := c.call(ctx, "BatchSetVodDomainConfigs", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateTranscodeTemplateGroup creates a transcode template group (mirrored to MPS).
+func (c *VODClient) CreateTranscodeTemplateGroup(ctx context.Context, req *CreateTranscodeTemplateGroupRequest) (*CreateTranscodeTemplateGroupResponse, error) {
+	var out CreateTranscodeTemplateGroupResponse
+	if err := c.call(ctx, "CreateTranscodeTemplateGroup", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateUploadAttachedFile registers an attached file and returns an upload credential.
+func (c *VODClient) CreateUploadAttachedFile(ctx context.Context, req *CreateUploadAttachedFileRequest) (*CreateUploadAttachedFileResponse, error) {
+	var out CreateUploadAttachedFileResponse
+	if err := c.call(ctx, "CreateUploadAttachedFile", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// CreateUploadImage registers an image and returns an upload credential.
+func (c *VODClient) CreateUploadImage(ctx context.Context, req *CreateUploadImageRequest) (*CreateUploadImageResponse, error) {
+	var out CreateUploadImageResponse
+	if err := c.call(ctx, "CreateUploadImage", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // CreateUploadVideo registers a video and returns an upload credential.
 func (c *VODClient) CreateUploadVideo(ctx context.Context, req *CreateUploadVideoRequest) (*CreateUploadVideoResponse, error) {
 	var out CreateUploadVideoResponse
 	if err := c.call(ctx, "CreateUploadVideo", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteAttachedFiles deletes attached files.
+func (c *VODClient) DeleteAttachedFiles(ctx context.Context, req *DeleteAttachedFilesRequest) (*DeleteAttachedFilesResponse, error) {
+	var out DeleteAttachedFilesResponse
+	if err := c.call(ctx, "DeleteAttachedFiles", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteCategory deletes an empty category.
+func (c *VODClient) DeleteCategory(ctx context.Context, req *DeleteCategoryRequest) (*DeleteCategoryResponse, error) {
+	var out DeleteCategoryResponse
+	if err := c.call(ctx, "DeleteCategory", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteImage deletes an image.
+func (c *VODClient) DeleteImage(ctx context.Context, req *DeleteImageRequest) (*DeleteImageResponse, error) {
+	var out DeleteImageResponse
+	if err := c.call(ctx, "DeleteImage", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteTranscodeTemplateGroup deletes a transcode template group.
+func (c *VODClient) DeleteTranscodeTemplateGroup(ctx context.Context, req *DeleteTranscodeTemplateGroupRequest) (*DeleteTranscodeTemplateGroupResponse, error) {
+	var out DeleteTranscodeTemplateGroupResponse
+	if err := c.call(ctx, "DeleteTranscodeTemplateGroup", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteVideo deletes a video and its objects.
+func (c *VODClient) DeleteVideo(ctx context.Context, req *DeleteVideoRequest) (*DeleteVideoResponse, error) {
+	var out DeleteVideoResponse
+	if err := c.call(ctx, "DeleteVideo", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteVideos deletes several videos.
+func (c *VODClient) DeleteVideos(ctx context.Context, req *DeleteVideosRequest) (*DeleteVideosResponse, error) {
+	var out DeleteVideosResponse
+	if err := c.call(ctx, "DeleteVideos", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteVodDomain removes a CDN domain.
+func (c *VODClient) DeleteVodDomain(ctx context.Context, req *DeleteVodDomainRequest) (*DeleteVodDomainResponse, error) {
+	var out DeleteVodDomainResponse
+	if err := c.call(ctx, "DeleteVodDomain", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DeleteWatermark deletes a watermark template.
+func (c *VODClient) DeleteWatermark(ctx context.Context, req *DeleteWatermarkRequest) (*DeleteWatermarkResponse, error) {
+	var out DeleteWatermarkResponse
+	if err := c.call(ctx, "DeleteWatermark", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DescribeOperationLogs queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked).
+func (c *VODClient) DescribeOperationLogs(ctx context.Context, req *VODDescribeOperationLogsRequest) (*VODDescribeOperationLogsResponse, error) {
+	var out VODDescribeOperationLogsResponse
+	if err := c.call(ctx, "DescribeOperationLogs", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DescribeVodDomainConfigs queries the configuration of a domain.
+func (c *VODClient) DescribeVodDomainConfigs(ctx context.Context, req *DescribeVodDomainConfigsRequest) (*DescribeVodDomainConfigsResponse, error) {
+	var out DescribeVodDomainConfigsResponse
+	if err := c.call(ctx, "DescribeVodDomainConfigs", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DescribeVodDomainUsageData queries hourly traffic of a domain.
+func (c *VODClient) DescribeVodDomainUsageData(ctx context.Context, req *DescribeVodDomainUsageDataRequest) (*DescribeVodDomainUsageDataResponse, error) {
+	var out DescribeVodDomainUsageDataResponse
+	if err := c.call(ctx, "DescribeVodDomainUsageData", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DescribeVodPlayerAccessKey returns the play key used for URL authentication.
+func (c *VODClient) DescribeVodPlayerAccessKey(ctx context.Context, req *DescribeVodPlayerAccessKeyRequest) (*DescribeVodPlayerAccessKeyResponse, error) {
+	var out DescribeVodPlayerAccessKeyResponse
+	if err := c.call(ctx, "DescribeVodPlayerAccessKey", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DescribeVodPreloadTasks lists cache preload tasks.
+func (c *VODClient) DescribeVodPreloadTasks(ctx context.Context, req *DescribeVodPreloadTasksRequest) (*DescribeVodPreloadTasksResponse, error) {
+	var out DescribeVodPreloadTasksResponse
+	if err := c.call(ctx, "DescribeVodPreloadTasks", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DescribeVodRefreshTasks lists cache refresh tasks.
+func (c *VODClient) DescribeVodRefreshTasks(ctx context.Context, req *DescribeVodRefreshTasksRequest) (*DescribeVodRefreshTasksResponse, error) {
+	var out DescribeVodRefreshTasksResponse
+	if err := c.call(ctx, "DescribeVodRefreshTasks", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// DescribeVodUsageData queries the daily usage of the user (storage, transcode, CDN).
+func (c *VODClient) DescribeVodUsageData(ctx context.Context, req *DescribeVodUsageDataRequest) (*DescribeVodUsageDataResponse, error) {
+	var out DescribeVodUsageDataResponse
+	if err := c.call(ctx, "DescribeVodUsageData", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetAttachedFileInfo queries an attached file.
+func (c *VODClient) GetAttachedFileInfo(ctx context.Context, req *GetAttachedFileInfoRequest) (*GetAttachedFileInfoResponse, error) {
+	var out GetAttachedFileInfoResponse
+	if err := c.call(ctx, "GetAttachedFileInfo", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetCategories lists root categories with their sub-categories, or the sub-categories of one category.
+func (c *VODClient) GetCategories(ctx context.Context, req *GetCategoriesRequest) (*GetCategoriesResponse, error) {
+	var out GetCategoriesResponse
+	if err := c.call(ctx, "GetCategories", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetImageInfo queries an image.
+func (c *VODClient) GetImageInfo(ctx context.Context, req *GetImageInfoRequest) (*GetImageInfoResponse, error) {
+	var out GetImageInfoResponse
+	if err := c.call(ctx, "GetImageInfo", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetMediaInfo queries a media asset with its source and transcode information.
+func (c *VODClient) GetMediaInfo(ctx context.Context, req *GetMediaInfoRequest) (*GetMediaInfoResponse, error) {
+	var out GetMediaInfoResponse
+	if err := c.call(ctx, "GetMediaInfo", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetMessageCallback queries the callback configuration of the user.
+func (c *VODClient) GetMessageCallback(ctx context.Context, req *GetMessageCallbackRequest) (*GetMessageCallbackResponse, error) {
+	var out GetMessageCallbackResponse
+	if err := c.call(ctx, "GetMessageCallback", req, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil
@@ -24,6 +267,33 @@ func (c *VODClient) GetPlayInfo(ctx context.Context, req *GetPlayInfoRequest) (*
 	return &out, nil
 }
 
+// GetTranscodeTask queries a transcode task.
+func (c *VODClient) GetTranscodeTask(ctx context.Context, req *GetTranscodeTaskRequest) (*GetTranscodeTaskResponse, error) {
+	var out GetTranscodeTaskResponse
+	if err := c.call(ctx, "GetTranscodeTask", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetTranscodeTemplateGroup queries a transcode template group.
+func (c *VODClient) GetTranscodeTemplateGroup(ctx context.Context, req *GetTranscodeTemplateGroupRequest) (*GetTranscodeTemplateGroupResponse, error) {
+	var out GetTranscodeTemplateGroupResponse
+	if err := c.call(ctx, "GetTranscodeTemplateGroup", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetURLUploadInfo queries URL pull upload jobs.
+func (c *VODClient) GetURLUploadInfo(ctx context.Context, req *GetURLUploadInfoRequest) (*GetURLUploadInfoResponse, error) {
+	var out GetURLUploadInfoResponse
+	if err := c.call(ctx, "GetURLUploadInfo", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // GetVideoInfo queries a video.
 func (c *VODClient) GetVideoInfo(ctx context.Context, req *GetVideoInfoRequest) (*GetVideoInfoResponse, error) {
 	var out GetVideoInfoResponse
@@ -33,10 +303,289 @@ func (c *VODClient) GetVideoInfo(ctx context.Context, req *GetVideoInfoRequest) 
 	return &out, nil
 }
 
+// GetVideoInfos queries several videos.
+func (c *VODClient) GetVideoInfos(ctx context.Context, req *GetVideoInfosRequest) (*GetVideoInfosResponse, error) {
+	var out GetVideoInfosResponse
+	if err := c.call(ctx, "GetVideoInfos", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetVideoPlayAuth returns a PlayAuth token for player SDKs.
+func (c *VODClient) GetVideoPlayAuth(ctx context.Context, req *GetVideoPlayAuthRequest) (*GetVideoPlayAuthResponse, error) {
+	var out GetVideoPlayAuthResponse
+	if err := c.call(ctx, "GetVideoPlayAuth", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetVodDomain queries a CDN domain.
+func (c *VODClient) GetVodDomain(ctx context.Context, req *GetVodDomainRequest) (*GetVodDomainResponse, error) {
+	var out GetVodDomainResponse
+	if err := c.call(ctx, "GetVodDomain", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetVodOverview returns current account inventory, activity, quotas and consumption.
+func (c *VODClient) GetVodOverview(ctx context.Context, req *GetVodOverviewRequest) (*GetVodOverviewResponse, error) {
+	var out GetVodOverviewResponse
+	if err := c.call(ctx, "GetVodOverview", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// GetWatermark queries a watermark template.
+func (c *VODClient) GetWatermark(ctx context.Context, req *GetWatermarkRequest) (*GetWatermarkResponse, error) {
+	var out GetWatermarkResponse
+	if err := c.call(ctx, "GetWatermark", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListAttachedFiles lists attached files.
+func (c *VODClient) ListAttachedFiles(ctx context.Context, req *ListAttachedFilesRequest) (*ListAttachedFilesResponse, error) {
+	var out ListAttachedFilesResponse
+	if err := c.call(ctx, "ListAttachedFiles", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListImages lists images.
+func (c *VODClient) ListImages(ctx context.Context, req *ListImagesRequest) (*ListImagesResponse, error) {
+	var out ListImagesResponse
+	if err := c.call(ctx, "ListImages", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListSnapshotJob lists snapshot jobs, optionally filtered by video.
+func (c *VODClient) ListSnapshotJob(ctx context.Context, req *ListSnapshotJobRequest) (*ListSnapshotJobResponse, error) {
+	var out ListSnapshotJobResponse
+	if err := c.call(ctx, "ListSnapshotJob", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListTranscodeTask lists transcode tasks, optionally filtered by video.
+func (c *VODClient) ListTranscodeTask(ctx context.Context, req *ListTranscodeTaskRequest) (*ListTranscodeTaskResponse, error) {
+	var out ListTranscodeTaskResponse
+	if err := c.call(ctx, "ListTranscodeTask", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListTranscodeTemplateGroups lists transcode template groups.
+func (c *VODClient) ListTranscodeTemplateGroups(ctx context.Context, req *ListTranscodeTemplateGroupsRequest) (*ListTranscodeTemplateGroupsResponse, error) {
+	var out ListTranscodeTemplateGroupsResponse
+	if err := c.call(ctx, "ListTranscodeTemplateGroups", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListURLUploadJobs lists URL pull jobs, omitting query parameters from source URLs.
+func (c *VODClient) ListURLUploadJobs(ctx context.Context, req *ListURLUploadJobsRequest) (*ListURLUploadJobsResponse, error) {
+	var out ListURLUploadJobsResponse
+	if err := c.call(ctx, "ListURLUploadJobs", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListVideos lists videos.
+func (c *VODClient) ListVideos(ctx context.Context, req *ListVideosRequest) (*ListVideosResponse, error) {
+	var out ListVideosResponse
+	if err := c.call(ctx, "ListVideos", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListVodCallbacks lists event deliveries for this account without their payloads.
+func (c *VODClient) ListVodCallbacks(ctx context.Context, req *ListVodCallbacksRequest) (*ListVodCallbacksResponse, error) {
+	var out ListVodCallbacksResponse
+	if err := c.call(ctx, "ListVodCallbacks", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListVodDomain lists CDN domains.
+func (c *VODClient) ListVodDomain(ctx context.Context, req *ListVodDomainRequest) (*ListVodDomainResponse, error) {
+	var out ListVodDomainResponse
+	if err := c.call(ctx, "ListVodDomain", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ListWatermark lists watermark templates.
+func (c *VODClient) ListWatermark(ctx context.Context, req *ListWatermarkRequest) (*ListWatermarkResponse, error) {
+	var out ListWatermarkResponse
+	if err := c.call(ctx, "ListWatermark", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// PreloadVodObjectCaches preloads objects into edge caches.
+func (c *VODClient) PreloadVodObjectCaches(ctx context.Context, req *PreloadVodObjectCachesRequest) (*PreloadVodObjectCachesResponse, error) {
+	var out PreloadVodObjectCachesResponse
+	if err := c.call(ctx, "PreloadVodObjectCaches", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // RefreshUploadVideo issues a new upload credential for a pending video.
 func (c *VODClient) RefreshUploadVideo(ctx context.Context, req *RefreshUploadVideoRequest) (*RefreshUploadVideoResponse, error) {
 	var out RefreshUploadVideoResponse
 	if err := c.call(ctx, "RefreshUploadVideo", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RefreshVodObjectCaches refreshes cached objects (File) or purges a directory (Directory).
+func (c *VODClient) RefreshVodObjectCaches(ctx context.Context, req *RefreshVodObjectCachesRequest) (*RefreshVodObjectCachesResponse, error) {
+	var out RefreshVodObjectCachesResponse
+	if err := c.call(ctx, "RefreshVodObjectCaches", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// RetryVodCallback requeues one failed callback at the current endpoint with its original event ID.
+func (c *VODClient) RetryVodCallback(ctx context.Context, req *RetryVodCallbackRequest) (*RetryVodCallbackResponse, error) {
+	var out RetryVodCallbackResponse
+	if err := c.call(ctx, "RetryVodCallback", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SearchMedia searches media by keyword (Title, or the Match parameter) with optional status and category filters.
+func (c *VODClient) SearchMedia(ctx context.Context, req *SearchMediaRequest) (*SearchMediaResponse, error) {
+	var out SearchMediaResponse
+	if err := c.call(ctx, "SearchMedia", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SetMessageCallback configures the callback endpoint of the user.
+func (c *VODClient) SetMessageCallback(ctx context.Context, req *SetMessageCallbackRequest) (*SetMessageCallbackResponse, error) {
+	var out SetMessageCallbackResponse
+	if err := c.call(ctx, "SetMessageCallback", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SetVodPlayerAccessKey rotates the play key used for URL authentication.
+func (c *VODClient) SetVodPlayerAccessKey(ctx context.Context, req *SetVodPlayerAccessKeyRequest) (*SetVodPlayerAccessKeyResponse, error) {
+	var out SetVodPlayerAccessKeyResponse
+	if err := c.call(ctx, "SetVodPlayerAccessKey", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SubmitSnapshotJob submits a snapshot or sprite job.
+func (c *VODClient) SubmitSnapshotJob(ctx context.Context, req *VODSubmitSnapshotJobRequest) (*VODSubmitSnapshotJobResponse, error) {
+	var out VODSubmitSnapshotJobResponse
+	if err := c.call(ctx, "SubmitSnapshotJob", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// SubmitTranscodeJobs submits a transcode job for a video.
+func (c *VODClient) SubmitTranscodeJobs(ctx context.Context, req *SubmitTranscodeJobsRequest) (*SubmitTranscodeJobsResponse, error) {
+	var out SubmitTranscodeJobsResponse
+	if err := c.call(ctx, "SubmitTranscodeJobs", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateAttachedFileInfo updates the metadata of an attached file.
+func (c *VODClient) UpdateAttachedFileInfo(ctx context.Context, req *UpdateAttachedFileInfoRequest) (*UpdateAttachedFileInfoResponse, error) {
+	var out UpdateAttachedFileInfoResponse
+	if err := c.call(ctx, "UpdateAttachedFileInfo", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateCategory updates a category.
+func (c *VODClient) UpdateCategory(ctx context.Context, req *UpdateCategoryRequest) (*UpdateCategoryResponse, error) {
+	var out UpdateCategoryResponse
+	if err := c.call(ctx, "UpdateCategory", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateImageInfo updates the metadata of an image.
+func (c *VODClient) UpdateImageInfo(ctx context.Context, req *UpdateImageInfoRequest) (*UpdateImageInfoResponse, error) {
+	var out UpdateImageInfoResponse
+	if err := c.call(ctx, "UpdateImageInfo", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateTranscodeTemplateGroup updates a transcode template group.
+func (c *VODClient) UpdateTranscodeTemplateGroup(ctx context.Context, req *UpdateTranscodeTemplateGroupRequest) (*UpdateTranscodeTemplateGroupResponse, error) {
+	var out UpdateTranscodeTemplateGroupResponse
+	if err := c.call(ctx, "UpdateTranscodeTemplateGroup", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateVideoInfo updates the metadata of a video.
+func (c *VODClient) UpdateVideoInfo(ctx context.Context, req *UpdateVideoInfoRequest) (*UpdateVideoInfoResponse, error) {
+	var out UpdateVideoInfoResponse
+	if err := c.call(ctx, "UpdateVideoInfo", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateVodDomain updates a CDN domain.
+func (c *VODClient) UpdateVodDomain(ctx context.Context, req *UpdateVodDomainRequest) (*UpdateVodDomainResponse, error) {
+	var out UpdateVodDomainResponse
+	if err := c.call(ctx, "UpdateVodDomain", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UpdateWatermark updates a watermark template.
+func (c *VODClient) UpdateWatermark(ctx context.Context, req *UpdateWatermarkRequest) (*UpdateWatermarkResponse, error) {
+	var out UpdateWatermarkResponse
+	if err := c.call(ctx, "UpdateWatermark", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// UploadMediaByURL pulls videos from URLs into the media library.
+func (c *VODClient) UploadMediaByURL(ctx context.Context, req *UploadMediaByURLRequest) (*UploadMediaByURLResponse, error) {
+	var out UploadMediaByURLResponse
+	if err := c.call(ctx, "UploadMediaByURL", req, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

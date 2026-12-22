@@ -78,6 +78,10 @@ class MpsClient(Client):
         """Deletes a watermark template."""
         return self.call("DeleteWatermarkTemplate", {"WatermarkTemplateId": watermark_template_id}, **extra)
 
+    def describe_operation_logs(self, action_name=None, status=None, start_time=None, end_time=None, page_no=None, page_size=None, **extra):
+        """Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked)."""
+        return self.call("DescribeOperationLogs", {"ActionName": action_name, "Status": status, "StartTime": start_time, "EndTime": end_time, "PageNo": page_no, "PageSize": page_size}, **extra)
+
     def disable_bucket(self, bucket=None, **extra):
         """Disables a bucket: jobs can no longer reference it."""
         return self.call("DisableBucket", {"Bucket": bucket}, **extra)

@@ -36,6 +36,12 @@ storage:
   bucket_prefix: ovod-
 
 security:
+  # Optional shared nonce store. Signed requests fail closed on Redis errors.
+  redis:
+    addr: "${OPENVOD_REDIS_ADDR:-}"
+    mode: "${OPENVAAS_REDIS_MODE:-standalone}"
+    password: "${OPENVAAS_REDIS_PASSWORD:-}"
+    tls: ${OPENVAAS_REDIS_TLS:-false}
   master_key: "${OPENVAAS_MASTER_KEY}"
   root_access_key_id: "${OPENVAAS_ROOT_AK}"
   root_access_key_secret: "${OPENVAAS_ROOT_SK}"
@@ -51,7 +57,7 @@ mps:
 
 bootstrap:
   demo_tenant:
-    enabled: true
+    enabled: ${OPENVAAS_DEMO_ENABLED:-false}
     id: 1001
     name: demo
     access_key_id: "${OPENVAAS_DEMO_AK}"
@@ -73,6 +79,17 @@ play:
 callback:
   timeout: 10s
   max_attempts: 5
+
+audit:
+  enabled: true
+  retention: 720h
+  flush_interval: 1s
+
+# Per account and action. Shared when security.redis.addr is set. Root is exempt.
+rate_limit:
+  enabled: true
+  user: {qps: 50, burst: 100}
+  service: {qps: 200, burst: 400}
 
 worker:
   url_upload_concurrency: 2

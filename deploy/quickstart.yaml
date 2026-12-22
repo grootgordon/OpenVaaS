@@ -1,0 +1,26 @@
+# Local-only demo. The built-in credentials are public.
+name: openvaas-demo
+services:
+  openvaas:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          wget -q -O /dev/null http://127.0.0.1:8080/healthz &&
+          wget -q -O /dev/null http://127.0.0.1:8090/healthz &&
+          wget -q -O /dev/null http://127.0.0.1:8082/healthz
+      interval: 5s
+      timeout: 4s
+      retries: 24
+      start_period: 10s
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:8082:8082"
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - demo-data:/var/lib/openvaas
+volumes:
+  demo-data:

@@ -1,6 +1,6 @@
 # OpenVaaS 部署文档
 
-> 面向运维。日常处置见 [OPERATIONS.md](OPERATIONS.md)，SDK 用法见 [SDK.md](../api/SDK.md)。
+> 点播上线前完成[业务交付、升级和回退检查](VOD-DELIVERY.md)。日常处置见 [OPERATIONS.md](OPERATIONS.md)，SDK 用法见 [SDK.md](../api/SDK.md)。
 > 配置项的完整定义以 `internal/mps/server.go` 的 `Config`、`internal/vod/config.go` 为准；
 > 容器配置样例见 `deploy/config/*.yaml`。
 
@@ -18,7 +18,7 @@
 |---|---|---|---|
 | `mps` | `openmps` | OpenAPI、分发器、回收器、通知、工作流推进 | API 可多副本；后台循环只在一个进程（`roles`） |
 | `mps-worker` | `openmps-worker` | 转码 worker，自带 `/metrics`、`/healthz` | 无状态，水平扩 |
-| `vod` | `openvod` | VOD 控制面 | 可多副本 |
+| `vod` | `openvod` | VOD 控制面 | 先部署单实例，多实例前验证后台任务并发与控制台会话保持 |
 | `edge` | `openvaas-edge` | CDN 边缘节点 | 按需 |
 | `mysql` / `redis` / `minio` | 基础设施 | 数据库、队列、对象存储 | 1（生产用外部托管服务） |
 
@@ -31,7 +31,9 @@ make build
 make sdk-smoke                               # 四个 SDK 的冒烟
 ```
 
-零外部依赖：SQLite、本地文件系统存储、数据库轮询分发（`dispatch.mode=db`）。
+一体化模式默认只监听回环地址，使用 SQLite、本地文件系统、进程内 Nonce 与限流、数据库轮询分发（`dispatch.mode=db`）。VOD 与 MPS 控制台分别位于 `http://127.0.0.1:8080/console/` 和 `http://127.0.0.1:8090/console/`。新建账号使用 `play-<uid>.localhost:8082`。
+
+只体验单容器时，在仓库根目录执行 `docker compose -f deploy/quickstart.yaml up --build`。该配置无需准备生产密钥，使用本机回环端口和独立命名卷，不能直接对外开放。分服务部署使用下一节的 `deploy/docker-compose.yaml`。
 
 ### 本地联调
 
@@ -43,8 +45,8 @@ make sdk-smoke                               # 四个 SDK 的冒烟
 |---|---|
 | `make test-minio` | `minio` 或 `MINIO_BIN` 指定的路径。启动临时对象存储并跑回归。 |
 | `make test-mysql` | `mysqld` 或 `MYSQLD_BIN` 指定的路径，以及 `mysql` 客户端。也可用 `OPENVAAS_TEST_MYSQL_DSN` 连接有建库和删库权限的专用测试实例。 |
-| `make test-redis` | `redis-server`。验证队列分发、对账与故障恢复。 |
-| [`./scripts/verify-topology.sh`](../../scripts/verify-topology.sh) | 同时运行上述依赖和应用进程，验证上传、转码、回调和边缘播放。只验证宿主机进程。 |
+| `make test-redis` | `redis-server`。验证队列分发、对账、故障恢复与跨副本签名防重放。 |
+| [`./scripts/verify-topology.sh`](../../scripts/verify-topology.sh) | 使用 Python 3 和仓库 SDK 开通两个账号，运行上述依赖和应用进程，验证隔离、停用、上传、转码、回调、封面和边缘播放。只验证宿主机进程。 |
 
 **持续联调**使用独立的本地目录，保留数据库、对象和配置。先启动本机 MySQL，为开发账号准备专用库。设置 `OPENVAAS_MYSQL_DSN` 指向该库，并在两个终端中设置相同的 `OPENVAAS_S3_ACCESS_KEY` 和 `OPENVAAS_S3_SECRET_KEY`。
 
@@ -101,8 +103,15 @@ docker compose -f deploy/docker-compose.yaml up --build
 docker compose -f deploy/docker-compose.yaml up --build --scale mps-worker=3
 ```
 
-必须设置的变量：`OPENVAAS_MASTER_KEY`（`openssl rand -base64 32`）、`OPENVAAS_ROOT_SK`、
-`OPENMPS_SERVICE_SK`、`OPENVAAS_DEMO_SK`、`OPENVAAS_INTERNAL_TOKEN`、`OPENMPS_CALLBACK_SECRET`。
+必须设置 `OPENVAAS_MASTER_KEY`（`openssl rand -base64 32`）、`OPENVAAS_ROOT_SK`、`OPENMPS_SERVICE_SK`、`OPENVAAS_INTERNAL_TOKEN` 和 `OPENMPS_CALLBACK_SECRET`。为不同用途生成独立密钥。使用 `OPENVAAS_ROOT_AK` 对应的管理员进入 VOD 控制台，创建业务账号，再用业务密钥接入。
+
+首次初始化内置 MySQL 时，可用 `OPENVAAS_MYSQL_USER` 和 `OPENVAAS_MYSQL_PASSWORD` 创建仅授权 `openvaas` 库的应用账号。`OPENVAAS_MYSQL_DSN` 填写相同账号和口令，单独设置 `OPENVAAS_MYSQL_ROOT_PASSWORD`。已有卷须先在数据库中配置账号。外部数据库使用部署方颁发的独立凭证。
+
+分服务模板的 API 和 Edge 默认发布到 `127.0.0.1`。若入口代理位于其他主机，可通过 `OPENVAAS_BIND_HOST` 绑定受保护的内网接口，并在防火墙单独限制 MPS 和内部路由。Edge 容器仅接收存储配置和内部令牌。专用 Worker 无需管理员 SK、服务 SK 或回调密钥。
+
+两套服务默认均禁用演示账号。隔离测试时，显式设置 `OPENVAAS_DEMO_ENABLED=true`、`OPENVAAS_DEMO_AK` 和非空 `OPENVAAS_DEMO_SK` 后重新创建服务。关闭开关保留现有账号和密钥，须另行停用。启动时配置的密钥仅对同一归属更新密文，停用状态会保留。删除引导密钥前须先移除对应引导配置，避免重启后重新创建。
+
+部署模板中的 VOD 默认使用 Compose 内的 Redis 保存签名 Nonce 和账号限流状态。`OPENVOD_REDIS_ADDR` 可单独指定地址，未设置时沿用 `OPENVAAS_REDIS_ADDR`。Redis 必须可达。VOD 无需让 MPS 进入队列模式即可共享这些状态。使用部署模板前替换默认基础设施口令，核对演示账号状态并限制发布的端口。
 
 ### 3.2 两个开关
 
@@ -125,8 +134,7 @@ openvod -config /etc/openvaas/vod.yaml
 openvaas-edge -config /etc/openvaas/edge.yaml
 ```
 
-多台机器分开部署时，**身份库必须是 MySQL**（`identity.database` 与服务库指向同一个 schema），
-否则每台机器各有一份租户和密钥。
+多台机器分开部署时，将各服务的 `identity.database` 指向同一套 MySQL 身份库。部署模板使用同一个 schema，亦可配置独立身份库。服务只访问自己的业务表和共享身份表。
 
 ## 4. 配置项
 
@@ -182,7 +190,21 @@ Redis 地址和密码要注入控制面和**每一个** worker；配置文件里
 | `audit.enabled` / `retention` | 开 / 30 天 | 每次调用记一条，`DescribeOperationLogs` 查询 |
 | `roles` | 全部 | `api,dispatcher,reaper,notifier,workflow`；后台循环只在一个进程 |
 
-### 4.6 安全
+### 4.6 点播服务
+
+| 字段 | 行为 |
+|---|---|
+| `server.public_endpoint` | 业务可达的 VOD 绝对地址，用于签发上传凭证。部署模板读取 `OPENVOD_PUBLIC_ENDPOINT`。 |
+| `mps.endpoint`、`mps.callback_url` | VOD 至 MPS 的服务端点和 MPS 至 VOD 的回调地址，生产环境走内网。 |
+| `security.redis.addr` | 未配置时进程内防重放和限流。设置后共享状态，Nonce 存储不可达时健康检查和签名请求返回 503。 |
+| `rate_limit.enabled`、`user`、`service`、`actions` | VOD 每账号、每动作的限流。注意 MPS 对应配置名为 `ratelimit`。 |
+| `audit.enabled`、`retention`、`flush_interval` | 默认启用审计，保留 30 天，异步写入。 |
+| `upload.max_size`、`token_ttl` | 默认 5 GiB 和 6 小时。代理的大小限制与上传超时需匹配。 |
+| `upload.allow_private_urls`、Edge `allow_private_origins` | 部署模板关闭对私网的拉取、回调和租户自定义源站访问。本机演示可放行。 |
+| `quota.storage_bytes`、`quota.transcode_seconds` | 新账号的存储和月转码限额，0 表示不限。旧账号保留原值。 |
+| `cdn.cname_suffix`、`playback_port` | 默认播放域名后缀及对外端口。对外 HTTPS 入口需同步核对域名 `https` 配置。 |
+
+### 4.7 安全
 
 | 项 | 说明 |
 |---|---|
@@ -196,7 +218,7 @@ Redis 地址和密码要注入控制面和**每一个** worker；配置文件里
   空闲后置 `Drained` 并退出；第二个信号立即中止在跑的作业（改回排队）。滚动升级逐个排空即可。
 - **控制面**：后台循环单实例，升级时短暂不可用（队列里的 ID 还在，worker 继续取；对账兜底）。
   API 多副本时逐个重启。
-- **数据库**：迁移只增不改，升级前照常备份。
+- **数据库**升级前备份身份库、业务库、对象、配置和主密钥。部分版本会增加唯一约束或调整列类型。先在隔离副本上运行迁移，按[回退指南](VOD-DELIVERY.md#升级和回退)验证恢复流程。
 
 ## 6. 验收清单
 
@@ -204,16 +226,25 @@ Redis 地址和密码要注入控制面和**每一个** worker；配置文件里
 curl -s http://<mps>:8090/healthz
 curl -s http://<worker>:8091/healthz
 curl -s http://<mps>:8090/metrics | grep -E 'openvaas_mps_(queue_length|workers_online|jobs\{)'
-make test && make test-minio && make test-redis     # 回归
+make test && make test-minio && make test-redis && make test-mysql
 make sdk-smoke                                       # 四个 SDK 的"提交 → 查询 → 收回调"
 ```
 
+### 容器验收
+
+在已安装 Docker Compose v2、Go、FFmpeg、Python 3 的独立部署验证机执行。首先核对 Docker 上下文为本机。验收脚本在隔离项目中构建候选镜像，用随机凭证启动 MySQL、Redis、MinIO、MPS、两个 Worker、VOD 和 Edge。项目使用宿主机回环端口 3306、6379、9000、9001、8080、8090 与 8082，开始前检查这些端口是否空闲。
+
+```sh
+# 仅验证两份 Compose 文件，不需要运行容器
+python3 scripts/verify-containers.py --check
+# 实际构建并运行镜像
+make test-containers
+```
+
+[容器验收脚本](../../scripts/verify-containers.py)等待服务健康，随后执行与宿主进程相同的[账号和点播验收](../../scripts/verify-accounts.py)。完成后仅清理本次临时项目的容器、网络和命名卷。请单独在保留持久卷的环境演练重启与升级。
+
 ## 7. 已知限制
 
-- [现有交付证据](../archive/GOAL-MPS-PROGRESS.md)未覆盖容器内运行。部署前应在目标环境验证镜像、容器网络、卷与健康检查。
-  替代验证是 `scripts/verify-topology.sh`：用同一份 `deploy/config/*.yaml` 和 compose 的同名环境变量，
-  以宿主进程把整套拓扑跑在真实 MySQL / Redis / MinIO 上（上传 → 转码 → 回调 → 边缘播放）；它不覆盖
-  镜像、healthcheck 与 compose 本身。
-- MySQL 路径已在真实 MySQL 8.0.30 上跑通（`make test-mysql`，18 个包全绿）。目标版本是 5.7
-  （依赖 DYNAMIC 行格式），不支持 5.6；5.7 上仍只有静态保证，上线前请在目标版本上重跑一次 `make test-mysql`。
+- 已用 Docker Compose v2.39.4 解析两份配置。宿主进程通过 [`scripts/verify-topology.sh`](../../scripts/verify-topology.sh) 加载 `deploy/config/*.yaml`，在真实 MySQL、Redis 和 MinIO 上验证双账号隔离、密钥轮换、账号停用与恢复、上传、转码、回调和 Edge 播放。镜像、容器网络、持久卷与运行时健康检查仍需在部署机完成[容器验收](#容器验收)。
+- 已在原生 MySQL 5.7.20 和 8.0.30 上运行完整的 `make test-mysql`。MySQL 5.7 依赖 DYNAMIC 行格式，5.6 不受支持。上线前请在目标版本、配置和存量数据副本上复核迁移。
 - worker 重启或崩溃后，作业从零重跑（没有断点续转）。
