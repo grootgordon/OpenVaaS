@@ -86,7 +86,7 @@ func TestAccessKeys(t *testing.T) {
 	st := newTestStore(t)
 	tenant, _ := st.CreateTenant(ctx, "alice", RoleUser, 0)
 
-	key, err := st.CreateAccessKey(ctx, tenant.ID)
+	key, err := st.CreateAccessKey(ctx, tenant.ID, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestSecretsAreEncryptedAtRest(t *testing.T) {
 		t.Fatal(err)
 	}
 	tenant, _ := st.CreateTenant(ctx, "alice", RoleUser, 0)
-	ak, _ := st.CreateAccessKey(ctx, tenant.ID)
+	ak, _ := st.CreateAccessKey(ctx, tenant.ID, "", "")
 	var cipher string
 	if err := d.QueryRowContext(ctx, `SELECT secret_cipher FROM access_keys WHERE access_key_id = ?`, ak.AccessKeyID).Scan(&cipher); err != nil {
 		t.Fatal(err)
@@ -283,5 +283,53 @@ func TestSecretsAreEncryptedAtRest(t *testing.T) {
 	}
 	if _, sk, err := st.LookupAccessKey(ctx, ak.AccessKeyID); err != nil || sk != ak.AccessKeySecret {
 		t.Errorf("LookupAccessKey = %q, %v", sk, err)
+	}
+}
+
+// TestAccessKeyAttributes covers the name, the scope and the last use
+// time of an access key (G-02).
+func TestAccessKeyAttributes(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+	tenant, _ := st.CreateTenant(ctx, "alice", RoleUser, 0)
+
+	key, err := st.CreateAccessKey(ctx, tenant.ID, "reconciliation script", ScopeReadonly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key.Name != "reconciliation script" || key.Scope != ScopeReadonly || key.AccessKeySecret == "" {
+		t.Fatalf("created key = %+v", key)
+	}
+	if _, err := st.CreateAccessKey(ctx, tenant.ID, "x", "admin"); !openapi.IsCode(err, "InvalidParameter") {
+		t.Errorf("unknown scope = %v", err)
+	}
+	full, err := st.CreateAccessKey(ctx, tenant.ID, "", "")
+	if err != nil || full.Scope != ScopeFull {
+		t.Fatalf("default scope = %+v, %v", full, err)
+	}
+
+	// The scope reaches the principal; root is always full.
+	p, _, err := st.LookupAccessKey(ctx, key.AccessKeyID)
+	if err != nil || p.Scope != ScopeReadonly {
+		t.Fatalf("principal = %+v, %v", p, err)
+	}
+	if root, _, _ := st.LookupAccessKey(ctx, "root-ak"); root.Scope != "" && root.Scope != ScopeFull {
+		t.Errorf("root scope = %q", root.Scope)
+	}
+
+	// The last use is recorded (at most once a minute per key, so the
+	// first lookup writes it).
+	keys, err := st.ListAccessKeys(ctx, tenant.ID)
+	if err != nil || len(keys) != 2 {
+		t.Fatalf("ListAccessKeys = %+v, %v", keys, err)
+	}
+	if keys[0].LastUsedAt == nil {
+		t.Error("LastUsedAt must be set after the key was used")
+	}
+	if keys[0].Name != "reconciliation script" || keys[0].Scope != ScopeReadonly || keys[0].AccessKeySecret != "" {
+		t.Errorf("listed key = %+v", keys[0])
+	}
+	if keys[1].LastUsedAt != nil {
+		t.Error("an unused key must have no LastUsedAt")
 	}
 }

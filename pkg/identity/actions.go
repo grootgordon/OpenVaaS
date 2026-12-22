@@ -23,11 +23,17 @@ type UserDTO struct {
 // AccessKeyDTO is the API representation of an access key. The secret is
 // only present in the response that creates the key.
 type AccessKeyDTO struct {
-	AccessKeyID     string    `json:"AccessKeyId"`
-	AccessKeySecret string    `json:"AccessKeySecret,omitempty"`
-	Status          string    `json:"Status"`
-	CreateTime      time.Time `json:"CreateTime"`
-	UserID          int64     `json:"UserId"`
+	AccessKeyID     string `json:"AccessKeyId"`
+	AccessKeySecret string `json:"AccessKeySecret,omitempty"`
+	Status          string `json:"Status"`
+	// Name is the note about the key's purpose.
+	Name string `json:"Name,omitempty"`
+	// Scope is full or readonly.
+	Scope string `json:"Scope"`
+	// LastUsedTime is when the key last authenticated a request.
+	LastUsedTime *time.Time `json:"LastUsedTime,omitempty"`
+	CreateTime   time.Time  `json:"CreateTime"`
+	UserID       int64      `json:"UserId"`
 }
 
 func toUserDTO(t *Tenant) UserDTO {
@@ -35,7 +41,12 @@ func toUserDTO(t *Tenant) UserDTO {
 }
 
 func toKeyDTO(k *AccessKey) AccessKeyDTO {
-	return AccessKeyDTO{AccessKeyID: k.AccessKeyID, AccessKeySecret: k.AccessKeySecret, Status: k.Status, CreateTime: k.CreatedAt, UserID: k.TenantID}
+	scope := k.Scope
+	if scope == "" {
+		scope = ScopeFull
+	}
+	return AccessKeyDTO{AccessKeyID: k.AccessKeyID, AccessKeySecret: k.AccessKeySecret, Status: k.Status,
+		Name: k.Name, Scope: scope, LastUsedTime: k.LastUsedAt, CreateTime: k.CreatedAt, UserID: k.TenantID}
 }
 
 // RegisterAdminActions registers the RAM style user and access key actions.
@@ -60,7 +71,7 @@ func RegisterAdminActions(srv *openapi.Server, st *Store, onCreateUser func(ctx 
 		if err != nil {
 			return nil, err
 		}
-		key, err := st.CreateAccessKey(ctx, t.ID)
+		key, err := st.CreateAccessKey(ctx, t.ID, "default", ScopeFull)
 		if err != nil {
 			return nil, err
 		}
@@ -166,12 +177,12 @@ func RegisterAdminActions(srv *openapi.Server, st *Store, onCreateUser func(ctx 
 		return req.TenantID(), nil
 	}
 
-	reg("CreateAccessKey", openapi.AuthUser, "Creates an access key for a user.", func(ctx context.Context, req *openapi.Request) (any, error) {
+	reg("CreateAccessKey", openapi.AuthUser, "Creates an access key for a user. Scope is full (default) or readonly; a readonly key may only call query actions.", func(ctx context.Context, req *openapi.Request) (any, error) {
 		id, err := target(req)
 		if err != nil {
 			return nil, err
 		}
-		key, err := st.CreateAccessKey(ctx, id)
+		key, err := st.CreateAccessKey(ctx, id, req.String("Name"), req.String("Scope"))
 		if err != nil {
 			return nil, err
 		}

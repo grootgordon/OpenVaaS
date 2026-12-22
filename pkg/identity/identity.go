@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/grootgordon/OpenVaaS/pkg/db"
@@ -49,6 +50,12 @@ type Tenant struct {
 	UpdatedAt time.Time
 }
 
+// Access key scopes.
+const (
+	ScopeFull     = "full"
+	ScopeReadonly = "readonly"
+)
+
 // AccessKey is a credential pair belonging to a tenant.
 type AccessKey struct {
 	ID              int64
@@ -56,7 +63,13 @@ type AccessKey struct {
 	AccessKeyID     string
 	AccessKeySecret string // only populated when the key is created
 	Status          string
-	CreatedAt       time.Time
+	// Name is a note about the key's purpose.
+	Name string
+	// Scope is full or readonly (DESIGN-PLATFORM.md 4.2).
+	Scope     string
+	CreatedAt time.Time
+	// LastUsedAt is when the key last authenticated a request.
+	LastUsedAt *time.Time
 }
 
 // Store persists tenants and access keys.
@@ -66,12 +79,19 @@ type Store struct {
 	rootAK string
 	rootSK string
 	rootID int64
+
+	mu      sync.Mutex
+	touched map[string]int64 // access key id -> last time last_used_at was written
 }
+
+// lastUsedInterval is how often the last use of a key is written: every
+// request would turn each read into a write.
+const lastUsedInterval = time.Minute
 
 // NewStore creates a store. rootAK/rootSK are the bootstrap administrator
 // credentials taken from configuration (empty disables root access).
 func NewStore(d *sql.DB, box *secret.Box, rootAK, rootSK string) *Store {
-	return &Store{db: d, box: box, rootAK: rootAK, rootSK: rootSK, rootID: 1}
+	return &Store{db: d, box: box, rootAK: rootAK, rootSK: rootSK, rootID: 1, touched: map[string]int64{}}
 }
 
 func (s *Store) tenants() string    { return "tenants" }
@@ -319,10 +339,18 @@ func (s *Store) DeleteTenant(ctx context.Context, id int64) error {
 
 // ---------------------------------------------------------------- access keys
 
-// CreateAccessKey generates a new credential pair for a tenant.
-func (s *Store) CreateAccessKey(ctx context.Context, tenantID int64) (*AccessKey, error) {
+// CreateAccessKey generates a new credential pair for a tenant. name is a
+// note about the key's purpose; scope is full (default) or readonly.
+func (s *Store) CreateAccessKey(ctx context.Context, tenantID int64, name, scope string) (*AccessKey, error) {
 	if _, err := s.GetTenant(ctx, tenantID); err != nil {
 		return nil, err
+	}
+	name = strings.TrimSpace(name)
+	if scope == "" {
+		scope = ScopeFull
+	}
+	if scope != ScopeFull && scope != ScopeReadonly {
+		return nil, openapi.InvalidParameter("Scope must be full or readonly")
 	}
 	ak := "OV" + idgen.Alnum(22)
 	sk := idgen.Alnum(30)
@@ -332,13 +360,14 @@ func (s *Store) CreateAccessKey(ctx context.Context, tenantID int64) (*AccessKey
 	}
 	now := db.Now()
 	res, err := s.db.ExecContext(ctx, fmt.Sprintf(
-		"INSERT INTO %s(tenant_id, access_key_id, secret_cipher, status, created_at) VALUES(?, ?, ?, ?, ?)", s.accessKeys()),
-		tenantID, ak, cipher, StatusActive, now)
+		"INSERT INTO %s(tenant_id, access_key_id, secret_cipher, status, name, scope, created_at) VALUES(?, ?, ?, ?, ?, ?, ?)", s.accessKeys()),
+		tenantID, ak, cipher, StatusActive, name, scope, now)
 	if err != nil {
 		return nil, err
 	}
 	id, _ := res.LastInsertId()
-	return &AccessKey{ID: id, TenantID: tenantID, AccessKeyID: ak, AccessKeySecret: sk, Status: StatusActive, CreatedAt: db.Time(now)}, nil
+	return &AccessKey{ID: id, TenantID: tenantID, AccessKeyID: ak, AccessKeySecret: sk, Status: StatusActive,
+		Name: name, Scope: scope, CreatedAt: db.Time(now)}, nil
 }
 
 // EnsureAccessKey inserts a specific credential pair (bootstrap), or rotates
@@ -375,7 +404,7 @@ func (s *Store) EnsureAccessKey(ctx context.Context, tenantID int64, ak, sk stri
 // ListAccessKeys returns the keys of a tenant (secrets are never returned).
 func (s *Store) ListAccessKeys(ctx context.Context, tenantID int64) ([]AccessKey, error) {
 	rows, err := s.db.QueryContext(ctx, fmt.Sprintf(
-		"SELECT id, tenant_id, access_key_id, status, created_at FROM %s WHERE tenant_id = ? ORDER BY id", s.accessKeys()), tenantID)
+		"SELECT id, tenant_id, access_key_id, status, name, scope, created_at, last_used_at FROM %s WHERE tenant_id = ? ORDER BY id", s.accessKeys()), tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -383,11 +412,15 @@ func (s *Store) ListAccessKeys(ctx context.Context, tenantID int64) ([]AccessKey
 	var out []AccessKey
 	for rows.Next() {
 		var k AccessKey
-		var created int64
-		if err := rows.Scan(&k.ID, &k.TenantID, &k.AccessKeyID, &k.Status, &created); err != nil {
+		var created, lastUsed int64
+		if err := rows.Scan(&k.ID, &k.TenantID, &k.AccessKeyID, &k.Status, &k.Name, &k.Scope, &created, &lastUsed); err != nil {
 			return nil, err
 		}
 		k.CreatedAt = db.Time(created)
+		if lastUsed > 0 {
+			t := db.Time(lastUsed)
+			k.LastUsedAt = &t
+		}
 		out = append(out, k)
 	}
 	return out, rows.Err()
@@ -430,11 +463,11 @@ func (s *Store) LookupAccessKey(ctx context.Context, ak string) (openapi.Princip
 		return openapi.Principal{TenantID: s.rootID, AccessKeyID: ak, Role: openapi.RoleRoot, Name: "root", Status: StatusActive}, s.rootSK, nil
 	}
 	var tenantID int64
-	var cipher, keyStatus, name, role, tenantStatus string
+	var cipher, keyStatus, name, role, tenantStatus, scope string
 	err := s.db.QueryRowContext(ctx, fmt.Sprintf(
-		`SELECT k.tenant_id, k.secret_cipher, k.status, t.name, t.role, t.status
+		`SELECT k.tenant_id, k.secret_cipher, k.status, t.name, t.role, t.status, k.scope
 		 FROM %s k JOIN %s t ON t.id = k.tenant_id WHERE k.access_key_id = ?`, s.accessKeys(), s.tenants()), ak).
-		Scan(&tenantID, &cipher, &keyStatus, &name, &role, &tenantStatus)
+		Scan(&tenantID, &cipher, &keyStatus, &name, &role, &tenantStatus, &scope)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return openapi.Principal{}, "", openapi.ErrInvalidAccessKeyID()
@@ -449,11 +482,33 @@ func (s *Store) LookupAccessKey(ctx context.Context, ak string) (openapi.Princip
 	if keyStatus != StatusActive {
 		status = StatusDisabled
 	}
+	if scope == "" {
+		scope = ScopeFull
+	}
+	s.touch(ctx, ak)
 	return openapi.Principal{
 		TenantID:    tenantID,
 		AccessKeyID: ak,
 		Role:        openapi.Role(role),
 		Name:        name,
 		Status:      status,
+		Scope:       scope,
 	}, sk, nil
+}
+
+// touch records that a key was used, at most once a minute per key and
+// per process. Failures are ignored: it is bookkeeping, not authentication.
+func (s *Store) touch(ctx context.Context, ak string) {
+	now := db.Now()
+	s.mu.Lock()
+	last := s.touched[ak]
+	due := now-last >= lastUsedInterval.Milliseconds()
+	if due {
+		s.touched[ak] = now
+	}
+	s.mu.Unlock()
+	if !due {
+		return
+	}
+	_, _ = s.db.ExecContext(ctx, fmt.Sprintf("UPDATE %s SET last_used_at = ? WHERE access_key_id = ?", s.accessKeys()), now, ak)
 }

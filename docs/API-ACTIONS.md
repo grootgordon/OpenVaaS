@@ -16,7 +16,7 @@ API 版本：`2014-06-18`。请求方式：HTTP POST（表单参数）或 GET（
 | `AddTranscodeTemplate` | 用户 / 服务账号 / root | Creates a transcode template. |
 | `AddWatermarkTemplate` | 用户 / 服务账号 / root | Creates a watermark template. |
 | `CancelJob` | 用户 / 服务账号 / root | Cancels a job. |
-| `CreateAccessKey` | 用户 / 服务账号 / root | Creates an access key for a user. |
+| `CreateAccessKey` | 用户 / 服务账号 / root | Creates an access key for a user. Scope is full (default) or readonly; a readonly key may only call query actions. |
 | `CreateBucket` | 服务账号 / root | Registers a platform bucket for a user. Only the platform administrator and service accounts may call this. |
 | `CreateUser` | root | Creates a user (tenant) together with its first access key. |
 | `DeactivateMediaWorkflow` | 用户 / 服务账号 / root | Deactivates a media workflow. |
@@ -141,7 +141,7 @@ API 版本：`2015-05-01`。请求方式：HTTP POST（表单参数）或 GET（
 
 | 动作 | 身份 | 说明 |
 |---|---|---|
-| `CreateAccessKey` | 用户 / 服务账号 / root | Creates an access key for a user. |
+| `CreateAccessKey` | 用户 / 服务账号 / root | Creates an access key for a user. Scope is full (default) or readonly; a readonly key may only call query actions. |
 | `CreateUser` | root | Creates a user (tenant) together with its first access key. |
 | `DeleteAccessKey` | 用户 / 服务账号 / root | Deletes an access key. |
 | `DeleteUser` | root | Deletes a user and all of its access keys. |

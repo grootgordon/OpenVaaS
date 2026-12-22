@@ -32,6 +32,27 @@ type Principal struct {
 	Role        Role
 	Name        string
 	Status      string
+	// Scope is "full" (default) or "readonly". A readonly key may only
+	// call query actions.
+	Scope string
+}
+
+// Scopes of an access key.
+const (
+	ScopeFull     = "full"
+	ScopeReadonly = "readonly"
+)
+
+// ScopeOfAction reports the scope an action needs: query actions
+// (Query*, List*, Search*, Get*, Describe*) are read, everything else is
+// write.
+func ScopeOfAction(name string) string {
+	for _, prefix := range []string{"Query", "List", "Search", "Get", "Describe"} {
+		if strings.HasPrefix(name, prefix) {
+			return "read"
+		}
+	}
+	return "write"
 }
 
 // Authenticator resolves an access key id to a principal and its secret.
@@ -277,6 +298,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		if principal.Status != "" && principal.Status != "Active" {
 			s.fail(w, r, requestID, start, action, principal, params, ErrTenantDisabled())
+			return
+		}
+		if principal.Scope == ScopeReadonly && ScopeOfAction(action) == "write" {
+			s.fail(w, r, requestID, start, action, principal, params, Forbidden("Action %s requires an access key with full scope", action))
 			return
 		}
 	}

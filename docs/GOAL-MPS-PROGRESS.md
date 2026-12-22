@@ -39,7 +39,7 @@
 - [x] M1.4 桶按租户命名空间 + RegisterBucket 套件 + 隔离漏洞修复（G-30/G-31）
 - [x] M1.5 限流（429 Throttling + Retry-After）与审计（DescribeOperationLogs）（G-04）
 - [x] M1.6 MPS 动作类型化 + 生成器（OpenAPI、Markdown、TS 类型、四语言 SDK、契约快照）（G-05/G-19）
-- [ ] M1.7 AK 名称/范围/最后使用时间（G-02）
+- [x] M1.7 AK 名称/范围/最后使用时间（G-02）
 - [ ] M1.8 作业超时 + 每路输出独立 State/Percent（G-32 部分）
 - [ ] M1.9 CLI `ovaas mps` 子命令（等待作业结束）（G-40）
 
@@ -183,6 +183,15 @@
 - 证据：`make sdk-smoke` → 4/4 通过；`make vet` 干净；`make test` / `make test-minio` / `make test-redis`
   三轨全绿（见提交记录）。
 - **D5 证据**：`scripts/sdk-smoke.sh` 输出 `==> 4/4 SDK smoke tests passed`。
+
+### M1.7 AK 名称、范围与最后使用时间（2026-12-22）
+
+- `CreateAccessKey` 增加 `Name`、`Scope`（`full` / `readonly`），`ListAccessKeys` 返回名称、范围与
+  `LastUsedTime`；迁移 `0002_identity_access_key_attributes`（两方言）。
+- `readonly` 密钥只能调查询类动作（按动作名前缀判定），其余返回 `Forbidden`；root 不受限。
+- 最后使用时间在鉴权时写入，每把密钥每进程每分钟一次。
+- 测试：`pkg/identity` 的 `TestAccessKeyAttributes`、`internal/mps` 的 `TestAccessKeyScopes`。
+- 证据：identity、mps、vod、e2e、openapi、sqlcheck 测试全绿（见提交记录）。
 
 ### 待办
 
