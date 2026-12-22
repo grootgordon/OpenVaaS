@@ -69,6 +69,18 @@ func main() {
 	writeFile(filepath.Join(root, "docs", "openapi", "mps.openapi.json"), func() []byte { return openapi })
 	writeFile(filepath.Join(root, "docs", "API-MPS-REFERENCE.md"), func() []byte { return contract.Markdown(doc) })
 	writeFile(filepath.Join(root, "sdk", "typescript", "src", "types.ts"), func() []byte { return contract.TypeScript(doc) })
+
+	goTypes, goActions, err := contract.GoSDK(doc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	writeFile(filepath.Join(root, "sdk", "go", "types.go"), func() []byte { return goTypes })
+	writeFile(filepath.Join(root, "sdk", "go", "actions.go"), func() []byte { return goActions })
+	writeFile(filepath.Join(root, "sdk", "python", "openvaas", "mps.py"), func() []byte { return contract.PythonSDK(doc) })
+	writeFile(filepath.Join(root, "sdk", "typescript", "src", "mps.ts"), func() []byte { return contract.TypeScriptSDK(doc) })
+	for path, content := range contract.JavaSDK(doc) {
+		writeFile(filepath.Join(root, "sdk", "java", "src", "main", "java", path), func() []byte { return content })
+	}
 	fmt.Printf("MPS contract: %d typed actions\n", len(doc.Actions))
 }
 

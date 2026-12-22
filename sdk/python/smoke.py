@@ -1,0 +1,75 @@
+"""SDK smoke test for Python: create a pipeline with a callback, submit a
+media information job, wait for the signed callback (verified with the
+SDK) and poll the job.
+
+    OPENVAAS_MPS_ENDPOINT=http://127.0.0.1:8090 \
+    OPENVAAS_ACCESS_KEY_ID=openvaas-demo OPENVAAS_ACCESS_KEY_SECRET=openvaas-demo-secret \
+    python3 smoke.py
+"""
+
+import json
+import os
+import queue
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from openvaas import MpsClient, verify_callback  # noqa: E402
+
+SECRET = "smoke-secret"
+callbacks = queue.Queue()
+
+
+class Handler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+        if not verify_callback(self.headers, body, SECRET):
+            self.send_response(403)
+            self.end_headers()
+            return
+        callbacks.put(body)
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, *args):
+        pass
+
+
+def main():
+    client = MpsClient()
+    bucket = os.environ.get("OPENVAAS_SMOKE_BUCKET", "mps-1001")
+    obj = os.environ.get("OPENVAAS_SMOKE_OBJECT", "input/sample.mp4")
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = "http://127.0.0.1:%d/callback" % server.server_address[1]
+
+    pipeline = client.add_pipeline(
+        name="sdk-smoke-python-%d" % time.time_ns(),
+        notify_config={"Type": "Webhook", "URL": url, "Secret": SECRET, "Events": ["MediaInfoComplete"]},
+    )["Pipeline"]
+
+    job_id = client.submit_media_info_job(
+        input={"Bucket": bucket, "Object": obj}, pipeline_id=int(pipeline["PipelineId"]),
+    )["Job"]["JobId"]
+
+    try:
+        body = callbacks.get(timeout=60)
+    except queue.Empty:
+        raise SystemExit("FAIL: no callback for job %s" % job_id)
+    event = json.loads(body)["Events"][0]
+    if event["EventType"] != "MediaInfoComplete" or event["JobId"] != job_id or event["State"] != "Success":
+        raise SystemExit("FAIL: unexpected callback event: %r" % event)
+
+    job = client.wait_job(job_id, interval=0.2)
+    if job["State"] != "Success" or not job.get("MediaInfo"):
+        raise SystemExit("FAIL: job %s: state %s" % (job_id, job["State"]))
+    server.shutdown()
+    print("OK: submit -> query -> callback (signature verified)")
+
+
+if __name__ == "__main__":
+    main()

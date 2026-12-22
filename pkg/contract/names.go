@@ -80,6 +80,28 @@ func bareName(name string) string {
 	return name
 }
 
+// lowerCamel turns a name into lowerCamelCase, treating an acronym as one
+// word: URL -> url, JobId -> jobId, URLPath -> urlPath.
+func lowerCamel(s string) string {
+	r := []rune(s)
+	i := 0
+	for i < len(r) && unicode.IsUpper(r[i]) {
+		i++
+	}
+	switch {
+	case i == 0:
+		return s
+	case i == len(r):
+		return strings.ToLower(s)
+	case i > 1:
+		i-- // the last upper case letter starts the next word
+	}
+	for j := 0; j < i; j++ {
+		r[j] = unicode.ToLower(r[j])
+	}
+	return string(r)
+}
+
 func exported(s string) string {
 	if s == "" {
 		return ""

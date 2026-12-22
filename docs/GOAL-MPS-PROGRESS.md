@@ -18,7 +18,7 @@
 - [ ] D2 故障恢复
 - [ ] D3 片源正确性
 - [ ] D4 性能基线
-- [ ] D5 SDK
+- [x] D5 SDK
 - [ ] D6 交付物
 - [ ] D7 VOD 底座可用
 
@@ -38,7 +38,7 @@
 - [x] M1.3 Redis 队列分发：分发器/回收器/对账/降级恢复/worker 心跳登记/能力类队列配置（G-43/G-46，7.3–7.6）
 - [x] M1.4 桶按租户命名空间 + RegisterBucket 套件 + 隔离漏洞修复（G-30/G-31）
 - [x] M1.5 限流（429 Throttling + Retry-After）与审计（DescribeOperationLogs）（G-04）
-- [ ] M1.6 43 个动作类型化 + 生成器（OpenAPI、Markdown、TS 类型、四语言 SDK、契约快照）（G-05/G-19）
+- [x] M1.6 MPS 动作类型化 + 生成器（OpenAPI、Markdown、TS 类型、四语言 SDK、契约快照）（G-05/G-19）
 - [ ] M1.7 AK 名称/范围/最后使用时间（G-02）
 - [ ] M1.8 作业超时 + 每路输出独立 State/Percent（G-32 部分）
 - [ ] M1.9 CLI `ovaas mps` 子命令（等待作业结束）（G-40）
@@ -169,6 +169,21 @@
   两副本共享 Nonce 与限流额度）。Redis 相关用例在 `make test-redis` 下跑。
 - 证据：`make vet` 干净；`make test`、`make test-minio`、`make test-redis` 三轨全绿（见提交记录）。
 - 范围外：VOD 侧的操作日志（VOD 接入阶段）、限流配额的管理接口、审计日志导出。
+### M1.6 类型化契约与生成器（2026-12-22，分三次提交）
+
+- **M1.6a 类型化**：`internal/mps/contract.go` 给出 48 个动作的命名请求 / 响应类型（带文档注释），
+  处理器绑定并返回它们；`pkg/contract` 从注册表反射出参数与返回结构，注释取自 Go 源码；
+  `docs/contract/mps.json` 快照 + 守卫测试（结构变化即失败并列出增删改的字段，变异验证过）。
+- **M1.6b 生成器**：OpenAPI 3.0、Markdown 接口参考、TypeScript 类型声明入库（`make gen` 一键重新生成）。
+- **M1.6c 四语言 SDK**：Go / Java / Python / TypeScript，各含手写核心（凭证、V1 签名、重试、
+  统一错误、等待作业、回调验签）与生成的接口层；`scripts/sdk-smoke.sh`（`make sdk-smoke`）起一体化
+  进程，四个 SDK 各跑一遍"提交 → 查询 → 收回调（含验签）"。守卫测试对比仓库里的生成物与生成器输出。
+- 范围：MPS 自身的 48 个动作与审计的 `DescribeOperationLogs`；身份管理动作（`pkg/identity` 的 9 个）
+  尚未类型化，VOD 的 60 个动作按设计排在阶段 4。
+- 证据：`make sdk-smoke` → 4/4 通过；`make vet` 干净；`make test` / `make test-minio` / `make test-redis`
+  三轨全绿（见提交记录）。
+- **D5 证据**：`scripts/sdk-smoke.sh` 输出 `==> 4/4 SDK smoke tests passed`。
+
 ### 待办
 
 - **T-1**：compose 容器端到端验证（需要能跑容器的机器；本机 podman 的 vfkit 在 macOS 12.7.6 上报

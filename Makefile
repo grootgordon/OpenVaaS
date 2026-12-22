@@ -9,7 +9,7 @@ GO ?= go
 BIN := bin
 SERVICES := openvaas openmps openmps-worker openvod openvaas-edge ovaas
 
-.PHONY: all build test test-unit vet fmt run demo clean
+.PHONY: all build test test-unit vet fmt run demo clean gen sdk-smoke
 
 all: build
 
@@ -46,6 +46,14 @@ run: build
 
 demo: build
 	./scripts/demo.sh
+
+# Regenerate every contract artifact: snapshot, OpenAPI, reference, SDKs.
+gen:
+	$(GO) run ./cmd/openvaas-apidoc -write
+
+# Drive a local all-in-one with every available SDK: submit, query, callback.
+sdk-smoke:
+	./scripts/sdk-smoke.sh
 
 clean:
 	rm -rf $(BIN)
