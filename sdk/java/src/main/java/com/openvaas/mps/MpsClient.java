@@ -95,6 +95,11 @@ public class MpsClient extends OpenVaaSClient {
         return call("EnableBucket", request, EnableBucketResponse.class);
     }
 
+    /** Counts jobs by state and daily submissions over the last seven days. */
+    public GetJobStatisticsResponse getJobStatistics(GetJobStatisticsRequest request) throws ApiException {
+        return call("GetJobStatistics", request, GetJobStatisticsResponse.class);
+    }
+
     /** Lists the buckets of the user. */
     public ListBucketsResponse listBuckets(ListBucketsRequest request) throws ApiException {
         return call("ListBuckets", request, ListBucketsResponse.class);

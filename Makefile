@@ -63,3 +63,7 @@ bench:
 
 clean:
 	rm -rf $(BIN)
+
+.PHONY: console
+console:
+	cd web/console && npm ci && npm run build

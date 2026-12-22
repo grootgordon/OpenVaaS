@@ -21,7 +21,9 @@ func TypeScript(doc *Document) []byte {
 		tsInterface(&b, names.Root(a.Name, "Response"), a.Response, doc, names)
 	}
 	actionMap := "Actions"
-	if doc.Service == "VOD" {
+	if doc.Service == "Identity" || doc.Service == "Admin" {
+		actionMap = doc.Service + "Actions"
+	} else if doc.Service == "VOD" {
 		actionMap = "VodActions"
 	}
 	fmt.Fprintf(&b, "/** Every action with its request and response type. */\nexport interface %s {\n", actionMap)

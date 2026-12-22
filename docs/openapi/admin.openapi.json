@@ -1,0 +1,1279 @@
+{
+  "components": {
+    "schemas": {
+      "AccessKeyDTO": {
+        "properties": {
+          "AccessKeyId": {
+            "type": "string"
+          },
+          "AccessKeySecret": {
+            "type": "string"
+          },
+          "CreateTime": {
+            "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "LastUsedTime": {
+            "description": "LastUsedTime is when the key last authenticated a request. yyyy-MM-ddTHH:mm:ssZ (UTC).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "Name": {
+            "description": "Name is the note about the key's purpose.",
+            "type": "string"
+          },
+          "Scope": {
+            "description": "Scope is full or readonly.",
+            "type": "string"
+          },
+          "Status": {
+            "type": "string"
+          },
+          "UserId": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "AccessKeyId",
+          "CreateTime",
+          "Scope",
+          "Status",
+          "UserId"
+        ],
+        "type": "object"
+      },
+      "Error": {
+        "properties": {
+          "Code": {
+            "type": "string"
+          },
+          "Message": {
+            "type": "string"
+          },
+          "RequestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "RequestId",
+          "Code",
+          "Message"
+        ],
+        "type": "object"
+      },
+      "UserDTO": {
+        "properties": {
+          "CreateTime": {
+            "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "Role": {
+            "type": "string"
+          },
+          "Status": {
+            "type": "string"
+          },
+          "UpdateTime": {
+            "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "UserId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "UserName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "CreateTime",
+          "Role",
+          "Status",
+          "UpdateTime",
+          "UserId",
+          "UserName"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "openvaas": {
+        "description": "Alibaba Cloud style V1 signature: HMAC-SHA1 over the sorted, percent-encoded parameters with the access key secret.",
+        "in": "query",
+        "name": "Signature",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "Generated from the Go contract types by `go run ./cmd/openvaas-apidoc -write`. Do not edit by hand.",
+    "title": "Admin OpenAPI",
+    "version": "2015-05-01"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/CreateAccessKey": {
+      "post": {
+        "operationId": "CreateAccessKey",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Name": {
+                    "description": "Name is a note about the key's purpose.",
+                    "type": "string"
+                  },
+                  "Scope": {
+                    "description": "Scope is full (the default) or readonly. A readonly key may only call query actions.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "UserId": {
+                    "description": "UserID selects the key owner for administrators only.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp",
+                  "UserId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "AccessKey": {
+                      "description": "AccessKey is the created key. Its secret is only returned here. Sent as flattened form fields (AccessKey.Field) or as a JSON string.",
+                      "properties": {
+                        "AccessKeyId": {
+                          "type": "string"
+                        },
+                        "AccessKeySecret": {
+                          "type": "string"
+                        },
+                        "CreateTime": {
+                          "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "LastUsedTime": {
+                          "description": "LastUsedTime is when the key last authenticated a request. yyyy-MM-ddTHH:mm:ssZ (UTC).",
+                          "format": "date-time",
+                          "nullable": true,
+                          "type": "string"
+                        },
+                        "Name": {
+                          "description": "Name is the note about the key's purpose.",
+                          "type": "string"
+                        },
+                        "Scope": {
+                          "description": "Scope is full or readonly.",
+                          "type": "string"
+                        },
+                        "Status": {
+                          "type": "string"
+                        },
+                        "UserId": {
+                          "format": "int64",
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "AccessKeyId",
+                        "CreateTime",
+                        "Scope",
+                        "Status",
+                        "UserId"
+                      ],
+                      "type": "object"
+                    },
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "AccessKey"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Creates an access key with full or readonly scope.",
+        "tags": [
+          "Other"
+        ],
+        "x-openvaas-action": "CreateAccessKey",
+        "x-openvaas-auth": "root",
+        "x-openvaas-version": "2015-05-01"
+      }
+    },
+    "/CreateUser": {
+      "post": {
+        "operationId": "CreateUser",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Role": {
+                    "description": "Role is user (the default) or service.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "UserId": {
+                    "description": "UserID is an explicit user id. The platform assigns one (1001 and up) when it is 0.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "UserName": {
+                    "description": "UserName is the name of the user; it is unique.",
+                    "type": "string"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp",
+                  "UserName"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "AccessKey": {
+                      "$ref": "#/components/schemas/AccessKeyDTO",
+                      "description": "AccessKey is the first access key. Its secret is only returned here. Sent as flattened form fields (AccessKey.Field) or as a JSON string."
+                    },
+                    "ProvisioningWarning": {
+                      "description": "ProvisioningWarning is set when the user exists but its resources could not be provisioned yet; provisioning is retried on first use.",
+                      "type": "string"
+                    },
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    },
+                    "User": {
+                      "description": "User is the created user. Sent as flattened form fields (User.Field) or as a JSON string.",
+                      "properties": {
+                        "CreateTime": {
+                          "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "Role": {
+                          "type": "string"
+                        },
+                        "Status": {
+                          "type": "string"
+                        },
+                        "UpdateTime": {
+                          "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "UserId": {
+                          "format": "int64",
+                          "type": "integer"
+                        },
+                        "UserName": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "CreateTime",
+                        "Role",
+                        "Status",
+                        "UpdateTime",
+                        "UserId",
+                        "UserName"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "User",
+                    "AccessKey"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Creates a user with an initial access key.",
+        "tags": [
+          "Other"
+        ],
+        "x-openvaas-action": "CreateUser",
+        "x-openvaas-auth": "root",
+        "x-openvaas-version": "2015-05-01"
+      }
+    },
+    "/DeleteAccessKey": {
+      "post": {
+        "operationId": "DeleteAccessKey",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "TargetAccessKeyId": {
+                    "description": "TargetAccessKeyID is the key to delete.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "UserId": {
+                    "description": "UserID is the user the key belongs to. Only root passes it.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp",
+                  "UserId",
+                  "TargetAccessKeyId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Deletes an access key.",
+        "tags": [
+          "Other"
+        ],
+        "x-openvaas-action": "DeleteAccessKey",
+        "x-openvaas-auth": "root",
+        "x-openvaas-version": "2015-05-01"
+      }
+    },
+    "/DeleteUser": {
+      "post": {
+        "operationId": "DeleteUser",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "UserId": {
+                    "description": "UserID is the user to delete.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp",
+                  "UserId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Deletes a user and all of its access keys.",
+        "tags": [
+          "Other"
+        ],
+        "x-openvaas-action": "DeleteUser",
+        "x-openvaas-auth": "root",
+        "x-openvaas-version": "2015-05-01"
+      }
+    },
+    "/GetUser": {
+      "post": {
+        "operationId": "GetUser",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "UserId": {
+                    "description": "UserID is the user to return.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "UserName": {
+                    "description": "UserName is the user to return when UserID is 0.",
+                    "type": "string"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    },
+                    "User": {
+                      "$ref": "#/components/schemas/UserDTO",
+                      "description": "User is the user. Sent as flattened form fields (User.Field) or as a JSON string."
+                    }
+                  },
+                  "required": [
+                    "User"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Queries a user by id or name.",
+        "tags": [
+          "Other"
+        ],
+        "x-openvaas-action": "GetUser",
+        "x-openvaas-auth": "root",
+        "x-openvaas-version": "2015-05-01"
+      }
+    },
+    "/ListAccessKeys": {
+      "post": {
+        "operationId": "ListAccessKeys",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "UserId": {
+                    "description": "UserID is the user whose keys are listed. Only root passes it.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp",
+                  "UserId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "AccessKeys": {
+                      "description": "AccessKeys are the keys of the user. Sent as flattened form fields (AccessKeys.1.Field) or as a JSON string.",
+                      "items": {
+                        "$ref": "#/components/schemas/AccessKeyDTO"
+                      },
+                      "type": "array"
+                    },
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Lists access keys without their secrets.",
+        "tags": [
+          "Other"
+        ],
+        "x-openvaas-action": "ListAccessKeys",
+        "x-openvaas-auth": "root",
+        "x-openvaas-version": "2015-05-01"
+      }
+    },
+    "/ListUsers": {
+      "post": {
+        "operationId": "ListUsers",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "PageNo": {
+                    "description": "PageNo is the page number, starting at 1.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "PageSize": {
+                    "description": "PageSize is the page size; 20 by default.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "PageNo": {
+                      "description": "PageNo is the page number of this page.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "PageSize": {
+                      "description": "PageSize is the page size of this page.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    },
+                    "Total": {
+                      "description": "Total is the number of users.",
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "Users": {
+                      "description": "Users are the users of this page. Sent as flattened form fields (Users.1.Field) or as a JSON string.",
+                      "items": {
+                        "$ref": "#/components/schemas/UserDTO"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "Total",
+                    "PageNo",
+                    "PageSize"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Lists users.",
+        "tags": [
+          "Other"
+        ],
+        "x-openvaas-action": "ListUsers",
+        "x-openvaas-auth": "root",
+        "x-openvaas-version": "2015-05-01"
+      }
+    },
+    "/UpdateAccessKey": {
+      "post": {
+        "operationId": "UpdateAccessKey",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Status": {
+                    "description": "Status is Active or Disabled.",
+                    "type": "string"
+                  },
+                  "TargetAccessKeyId": {
+                    "description": "TargetAccessKeyID is the key to update.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "UserId": {
+                    "description": "UserID is the user the key belongs to. Only root passes it.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp",
+                  "UserId",
+                  "TargetAccessKeyId",
+                  "Status"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Enables or disables an access key.",
+        "tags": [
+          "Other"
+        ],
+        "x-openvaas-action": "UpdateAccessKey",
+        "x-openvaas-auth": "root",
+        "x-openvaas-version": "2015-05-01"
+      }
+    },
+    "/UpdateUser": {
+      "post": {
+        "operationId": "UpdateUser",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "NewUserName": {
+                    "description": "NewUserName is the new name; the current name when omitted.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Status": {
+                    "description": "Status is Active or Disabled; the current status when omitted.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "UserId": {
+                    "description": "UserID is the user to update.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp",
+                  "UserId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    },
+                    "User": {
+                      "$ref": "#/components/schemas/UserDTO",
+                      "description": "User is the updated user. Sent as flattened form fields (User.Field) or as a JSON string."
+                    }
+                  },
+                  "required": [
+                    "User"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Enables, disables or renames a user.",
+        "tags": [
+          "Other"
+        ],
+        "x-openvaas-action": "UpdateUser",
+        "x-openvaas-auth": "root",
+        "x-openvaas-version": "2015-05-01"
+      }
+    }
+  },
+  "security": [
+    {
+      "openvaas": []
+    }
+  ],
+  "servers": [
+    {
+      "url": "https://mps.example.com"
+    },
+    {
+      "url": "https://vod.example.com"
+    }
+  ]
+}

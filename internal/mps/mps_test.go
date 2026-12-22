@@ -692,3 +692,58 @@ func TestWorkflowExecution(t *testing.T) {
 		t.Errorf("workflow outputs are missing")
 	}
 }
+
+func TestConsoleJobViews(t *testing.T) {
+	e := newTestMPS(t)
+	e.uploadSample(t, "input/sample.mp4")
+	otherKey := e.do(t, e.root, "CreateUser", map[string]any{"UserName": "second"})["AccessKey"].(map[string]any)
+	other := openapi.NewClient(e.ts.URL, otherKey["AccessKeyId"].(string), otherKey["AccessKeySecret"].(string), APIVersion)
+	pipeline := e.do(t, e.client, "AddPipeline", map[string]any{"Name": "pending", "State": "Paused"})["Pipeline"].(map[string]any)
+	now := time.Now()
+	e.do(t, e.client, "SubmitMediaInfoJob", map[string]any{
+		"Input":      map[string]any{"Bucket": e.bucket, "Object": "input/sample.mp4"},
+		"PipelineId": pipeline["PipelineId"],
+	})
+	for _, tc := range []struct {
+		params map[string]any
+		want   float64
+	}{
+		{map[string]any{"PipelineId": pipeline["PipelineId"], "StartTime": now.Add(-time.Minute).Format(time.RFC3339)}, 1},
+		{map[string]any{"PipelineId": 999999}, 0},
+		{map[string]any{"EndTime": now.Add(-time.Minute).Format(time.RFC3339)}, 0},
+		{map[string]any{"StartTime": now.Add(time.Minute).Format(time.RFC3339)}, 0},
+	} {
+		if got := e.do(t, e.client, "ListJobs", tc.params)["Total"]; got != tc.want {
+			t.Errorf("ListJobs(%v): got %v want %v", tc.params, got, tc.want)
+		}
+	}
+	if err := e.doErr(t, e.client, "ListJobs", map[string]any{"StartTime": "invalid"}); err == nil {
+		t.Fatal("invalid time accepted")
+	}
+	for _, action := range []string{"ListAllJobs", "ListStorageEndpoints"} {
+		if err := e.doErr(t, other, action, nil); !openapi.IsCode(err, "Forbidden") {
+			t.Fatalf("unprivileged %s: %v", action, err)
+		}
+	}
+	if got := e.do(t, e.root, "ListAllJobs", nil)["Total"]; got != float64(1) {
+		t.Errorf("global total: %v", got)
+	}
+	if got := e.do(t, other, "ListJobs", nil)["Total"]; got != float64(0) {
+		t.Errorf("unexpected second user jobs: %v", got)
+	}
+	for _, client := range []*openapi.Client{e.client, other} {
+		stats := e.do(t, client, "GetJobStatistics", map[string]any{"TimeZone": "Asia/Shanghai"})
+		days := stats["Daily"].([]any)
+		want := float64(0)
+		if client == e.client {
+			want = 1
+		}
+		if len(days) != 7 || days[6].(map[string]any)["Total"] != want {
+			t.Fatalf("daily totals: %v", days)
+		}
+		count, _ := stats["States"].(map[string]any)["Submitted"].(float64)
+		if count != want {
+			t.Fatalf("unexpected state counts: %v", stats)
+		}
+	}
+}

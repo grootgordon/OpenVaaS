@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	_ "time/tzdata"
 
 	"github.com/grootgordon/OpenVaaS/pkg/db"
 	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
@@ -155,19 +156,46 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 			return &QueryJobResponse{Job: job}, nil
 		})
 
-	registerTyped[ListJobsRequest, ListJobsResponse](srv, "ListJobs", openapi.AuthUser, "Lists jobs of the user (newest first).",
-		func(ctx context.Context, req *openapi.Request, in *ListJobsRequest) (*ListJobsResponse, error) {
+	registerTyped(srv, "GetJobStatistics", openapi.AuthUser, "Counts jobs by state and daily submissions over the last seven days.",
+		func(ctx context.Context, req *openapi.Request, in *GetJobStatisticsRequest) (*GetJobStatisticsResponse, error) {
+			if err := req.Bind(in); err != nil {
+				return nil, err
+			}
+			zone, err := time.LoadLocation(in.TimeZone)
+			if err != nil {
+				return nil, openapi.InvalidParameter("TimeZone must be an IANA time zone")
+			}
+			return svc.store.jobStatistics(ctx, req.TenantID(), time.Now().In(zone))
+		})
+
+	openapi.RegisterTyped(srv, APIVersion, "ListStorageEndpoints", openapi.AuthRoot, "Lists the configured storage endpoint allowlist.",
+		func(ctx context.Context, req *openapi.Request, in *ListStorageEndpointsRequest) (*ListStorageEndpointsResponse, error) {
+			return &ListStorageEndpointsResponse{Endpoints: append([]EndpointPolicy{}, svc.EndpointAllowlist...)}, nil
+		})
+
+	listJobs := func(global bool) openapi.TypedHandler[ListJobsRequest, ListJobsResponse] {
+		return func(ctx context.Context, req *openapi.Request, in *ListJobsRequest) (*ListJobsResponse, error) {
+			if err := req.Bind(in); err != nil {
+				return nil, err
+			}
 			tenantID := req.TenantID()
+			owner := &tenantID
+			if global {
+				owner = nil
+			}
 			pageNo, pageSize, err := pageParams(req)
 			if err != nil {
 				return nil, err
 			}
-			jobs, total, err := svc.store.ListJobs(ctx, tenantID, req.String("State"), req.String("JobType"), pageNo, pageSize)
+			jobs, total, err := svc.store.listJobs(ctx, owner, *in, pageNo, pageSize)
 			if err != nil {
 				return nil, err
 			}
 			return &ListJobsResponse{JobList: nonNilJobs(jobs), Total: total, PageNo: pageNo, PageSize: pageSize}, nil
-		})
+		}
+	}
+	registerTyped(srv, "ListJobs", openapi.AuthUser, "Lists jobs of the user (newest first).", listJobs(false))
+	openapi.RegisterTyped(srv, APIVersion, "ListAllJobs", openapi.AuthRoot, "Lists jobs across all users (newest first).", listJobs(true))
 
 	registerTyped[CancelJobRequest, CancelJobResponse](srv, "CancelJob", openapi.AuthUser, "Cancels a job.",
 		func(ctx context.Context, req *openapi.Request, in *CancelJobRequest) (*CancelJobResponse, error) {

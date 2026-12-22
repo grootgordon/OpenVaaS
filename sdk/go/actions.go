@@ -148,6 +148,15 @@ func (c *Client) EnableBucket(ctx context.Context, req *EnableBucketRequest) (*E
 	return &out, nil
 }
 
+// GetJobStatistics counts jobs by state and daily submissions over the last seven days.
+func (c *Client) GetJobStatistics(ctx context.Context, req *GetJobStatisticsRequest) (*GetJobStatisticsResponse, error) {
+	var out GetJobStatisticsResponse
+	if err := c.call(ctx, "GetJobStatistics", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListBuckets lists the buckets of the user.
 func (c *Client) ListBuckets(ctx context.Context, req *ListBucketsRequest) (*ListBucketsResponse, error) {
 	var out ListBucketsResponse

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -967,16 +968,45 @@ func (s *Store) ClearNotifyPending(ctx context.Context, id string) error {
 // ListJobs returns a page of jobs for a tenant (newest first), optionally
 // filtered by state and type.
 func (s *Store) ListJobs(ctx context.Context, tenantID int64, state, jobType string, pageNo, pageSize int) ([]*Job, int64, error) {
+	return s.listJobs(ctx, &tenantID, ListJobsRequest{State: state, JobType: jobType}, pageNo, pageSize)
+}
+
+// A nil owner is used only by the root-only ListAllJobs action.
+func (s *Store) listJobs(ctx context.Context, owner *int64, f ListJobsRequest, pageNo, pageSize int) ([]*Job, int64, error) {
 	pageNo, pageSize = clampPage(pageNo, pageSize)
-	where := `tenant_id = ?`
-	args := []any{tenantID}
-	if state != "" {
-		where += ` AND state = ?`
-		args = append(args, state)
+	where := "1 = 1"
+	var args []any
+	if owner != nil {
+		where += " AND tenant_id = ?"
+		args = append(args, *owner)
 	}
-	if jobType != "" {
-		where += ` AND job_type = ?`
-		args = append(args, jobType)
+	if f.State != "" {
+		where += " AND state = ?"
+		args = append(args, f.State)
+	}
+	if f.JobType != "" {
+		where += " AND job_type = ?"
+		args = append(args, f.JobType)
+	}
+	if f.PipelineID != 0 {
+		where += " AND pipeline_id = ?"
+		args = append(args, f.PipelineID.Int64())
+	}
+	if f.StartTime != "" {
+		t, err := time.Parse(time.RFC3339, f.StartTime)
+		if err != nil {
+			return nil, 0, openapi.InvalidParameter("StartTime must be an RFC3339 timestamp")
+		}
+		where += " AND created_at >= ?"
+		args = append(args, t.UnixMilli())
+	}
+	if f.EndTime != "" {
+		t, err := time.Parse(time.RFC3339, f.EndTime)
+		if err != nil {
+			return nil, 0, openapi.InvalidParameter("EndTime must be an RFC3339 timestamp")
+		}
+		where += " AND created_at <= ?"
+		args = append(args, t.UnixMilli())
 	}
 	var total int64
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM mps_jobs WHERE `+where, args...).Scan(&total); err != nil {
@@ -1279,4 +1309,38 @@ func (s *Store) CountNotifications(ctx context.Context, status string) (int64, e
 	var n int64
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM mps_notifications WHERE status = ?`, status).Scan(&n)
 	return n, err
+}
+
+// jobStatistics groups submissions by local calendar day and current state
+// in one query. Use Go for the day boundaries so DST works on both databases.
+func (s *Store) jobStatistics(ctx context.Context, owner int64, now time.Time) (*GetJobStatisticsResponse, error) {
+	out := &GetJobStatisticsResponse{States: make(map[string]int64), Daily: make([]DailyJobCount, 7)}
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	query := "SELECT state, CASE"
+	var args []any
+	for i := 6; i >= 0; i-- {
+		start := today.AddDate(0, 0, i-6)
+		out.Daily[i].Date = start.Format(time.DateOnly)
+		query += " WHEN created_at >= ? THEN " + strconv.Itoa(i)
+		args = append(args, start.UnixMilli())
+	}
+	query += " ELSE -1 END AS day_index, COUNT(1) FROM mps_jobs WHERE tenant_id = ? GROUP BY state, day_index"
+	rows, err := s.db.QueryContext(ctx, query, append(args, owner)...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var state string
+		var day int
+		var count int64
+		if err := rows.Scan(&state, &day, &count); err != nil {
+			return nil, err
+		}
+		out.States[state] += count
+		if day >= 0 {
+			out.Daily[day].Total += count
+		}
+	}
+	return out, rows.Err()
 }

@@ -30,6 +30,7 @@ import (
 	"github.com/grootgordon/OpenVaaS/pkg/secret"
 	"github.com/grootgordon/OpenVaaS/pkg/storage"
 	"github.com/grootgordon/OpenVaaS/pkg/webhook"
+	"github.com/grootgordon/OpenVaaS/web/console"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -564,6 +565,7 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 	// A process without the api role still serves health and metrics, but
 	// not the OpenAPI endpoint.
 	if cfg.HasRole(RoleAPI) {
+		console.Mount(mux, api)
 		mux.HandleFunc("/api/actions", func(w http.ResponseWriter, r *http.Request) {
 			type actionInfo struct {
 				Name    string `json:"Name"`

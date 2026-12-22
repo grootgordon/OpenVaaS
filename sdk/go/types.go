@@ -294,6 +294,13 @@ type Bucket struct {
 	UpdateTime       string  `json:"UpdateTime"`
 }
 
+// DailyJobCount is part of the OpenMPS contract.
+type DailyJobCount struct {
+	// Date is the calendar day in YYYY-MM-DD format.
+	Date  string `json:"Date"`
+	Total int64  `json:"Total"`
+}
+
 // Input is part of the OpenMPS contract.
 type Input struct {
 	Bucket   string `json:"Bucket"`
@@ -840,6 +847,20 @@ type EnableBucketResponse struct {
 	Bucket Bucket `json:"Bucket"`
 }
 
+// GetJobStatisticsRequest is part of the OpenMPS contract.
+type GetJobStatisticsRequest struct {
+	// TimeZone is an IANA time zone, such as Asia/Shanghai. Defaults to UTC.
+	TimeZone string `json:"TimeZone,omitempty"`
+}
+
+// GetJobStatisticsResponse is part of the OpenMPS contract.
+type GetJobStatisticsResponse struct {
+	// States counts all jobs by their current state.
+	States map[string]int64 `json:"States,omitempty"`
+	// Daily lists submissions on each of the last seven days, oldest first.
+	Daily []DailyJobCount `json:"Daily,omitempty"`
+}
+
 // ListBucketsRequest is part of the OpenMPS contract.
 type ListBucketsRequest struct {
 }
@@ -859,6 +880,12 @@ type ListJobsRequest struct {
 	PageNo int64 `json:"PageNo,omitempty"`
 	// PageSize is the page size, 1 to 100.
 	PageSize int64 `json:"PageSize,omitempty"`
+	// PipelineID filters by pipeline.
+	PipelineId int64 `json:"PipelineId,omitempty"`
+	// StartTime is the inclusive creation time lower bound (RFC3339).
+	StartTime string `json:"StartTime,omitempty"`
+	// EndTime is the inclusive creation time upper bound (RFC3339).
+	EndTime string `json:"EndTime,omitempty"`
 }
 
 // ListJobsResponse is part of the OpenMPS contract.

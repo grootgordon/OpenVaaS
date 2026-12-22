@@ -1912,30 +1912,69 @@
       ]
     },
     {
-      "name": "ListBuckets",
+      "name": "GetJobStatistics",
       "version": "2014-06-18",
       "auth": "user",
-      "doc": "Lists the buckets of the user.",
-      "request": null,
+      "doc": "Counts jobs by state and daily submissions over the last seven days.",
+      "request": [
+        {
+          "name": "TimeZone",
+          "doc": "TimeZone is an IANA time zone, such as Asia/Shanghai. Defaults to UTC.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ],
       "response": [
         {
-          "name": "BucketList",
+          "name": "States",
+          "doc": "States counts all jobs by their current state.",
+          "type": {
+            "kind": "map",
+            "item": {
+              "kind": "int",
+              "name": "int64"
+            }
+          }
+        },
+        {
+          "name": "Daily",
+          "doc": "Daily lists submissions on each of the last seven days, oldest first.",
           "type": {
             "kind": "array",
             "item": {
               "kind": "object",
-              "name": "mps.Bucket",
-              "ref": true
+              "name": "mps.DailyJobCount",
+              "fields": [
+                {
+                  "name": "Date",
+                  "required": true,
+                  "doc": "Date is the calendar day in YYYY-MM-DD format.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Total",
+                  "required": true,
+                  "type": {
+                    "kind": "int",
+                    "name": "int64"
+                  }
+                }
+              ]
             }
           }
         }
       ]
     },
     {
-      "name": "ListJobs",
+      "name": "ListAllJobs",
       "version": "2014-06-18",
-      "auth": "user",
-      "doc": "Lists jobs of the user (newest first).",
+      "auth": "root",
+      "doc": "Lists jobs across all users (newest first).",
       "request": [
         {
           "name": "State",
@@ -1967,6 +2006,30 @@
           "type": {
             "kind": "int",
             "name": "int"
+          }
+        },
+        {
+          "name": "PipelineId",
+          "doc": "PipelineID filters by pipeline.",
+          "type": {
+            "kind": "flexint",
+            "name": "openapi.FlexInt64"
+          }
+        },
+        {
+          "name": "StartTime",
+          "doc": "StartTime is the inclusive creation time lower bound (RFC3339).",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "EndTime",
+          "doc": "EndTime is the inclusive creation time upper bound (RFC3339).",
+          "type": {
+            "kind": "string",
+            "name": "string"
           }
         }
       ],
@@ -3259,6 +3322,128 @@
       ]
     },
     {
+      "name": "ListBuckets",
+      "version": "2014-06-18",
+      "auth": "user",
+      "doc": "Lists the buckets of the user.",
+      "request": null,
+      "response": [
+        {
+          "name": "BucketList",
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "name": "mps.Bucket",
+              "ref": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ListJobs",
+      "version": "2014-06-18",
+      "auth": "user",
+      "doc": "Lists jobs of the user (newest first).",
+      "request": [
+        {
+          "name": "State",
+          "doc": "State filters by job state: Submitted, Transcoding, Success, Fail or Canceled.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "JobType",
+          "doc": "JobType filters by type: Transcode, Snapshot, MediaInfo or Analysis.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "PageNo",
+          "doc": "PageNo is the page number, starting at 1.",
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "PageSize",
+          "doc": "PageSize is the page size, 1 to 100.",
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "PipelineId",
+          "doc": "PipelineID filters by pipeline.",
+          "type": {
+            "kind": "flexint",
+            "name": "openapi.FlexInt64"
+          }
+        },
+        {
+          "name": "StartTime",
+          "doc": "StartTime is the inclusive creation time lower bound (RFC3339).",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "EndTime",
+          "doc": "EndTime is the inclusive creation time upper bound (RFC3339).",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "JobList",
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "name": "mps.Job",
+              "ref": true,
+              "nullable": true
+            }
+          }
+        },
+        {
+          "name": "Total",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "PageNo",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "PageSize",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        }
+      ]
+    },
+    {
       "name": "ListMediaWorkflow",
       "version": "2014-06-18",
       "auth": "user",
@@ -3820,6 +4005,64 @@
           "type": {
             "kind": "int",
             "name": "int"
+          }
+        }
+      ]
+    },
+    {
+      "name": "ListStorageEndpoints",
+      "version": "2014-06-18",
+      "auth": "root",
+      "doc": "Lists the configured storage endpoint allowlist.",
+      "request": null,
+      "response": [
+        {
+          "name": "Endpoints",
+          "doc": "Endpoints is the effective bucket registration allowlist from the API server configuration.",
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "name": "mps.EndpointPolicy",
+              "fields": [
+                {
+                  "name": "Endpoint",
+                  "required": true,
+                  "doc": "Endpoint is a host or host:port. A scheme is accepted and ignored.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Region",
+                  "required": true,
+                  "doc": "Region is used when the tenant does not pass one.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "PathStyle",
+                  "required": true,
+                  "doc": "PathStyle selects path style addressing (bucket in the path) over virtual host style.",
+                  "type": {
+                    "kind": "bool",
+                    "name": "bool"
+                  }
+                },
+                {
+                  "name": "UseSSL",
+                  "required": true,
+                  "doc": "UseSSL selects https.",
+                  "type": {
+                    "kind": "bool",
+                    "name": "bool"
+                  }
+                }
+              ]
+            }
           }
         }
       ]
@@ -7583,6 +7826,71 @@
           "type": {
             "kind": "time",
             "name": "time.Time"
+          }
+        }
+      ]
+    },
+    "mps.DailyJobCount": {
+      "kind": "object",
+      "name": "mps.DailyJobCount",
+      "fields": [
+        {
+          "name": "Date",
+          "required": true,
+          "doc": "Date is the calendar day in YYYY-MM-DD format.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Total",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        }
+      ]
+    },
+    "mps.EndpointPolicy": {
+      "kind": "object",
+      "name": "mps.EndpointPolicy",
+      "fields": [
+        {
+          "name": "Endpoint",
+          "required": true,
+          "doc": "Endpoint is a host or host:port. A scheme is accepted and ignored.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Region",
+          "required": true,
+          "doc": "Region is used when the tenant does not pass one.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "PathStyle",
+          "required": true,
+          "doc": "PathStyle selects path style addressing (bucket in the path) over virtual host style.",
+          "type": {
+            "kind": "bool",
+            "name": "bool"
+          }
+        },
+        {
+          "name": "UseSSL",
+          "required": true,
+          "doc": "UseSSL selects https.",
+          "type": {
+            "kind": "bool",
+            "name": "bool"
           }
         }
       ]

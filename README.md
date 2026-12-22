@@ -13,13 +13,13 @@
 
 | 服务 | 二进制 | 职责 |
 |---|---|---|
-| OpenMPS 媒体处理 | `openmps`、`openmps-worker` | 独立的媒体处理服务：模板、作业、流水线、工作流、FFmpeg 执行、通知。只依赖 FFmpeg + 对象存储 + 自己的库 |
+| OpenMPS 媒体处理 | `openmps`、`openmps-worker` | 独立的媒体处理服务和控制台，支持模板、作业、流水线、工作流、FFmpeg 执行、通知。只依赖 FFmpeg + 对象存储 + 自己的库 |
 | OpenVOD 视频点播 | `openvod` | 媒资（视频/图片/辅助文件/分类）、上传网关、转码编排、截图、播放鉴权、CDN 域名控制面、多租户、Console |
 | CDN 边缘（平台共用） | `openvaas-edge` | 按 Host 路由的缓存代理：URL 鉴权（A/B/C）、Referer、缓存规则、Range、HLS 播放列表改写、刷新/预热、用量上报 |
 | 一体化 | `openvaas` | 单进程启动以上全部组件（开发/演示用） |
 | CLI（平台共用） | `ovaas` | 阿里云 V1 签名的命令行客户端：调用任意动作、上传、等转码、取播放地址 |
 
-设计文档见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 文档见 [docs/API-MPS.md](docs/API-MPS.md)、[docs/API-VOD.md](docs/API-VOD.md)、[docs/API-ACTIONS.md](docs/API-ACTIONS.md)（117 个动作的索引）。
+设计文档见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 文档见 [docs/API-MPS.md](docs/API-MPS.md)、[docs/API-VOD.md](docs/API-VOD.md)、[docs/API-ACTIONS.md](docs/API-ACTIONS.md)（动作索引）。
 **同一账号的 AK/SK 可以调用 MPS 和 VOD。** 只需为客户端指定服务地址，业务请求会自动使用签名密钥所属账号。一个账号可以有多把密钥，轮换密钥不会改变作业和媒资的归属。
 
 [Go、Java、Python 和 TypeScript SDK](docs/SDK.md) 由契约生成器产出，覆盖 [MPS 用户接口](docs/API-MPS-REFERENCE.md) 以及 [VOD 上传、视频查询和播放接口](docs/API-VOD-REFERENCE.md)。
@@ -43,12 +43,19 @@ make build                      # 编译全部二进制到 ./bin
 |---|---|
 | OpenVOD OpenAPI / 上传网关 / 播放器页 | http://127.0.0.1:8080/ |
 | OpenMPS OpenAPI | http://127.0.0.1:8090/ |
+| [OpenMPS 控制台](web/console/README.md) | http://127.0.0.1:8090/console/ |
 | CDN 边缘节点（按 Host 路由） | http://127.0.0.1:8082/ |
 | 演示账号 AccessKey | `openvaas-demo` / `openvaas-demo-secret` |
 | 平台管理员 AccessKey | `openvaas-root` / `openvaas-root-secret` |
 
 演示账号已自动开通：对象桶 `ovod-1001`、默认播放域名 `play-1001.openvod.local`、
 默认转码模板组 `standard`（LD/SD/HD 三档 HLS）。
+
+### 查看 MPS 控制台
+
+打开 [MPS 控制台](http://127.0.0.1:8090/console/)，使用上表的演示账号登录。选择「提交任务」，选取已登记的存储桶，输入桶内已有文件的路径。选择「媒体信息提取」可直接提交，转码还需要选择模板和输出路径。任务详情展示各路输出和 FFmpeg 日志。
+
+管理员登录后可在「用户管理」中选择「管理资源」，也可直接查看全部任务、存储端点白名单和全局审计。默认凭证仅用于本机开发。生产环境请更换默认密钥并通过 HTTPS 提供控制台。
 
 ### 上传 → 转码 → 播放
 

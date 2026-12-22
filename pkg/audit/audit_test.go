@@ -103,6 +103,9 @@ func TestSinkQueryAndRetention(t *testing.T) {
 	if got[0].RequestID != "r3" {
 		t.Errorf("newest first: %s", got[0].RequestID)
 	}
+	if got, total, err := sink.Query(ctx, Filter{TenantID: 1001, Succeeded: true}); err != nil || total != 2 || len(got) != 2 || got[0].Code != "" || got[1].Code != "" {
+		t.Fatalf("success filter: %v %v", got, err)
+	}
 	if got, total, _ := sink.Query(ctx, Filter{TenantID: 1001, Failed: true}); total != 1 || len(got) != 1 || got[0].Code != "InvalidJobId.NotFound" {
 		t.Errorf("failed filter: %+v", got)
 	}

@@ -271,6 +271,12 @@ export interface Bucket {
   UpdateTime: string;
 }
 
+export interface DailyJobCount {
+  /** Date is the calendar day in YYYY-MM-DD format. */
+  Date: string;
+  Total: number;
+}
+
 export interface Input {
   Bucket: string;
   Location?: string;
@@ -768,6 +774,18 @@ export interface EnableBucketResponse {
   Bucket: Bucket;
 }
 
+export interface GetJobStatisticsRequest {
+  /** TimeZone is an IANA time zone, such as Asia/Shanghai. Defaults to UTC. */
+  TimeZone?: string;
+}
+
+export interface GetJobStatisticsResponse {
+  /** States counts all jobs by their current state. */
+  States?: Record<string, number>;
+  /** Daily lists submissions on each of the last seven days, oldest first. */
+  Daily?: DailyJobCount[];
+}
+
 export interface ListBucketsRequest {
 }
 
@@ -784,6 +802,12 @@ export interface ListJobsRequest {
   PageNo?: number;
   /** PageSize is the page size, 1 to 100. */
   PageSize?: number;
+  /** PipelineID filters by pipeline. */
+  PipelineId?: number;
+  /** StartTime is the inclusive creation time lower bound (RFC3339). */
+  StartTime?: string;
+  /** EndTime is the inclusive creation time upper bound (RFC3339). */
+  EndTime?: string;
 }
 
 export interface ListJobsResponse {
@@ -1291,6 +1315,7 @@ export interface Actions {
   DeleteWatermarkTemplate: { request: DeleteWatermarkTemplateRequest; response: DeleteWatermarkTemplateResponse };
   DisableBucket: { request: DisableBucketRequest; response: DisableBucketResponse };
   EnableBucket: { request: EnableBucketRequest; response: EnableBucketResponse };
+  GetJobStatistics: { request: GetJobStatisticsRequest; response: GetJobStatisticsResponse };
   ListBuckets: { request: ListBucketsRequest; response: ListBucketsResponse };
   ListJobs: { request: ListJobsRequest; response: ListJobsResponse };
   ListMediaWorkflow: { request: ListMediaWorkflowRequest; response: ListMediaWorkflowResponse };

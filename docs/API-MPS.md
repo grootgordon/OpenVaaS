@@ -122,8 +122,11 @@ Action=SubmitJobs&Input.Bucket=my-bucket&Input.Object=in/movie.mp4
 |---|---|---|
 | `QueryJobList` | `JobIds`（逗号分隔或 `JobIds.N`） | 批量查询，单次最多 100 个 |
 | `QueryJob` | `JobId` | 查询单个作业 |
-| `ListJobs` | `State`、`JobType`、`PageNo`、`PageSize` | 按创建时间倒序分页 |
+| `ListJobs` | `State`、`JobType`、`PipelineId`、`StartTime`、`EndTime`、`PageNo`、`PageSize` | 按创建时间倒序分页，起止时间为 RFC3339，包含两端 |
+| `GetJobStatistics` | `TimeZone` | 返回各状态作业总数及最近七个自然日的提交数。默认使用 UTC，可传 `Asia/Shanghai` |
 | `CancelJob` | `JobId` | 取消：排队中的作业立即取消；执行中的作业会终止 FFmpeg 进程 |
+
+平台管理员还可使用 `ListAllJobs` 查询所有用户的任务，筛选条件与 `ListJobs` 相同。管理员通过 `ListStorageEndpoints` 查看当前 API 实例配置的存储端点白名单。
 
 作业对象的主要字段：
 

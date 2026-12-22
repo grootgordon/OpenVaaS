@@ -26,6 +26,7 @@ API 版本：`2014-06-18`。请求方式：HTTP POST（表单参数）或 GET（
 | `DescribeOperationLogs` | 用户 | Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked). |
 | `DisableBucket` | 用户 | Disables a bucket: jobs can no longer reference it. |
 | `EnableBucket` | 用户 | Enables a bucket again. |
+| `GetJobStatistics` | 用户 | Counts jobs by state and daily submissions over the last seven days. |
 | `ListBuckets` | 用户 | Lists the buckets of the user. |
 | `ListJobs` | 用户 | Lists jobs of the user (newest first). |
 | `ListMediaWorkflow` | 用户 | Lists media workflows. |
@@ -134,12 +135,12 @@ API 版本：`2015-05-01`。请求方式：HTTP POST（表单参数）或 GET（
 
 | 动作 | 身份 | 说明 |
 |---|---|---|
-| `CreateAccessKey` | 用户 | Creates an access key for a user. Scope is full (default) or readonly; a readonly key may only call query actions. |
+| `CreateAccessKey` | 用户 | Creates an access key with full or readonly scope. |
 | `CreateUser` | 平台管理员 | Creates a user with an initial access key. |
 | `DeleteAccessKey` | 用户 | Deletes an access key. |
 | `DeleteUser` | 平台管理员 | Deletes a user and all of its access keys. |
 | `GetUser` | 平台管理员 | Queries a user by id or name. |
-| `ListAccessKeys` | 用户 | Lists the access keys of a user. |
+| `ListAccessKeys` | 用户 | Lists access keys without their secrets. |
 | `ListUsers` | 平台管理员 | Lists users. |
 | `UpdateAccessKey` | 用户 | Enables or disables an access key. |
 | `UpdateUser` | 平台管理员 | Enables, disables or renames a user. |

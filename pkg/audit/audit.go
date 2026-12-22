@@ -238,13 +238,14 @@ func (s *SQLSink) Write(ctx context.Context, entries []Entry) error {
 
 // Filter selects operation log entries.
 type Filter struct {
-	TenantID int64 // 0 means every tenant (root only)
-	Action   string
-	Failed   bool // only calls that ended with an error code
-	Start    time.Time
-	End      time.Time
-	PageNo   int
-	PageSize int
+	TenantID  int64 // 0 means every tenant (root only)
+	Action    string
+	Succeeded bool
+	Failed    bool // only calls that ended with an error code
+	Start     time.Time
+	End       time.Time
+	PageNo    int
+	PageSize  int
 }
 
 func (s *SQLSink) Query(ctx context.Context, f Filter) ([]Entry, int64, error) {
@@ -257,6 +258,9 @@ func (s *SQLSink) Query(ctx context.Context, f Filter) ([]Entry, int64, error) {
 	if f.Action != "" {
 		where += " AND action = ?"
 		args = append(args, f.Action)
+	}
+	if f.Succeeded {
+		where += " AND code = ''"
 	}
 	if f.Failed {
 		where += " AND code <> ''"
@@ -326,7 +330,7 @@ func RegisterActions(srv *openapi.Server, sink *SQLSink) {
 			case "fail":
 				f.Failed = true
 			case "success":
-				// everything that did not fail
+				f.Succeeded = true
 			default:
 				return nil, openapi.InvalidParameter("Status must be Success, Fail or All")
 			}

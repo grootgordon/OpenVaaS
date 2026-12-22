@@ -139,6 +139,22 @@ Cancels a job.
 | `JobId` | string |  |
 | `State` | string |  |
 
+#### GetJobStatistics
+
+Counts jobs by state and daily submissions over the last seven days.
+
+身份：用户
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `TimeZone` | string | 否 | TimeZone is an IANA time zone, such as Asia/Shanghai. Defaults to UTC. |
+
+| 返回字段 | 类型 | 说明 |
+|---|---|---|
+| `RequestId` | string | 请求 ID，同时在 `X-Request-Id` 响应头里 |
+| `States` | map<string, integer> | States counts all jobs by their current state. |
+| `Daily` | DailyJobCount[] | Daily lists submissions on each of the last seven days, oldest first. |
+
 #### ListJobs
 
 Lists jobs of the user (newest first).
@@ -151,6 +167,9 @@ Lists jobs of the user (newest first).
 | `JobType` | string | 否 | JobType filters by type: Transcode, Snapshot, MediaInfo or Analysis. |
 | `PageNo` | integer | 否 | PageNo is the page number, starting at 1. |
 | `PageSize` | integer | 否 | PageSize is the page size, 1 to 100. |
+| `PipelineId` | integer \| string | 否 | PipelineID filters by pipeline. |
+| `StartTime` | string | 否 | StartTime is the inclusive creation time lower bound (RFC3339). |
+| `EndTime` | string | 否 | EndTime is the inclusive creation time upper bound (RFC3339). |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -1358,6 +1377,13 @@ Updates a media workflow.
 | `LastValidateTime` | time \| null | 否 | LastValidatedAt is when the compatibility probe last succeeded. |
 | `CreateTime` | time | 是 |  |
 | `UpdateTime` | time | 是 |  |
+
+### DailyJobCount
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `Date` | string | 是 | Date is the calendar day in YYYY-MM-DD format. |
+| `Total` | integer | 是 |  |
 
 ### Input
 

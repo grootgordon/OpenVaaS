@@ -1,0 +1,610 @@
+{
+  "service": "Identity",
+  "version": "2015-05-01",
+  "actions": [
+    {
+      "name": "CreateAccessKey",
+      "version": "2015-05-01",
+      "auth": "user",
+      "doc": "Creates an access key with full or readonly scope.",
+      "request": [
+        {
+          "name": "UserId",
+          "doc": "UserID selects the key owner for administrators only.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "Name",
+          "doc": "Name is a note about the key's purpose.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Scope",
+          "doc": "Scope is full (the default) or readonly. A readonly key may only call query actions.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "AccessKey",
+          "required": true,
+          "doc": "AccessKey is the created key. Its secret is only returned here.",
+          "type": {
+            "kind": "object",
+            "name": "identity.AccessKeyDTO",
+            "fields": [
+              {
+                "name": "AccessKeyId",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "AccessKeySecret",
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Status",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Name",
+                "doc": "Name is the note about the key's purpose.",
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Scope",
+                "required": true,
+                "doc": "Scope is full or readonly.",
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "LastUsedTime",
+                "doc": "LastUsedTime is when the key last authenticated a request.",
+                "type": {
+                  "kind": "time",
+                  "name": "time.Time",
+                  "nullable": true
+                }
+              },
+              {
+                "name": "CreateTime",
+                "required": true,
+                "type": {
+                  "kind": "time",
+                  "name": "time.Time"
+                }
+              },
+              {
+                "name": "UserId",
+                "required": true,
+                "type": {
+                  "kind": "int",
+                  "name": "int64"
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "CreateUser",
+      "version": "2015-05-01",
+      "auth": "root",
+      "doc": "Creates a user with an initial access key.",
+      "request": [
+        {
+          "name": "UserName",
+          "required": true,
+          "doc": "UserName is the name of the user; it is unique.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Role",
+          "doc": "Role is user (the default) or service.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "UserId",
+          "doc": "UserID is an explicit user id. The platform assigns one (1001 and up) when it is 0.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "User",
+          "required": true,
+          "doc": "User is the created user.",
+          "type": {
+            "kind": "object",
+            "name": "identity.UserDTO",
+            "fields": [
+              {
+                "name": "UserId",
+                "required": true,
+                "type": {
+                  "kind": "int",
+                  "name": "int64"
+                }
+              },
+              {
+                "name": "UserName",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Role",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Status",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "CreateTime",
+                "required": true,
+                "type": {
+                  "kind": "time",
+                  "name": "time.Time"
+                }
+              },
+              {
+                "name": "UpdateTime",
+                "required": true,
+                "type": {
+                  "kind": "time",
+                  "name": "time.Time"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "AccessKey",
+          "required": true,
+          "doc": "AccessKey is the first access key. Its secret is only returned here.",
+          "type": {
+            "kind": "object",
+            "name": "identity.AccessKeyDTO",
+            "ref": true
+          }
+        },
+        {
+          "name": "ProvisioningWarning",
+          "doc": "ProvisioningWarning is set when the user exists but its resources could not be provisioned yet; provisioning is retried on first use.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "DeleteAccessKey",
+      "version": "2015-05-01",
+      "auth": "user",
+      "doc": "Deletes an access key.",
+      "request": [
+        {
+          "name": "UserId",
+          "doc": "UserID is the user the key belongs to. Only root passes it.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "TargetAccessKeyId",
+          "required": true,
+          "doc": "TargetAccessKeyID is the key to delete.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ],
+      "response": null
+    },
+    {
+      "name": "DeleteUser",
+      "version": "2015-05-01",
+      "auth": "root",
+      "doc": "Deletes a user and all of its access keys.",
+      "request": [
+        {
+          "name": "UserId",
+          "required": true,
+          "doc": "UserID is the user to delete.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        }
+      ],
+      "response": null
+    },
+    {
+      "name": "GetUser",
+      "version": "2015-05-01",
+      "auth": "root",
+      "doc": "Queries a user by id or name.",
+      "request": [
+        {
+          "name": "UserId",
+          "doc": "UserID is the user to return.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "UserName",
+          "doc": "UserName is the user to return when UserID is 0.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "User",
+          "required": true,
+          "doc": "User is the user.",
+          "type": {
+            "kind": "object",
+            "name": "identity.UserDTO",
+            "ref": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "ListAccessKeys",
+      "version": "2015-05-01",
+      "auth": "user",
+      "doc": "Lists access keys without their secrets.",
+      "request": [
+        {
+          "name": "UserId",
+          "doc": "UserID is the user whose keys are listed. Only root passes it.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "AccessKeys",
+          "doc": "AccessKeys are the keys of the user.",
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "name": "identity.AccessKeyDTO",
+              "ref": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "ListUsers",
+      "version": "2015-05-01",
+      "auth": "root",
+      "doc": "Lists users.",
+      "request": [
+        {
+          "name": "PageNo",
+          "doc": "PageNo is the page number, starting at 1.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "PageSize",
+          "doc": "PageSize is the page size; 20 by default.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "Users",
+          "doc": "Users are the users of this page.",
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "name": "identity.UserDTO",
+              "ref": true
+            }
+          }
+        },
+        {
+          "name": "Total",
+          "required": true,
+          "doc": "Total is the number of users.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "PageNo",
+          "required": true,
+          "doc": "PageNo is the page number of this page.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "PageSize",
+          "required": true,
+          "doc": "PageSize is the page size of this page.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        }
+      ]
+    },
+    {
+      "name": "UpdateAccessKey",
+      "version": "2015-05-01",
+      "auth": "user",
+      "doc": "Enables or disables an access key.",
+      "request": [
+        {
+          "name": "UserId",
+          "doc": "UserID is the user the key belongs to. Only root passes it.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "TargetAccessKeyId",
+          "required": true,
+          "doc": "TargetAccessKeyID is the key to update.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Status",
+          "required": true,
+          "doc": "Status is Active or Disabled.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ],
+      "response": null
+    },
+    {
+      "name": "UpdateUser",
+      "version": "2015-05-01",
+      "auth": "root",
+      "doc": "Enables, disables or renames a user.",
+      "request": [
+        {
+          "name": "UserId",
+          "required": true,
+          "doc": "UserID is the user to update.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "Status",
+          "doc": "Status is Active or Disabled; the current status when omitted.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "NewUserName",
+          "doc": "NewUserName is the new name; the current name when omitted.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "User",
+          "required": true,
+          "doc": "User is the updated user.",
+          "type": {
+            "kind": "object",
+            "name": "identity.UserDTO",
+            "ref": true
+          }
+        }
+      ]
+    }
+  ],
+  "types": {
+    "identity.AccessKeyDTO": {
+      "kind": "object",
+      "name": "identity.AccessKeyDTO",
+      "fields": [
+        {
+          "name": "AccessKeyId",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "AccessKeySecret",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Status",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Name",
+          "doc": "Name is the note about the key's purpose.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Scope",
+          "required": true,
+          "doc": "Scope is full or readonly.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "LastUsedTime",
+          "doc": "LastUsedTime is when the key last authenticated a request.",
+          "type": {
+            "kind": "time",
+            "name": "time.Time",
+            "nullable": true
+          }
+        },
+        {
+          "name": "CreateTime",
+          "required": true,
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        },
+        {
+          "name": "UserId",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        }
+      ]
+    },
+    "identity.UserDTO": {
+      "kind": "object",
+      "name": "identity.UserDTO",
+      "fields": [
+        {
+          "name": "UserId",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "UserName",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Role",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Status",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CreateTime",
+          "required": true,
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        },
+        {
+          "name": "UpdateTime",
+          "required": true,
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        }
+      ]
+    }
+  }
+}

@@ -86,13 +86,17 @@ class MpsClient(Client):
         """Enables a bucket again."""
         return self.call("EnableBucket", {"Bucket": bucket}, **extra)
 
+    def get_job_statistics(self, time_zone=None, **extra):
+        """Counts jobs by state and daily submissions over the last seven days."""
+        return self.call("GetJobStatistics", {"TimeZone": time_zone}, **extra)
+
     def list_buckets(self, **extra):
         """Lists the buckets of the user."""
         return self.call("ListBuckets", {}, **extra)
 
-    def list_jobs(self, state=None, job_type=None, page_no=None, page_size=None, **extra):
+    def list_jobs(self, state=None, job_type=None, page_no=None, page_size=None, pipeline_id=None, start_time=None, end_time=None, **extra):
         """Lists jobs of the user (newest first)."""
-        return self.call("ListJobs", {"State": state, "JobType": job_type, "PageNo": page_no, "PageSize": page_size}, **extra)
+        return self.call("ListJobs", {"State": state, "JobType": job_type, "PageNo": page_no, "PageSize": page_size, "PipelineId": pipeline_id, "StartTime": start_time, "EndTime": end_time}, **extra)
 
     def list_media_workflow(self, page_no=None, page_size=None, **extra):
         """Lists media workflows."""

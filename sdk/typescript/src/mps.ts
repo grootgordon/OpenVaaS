@@ -95,6 +95,11 @@ export class MpsClient extends CoreClient {
     return this.call<T.EnableBucketResponse>("EnableBucket", req as unknown as Record<string, unknown>, INDEXED.EnableBucket);
   }
 
+  /** Counts jobs by state and daily submissions over the last seven days. */
+  async getJobStatistics(req: T.GetJobStatisticsRequest): Promise<T.GetJobStatisticsResponse> {
+    return this.call<T.GetJobStatisticsResponse>("GetJobStatistics", req as unknown as Record<string, unknown>, INDEXED.GetJobStatistics);
+  }
+
   /** Lists the buckets of the user. */
   async listBuckets(req: T.ListBucketsRequest): Promise<T.ListBucketsResponse> {
     return this.call<T.ListBucketsResponse>("ListBuckets", req as unknown as Record<string, unknown>, INDEXED.ListBuckets);

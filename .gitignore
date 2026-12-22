@@ -25,3 +25,7 @@
 # SDK build output
 /sdk/java/out/
 __pycache__/
+
+# Console dependencies and local builds
+/web/console/node_modules/
+/web/console/dist/

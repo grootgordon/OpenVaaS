@@ -301,6 +301,23 @@
         },
         "type": "object"
       },
+      "DailyJobCount": {
+        "properties": {
+          "Date": {
+            "description": "Date is the calendar day in YYYY-MM-DD format.",
+            "type": "string"
+          },
+          "Total": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "Date",
+          "Total"
+        ],
+        "type": "object"
+      },
       "Encryption": {
         "properties": {
           "IV": {
@@ -5548,6 +5565,139 @@
         "x-openvaas-version": "2014-06-18"
       }
     },
+    "/GetJobStatistics": {
+      "post": {
+        "operationId": "GetJobStatistics",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "TimeZone": {
+                    "description": "TimeZone is an IANA time zone, such as Asia/Shanghai. Defaults to UTC.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "Daily": {
+                      "description": "Daily lists submissions on each of the last seven days, oldest first. Sent as flattened form fields (Daily.1.Field) or as a JSON string.",
+                      "items": {
+                        "properties": {
+                          "Date": {
+                            "description": "Date is the calendar day in YYYY-MM-DD format.",
+                            "type": "string"
+                          },
+                          "Total": {
+                            "format": "int64",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "Date",
+                          "Total"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    },
+                    "States": {
+                      "additionalProperties": {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      "description": "States counts all jobs by their current state.",
+                      "type": "object"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Counts jobs by state and daily submissions over the last seven days.",
+        "tags": [
+          "Jobs"
+        ],
+        "x-openvaas-action": "GetJobStatistics",
+        "x-openvaas-auth": "user",
+        "x-openvaas-version": "2014-06-18"
+      }
+    },
     "/ListBuckets": {
       "post": {
         "operationId": "ListBuckets",
@@ -5671,6 +5821,10 @@
                     "description": "The action name.",
                     "type": "string"
                   },
+                  "EndTime": {
+                    "description": "EndTime is the inclusive creation time upper bound (RFC3339).",
+                    "type": "string"
+                  },
                   "Format": {
                     "description": "JSON.",
                     "type": "string"
@@ -5689,6 +5843,18 @@
                     "format": "int64",
                     "type": "integer"
                   },
+                  "PipelineId": {
+                    "description": "PipelineID filters by pipeline.",
+                    "oneOf": [
+                      {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
                   "Signature": {
                     "description": "The V1 signature of the request.",
                     "type": "string"
@@ -5703,6 +5869,10 @@
                   },
                   "SignatureVersion": {
                     "description": "1.0.",
+                    "type": "string"
+                  },
+                  "StartTime": {
+                    "description": "StartTime is the inclusive creation time lower bound (RFC3339).",
                     "type": "string"
                   },
                   "State": {

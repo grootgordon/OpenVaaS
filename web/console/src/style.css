@@ -1,0 +1,520 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  background: #f5f7fb;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 24px;
+  font-weight: 650;
+  letter-spacing: -0.6px;
+}
+h2 {
+  font-size: 16px;
+  font-weight: 620;
+}
+h3 {
+  font-size: 15px;
+  margin: 24px 0 10px;
+}
+p,
+.panel-head > span,
+.filters > span {
+  color: #728097;
+}
+pre,
+.code {
+  font:
+    13px/1.75 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace !important;
+}
+pre {
+  padding: 16px 18px;
+  border-radius: 8px;
+  background: #f5f7fb;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 480px;
+  overflow: auto;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 22px;
+  letter-spacing: -1px;
+  font-weight: 720;
+}
+.login {
+  display: grid;
+  grid-template-columns: 48% 1fr;
+  min-height: 100dvh;
+  background: white;
+}
+.hero {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 42px 7%;
+  overflow: hidden;
+  color: white;
+  background:
+    radial-gradient(ellipse at 64% 45%, #233db4 0, transparent 51%),
+    radial-gradient(ellipse at left bottom, #132b6a, transparent 66%),
+    linear-gradient(140deg, #081632, #101e51 56%, #101638);
+}
+.art {
+  text-align: center;
+  margin: 0 -8%;
+  padding-bottom: 4vh;
+}
+.frames {
+  width: 100%;
+  max-height: 51vh;
+  display: block;
+  margin: auto;
+}
+.art h1 {
+  font-size: clamp(28px, 2.35vw, 42px);
+  margin-top: 16px;
+  letter-spacing: 3px;
+}
+.art p {
+  font-size: 16px;
+  margin-top: 9px;
+  color: #c3d2ff;
+  letter-spacing: 1px;
+}
+.hero-foot {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: #a9b8e2;
+}
+.signin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+}
+.signin form {
+  width: min(390px, 100%);
+}
+.eyebrow {
+  font-size: 12px;
+  color: #345ef3;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+.signin h1 {
+  font-size: 32px;
+  margin: 9px 0 4px;
+}
+.signin p {
+  margin-bottom: 38px;
+  font-size: 15px;
+}
+.signin .ant-form-item-label label {
+  font-weight: 550;
+  font-size: 14px;
+}
+.signin .ant-input-affix-wrapper,
+.signin .ant-btn-primary {
+  height: 48px;
+}
+.signin .ant-input-prefix {
+  color: #7a8ca8;
+  margin-right: 11px;
+}
+.signin .ant-input {
+  font-size: 14px;
+}
+.signin .ant-btn-primary {
+  margin-top: 10px;
+  font-weight: 550;
+  box-shadow: 0 6px 16px #345ef326;
+}
+.signin .ant-btn-link {
+  font-size: 14px;
+  display: flex;
+  margin: 16px auto 0;
+}
+aside {
+  position: fixed;
+  inset: 0 auto 0 0;
+  width: 224px;
+  background: white;
+  border-right: 1px solid #e9edf4;
+  overflow-y: auto;
+}
+.mast {
+  height: 72px;
+  display: flex;
+  align-items: center;
+  padding-left: 24px;
+}
+.ant-menu.ant-menu-root {
+  padding: 0 11px 24px;
+  border: 0 !important;
+}
+.ant-menu .ant-menu-item-group-title {
+  font-size: 12px;
+  color: #8894a8;
+  padding: 20px 16px 5px;
+}
+.ant-menu .ant-menu-item {
+  padding-inline-start: 16px !important;
+  color: #485975;
+}
+.ant-menu .ant-menu-item .anticon {
+  font-size: 17px;
+}
+.ant-menu .ant-menu-item-selected {
+  color: #345ef3;
+  font-weight: 600;
+}
+.shell {
+  margin-left: 224px;
+}
+header,
+.panel-head,
+.title,
+.target,
+.account,
+.metric,
+.filters,
+.profile,
+.output {
+  display: flex;
+  align-items: center;
+}
+header,
+.title,
+.target,
+.panel-head {
+  justify-content: space-between;
+  gap: 12px;
+}
+header {
+  background: white;
+  height: 64px;
+  padding: 0 30px;
+  border-bottom: 1px solid #e9edf4;
+}
+.account {
+  gap: 16px;
+}
+.profile {
+  background: none;
+  cursor: pointer;
+  border: none;
+  gap: 9px;
+  color: #233454;
+  font: inherit;
+  padding: 0;
+}
+.profile .ant-avatar {
+  background: #e8edff;
+  color: #345ef3;
+  font-weight: 650;
+}
+.profile .anticon {
+  font-size: 11px;
+  color: #728097;
+}
+.profile > span:nth-child(2) {
+  max-width: 150px;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.content {
+  padding: 26px 30px 48px;
+  max-width: 1680px;
+  margin: auto;
+}
+.target {
+  margin-bottom: 20px;
+  padding: 6px 14px;
+  background: #eaf0ff;
+  border-radius: 8px;
+  color: #3656b8;
+}
+.title {
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+.title .ant-btn {
+  padding: 0 18px;
+}
+.panel {
+  padding: 20px 22px;
+  background: white;
+  border: 1px solid #e8edf5;
+  border-radius: 13px;
+  box-shadow: 0 2px 5px #192e5803;
+  min-width: 0;
+}
+.metrics,
+.charts,
+.tester {
+  display: grid;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+.metrics {
+  grid-template-columns: repeat(4, 1fr);
+}
+.metric {
+  gap: 16px;
+  padding-block: 22px;
+  color: #65738b;
+}
+.metric strong {
+  display: block;
+  color: #152341;
+  font-size: 28px;
+  line-height: 1.25;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.metric-icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  font-size: 23px;
+}
+.charts {
+  grid-template-columns: 1.75fr 1fr;
+}
+.panel-head {
+  margin-bottom: 18px;
+}
+.panel-head > span,
+.filters > span {
+  font-size: 13px;
+}
+.panel-head .ant-btn,
+.ant-table-cell .ant-btn {
+  padding: 0 5px;
+  height: 25px;
+}
+.plot {
+  height: 160px;
+  position: relative;
+  margin: 26px 8px 30px 38px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  color: #8692a6;
+  font-size: 12px;
+}
+.plot > div:not(.bars) {
+  position: relative;
+  border-top: 1px dashed #e6ebf3;
+}
+.plot > div > span {
+  position: absolute;
+  right: calc(100% + 12px);
+  top: -10px;
+}
+.bars {
+  position: absolute;
+  inset: 0;
+  display: flex;
+}
+.bars > div {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+}
+.bars b {
+  background: linear-gradient(#466cfe, #87abff);
+  width: 48%;
+  max-width: 36px;
+  border-radius: 5px 5px 0 0;
+  min-height: 2px;
+}
+.bars span {
+  position: absolute;
+  top: calc(100% + 8px);
+}
+.workers {
+  height: 152px;
+  overflow: auto;
+}
+.workers .panel-head {
+  margin: 0;
+}
+.workers > div {
+  margin-bottom: 18px;
+}
+.rate {
+  border-top: 1px solid #eef0f4;
+  padding-top: 13px;
+  margin: 0;
+}
+.rate strong {
+  font-size: 18px;
+  color: #0c9c71;
+}
+.filters {
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 0 0 18px;
+}
+.filters > span {
+  margin-left: auto;
+}
+.ant-alert {
+  margin-bottom: 18px;
+}
+.ant-drawer-body .ant-alert {
+  margin-top: 12px;
+}
+.output {
+  gap: 8px;
+  align-items: baseline;
+}
+.output .ant-form-item {
+  flex: 1;
+  min-width: 0;
+}
+.output button {
+  align-self: center;
+}
+.ant-btn-dashed {
+  margin-bottom: 20px;
+}
+.submit {
+  position: sticky;
+  bottom: -24px;
+  background: white;
+  border-top: 1px solid #edf0f6;
+  padding: 16px 0;
+  text-align: right;
+  z-index: 1;
+}
+.tester {
+  grid-template-columns: 1fr 1.2fr;
+  align-items: start;
+}
+.tester > div {
+  min-width: 0;
+}
+.tester section + section {
+  margin-top: 18px;
+}
+.tester p {
+  margin: 8px 0 20px;
+}
+.mobile,
+.ant-btn.mobile {
+  display: none;
+}
+@media (max-width: 1120px) {
+  .metrics,
+  .charts {
+    gap: 12px;
+  }
+  .metric {
+    padding: 16px 12px;
+    gap: 10px;
+  }
+  .content {
+    padding: 22px 18px;
+  }
+}
+@media (max-width: 940px) {
+  aside {
+    display: none;
+  }
+  .shell {
+    margin-left: 0;
+  }
+  header {
+    padding: 0 16px;
+  }
+  .mobile,
+  .ant-btn.mobile {
+    display: inline-flex;
+  }
+  header .account {
+    margin-left: auto;
+  }
+  .signin .brand {
+    margin-bottom: 46px;
+  }
+  .hero {
+    display: none;
+  }
+  .login,
+  .tester {
+    display: block;
+  }
+  .signin {
+    min-height: 100dvh;
+  }
+  .tester > div {
+    margin-top: 14px;
+  }
+}
+@media (max-width: 720px) {
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .charts {
+    grid-template-columns: 1fr;
+  }
+  .content {
+    padding: 18px 12px;
+  }
+  .panel {
+    padding: 16px;
+  }
+  .account {
+    gap: 8px;
+  }
+  .profile > span:nth-child(2),
+  .profile .anticon,
+  header .ant-breadcrumb li:nth-child(-n + 2) {
+    display: none;
+  }
+  .metric {
+    padding: 14px;
+    gap: 10px;
+    font-size: 13px;
+  }
+  .metric-icon {
+    height: 36px;
+    width: 36px;
+    font-size: 18px;
+  }
+  .metric strong {
+    font-size: 23px;
+  }
+  h1 {
+    font-size: 20px;
+  }
+  .filters {
+    gap: 8px;
+  }
+  .ant-table .ant-table-cell-fix-end {
+    position: static !important;
+  }
+  .workers {
+    height: auto;
+    max-height: 152px;
+  }
+}

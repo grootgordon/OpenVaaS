@@ -187,6 +187,12 @@ type ListJobsRequest struct {
 	PageNo int `json:"PageNo"`
 	// PageSize is the page size, 1 to 100.
 	PageSize int `json:"PageSize"`
+	// PipelineID filters by pipeline.
+	PipelineID openapi.FlexInt64 `json:"PipelineId"`
+	// StartTime is the inclusive creation time lower bound (RFC3339).
+	StartTime string `json:"StartTime"`
+	// EndTime is the inclusive creation time upper bound (RFC3339).
+	EndTime string `json:"EndTime"`
 }
 
 // ListJobsResponse is a page of jobs.
@@ -1022,4 +1028,29 @@ type ListWorkersRequest struct{}
 type ListWorkersResponse struct {
 	WorkerList []WorkerInfo `json:"WorkerList"`
 	Total      int          `json:"Total"`
+}
+
+// GetJobStatisticsRequest selects the calendar used for the seven daily totals.
+type GetJobStatisticsRequest struct {
+	// TimeZone is an IANA time zone, such as Asia/Shanghai. Defaults to UTC.
+	TimeZone string `json:"TimeZone"`
+}
+
+type DailyJobCount struct {
+	// Date is the calendar day in YYYY-MM-DD format.
+	Date  string `json:"Date"`
+	Total int64  `json:"Total"`
+}
+
+type GetJobStatisticsResponse struct {
+	// States counts all jobs by their current state.
+	States map[string]int64 `json:"States"`
+	// Daily lists submissions on each of the last seven days, oldest first.
+	Daily []DailyJobCount `json:"Daily"`
+}
+
+type ListStorageEndpointsRequest struct{}
+type ListStorageEndpointsResponse struct {
+	// Endpoints is the effective bucket registration allowlist from the API server configuration.
+	Endpoints []EndpointPolicy `json:"Endpoints"`
 }

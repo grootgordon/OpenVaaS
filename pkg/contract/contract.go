@@ -109,6 +109,26 @@ func BuildPublic(srv *openapi.Server, docs *Docs) *Document {
 	return build(srv, docs, true)
 }
 
+// BuildIdentityAdmin describes the root view of shared identity actions.
+// A root key must select an owner, whereas a user key carries its own scope.
+func BuildIdentityAdmin(srv *openapi.Server, docs *Docs) *Document {
+	doc := Build(srv, docs)
+	doc.Service = "Admin"
+	for i := range doc.Actions {
+		a := &doc.Actions[i]
+		if a.Auth != openapi.AuthUser.String() {
+			continue
+		}
+		a.Auth = openapi.AuthRoot.String()
+		for j := range a.Request {
+			if a.Request[j].Name == "UserId" {
+				a.Request[j].Required = true
+			}
+		}
+	}
+	return doc
+}
+
 func build(srv *openapi.Server, docs *Docs, publicOnly bool) *Document {
 	doc := &Document{Service: srv.Service, Version: srv.Version, Types: map[string]Type{}}
 	w := &walker{docs: docs, types: doc.Types}
@@ -122,6 +142,17 @@ func build(srv *openapi.Server, docs *Docs, publicOnly bool) *Document {
 		action := Action{Name: a.Name, Version: a.Version, Auth: a.Auth.String(), Doc: a.Doc}
 		w.request = true
 		action.Request = w.rootFields(a.Request)
+		if publicOnly && srv.Service == "Identity" {
+			// The gateway derives ownership from the signing key for self-service.
+			fields := action.Request[:0]
+			for _, f := range action.Request {
+				if f.Name == "UserId" {
+					continue
+				}
+				fields = append(fields, f)
+			}
+			action.Request = fields
+		}
 		w.request = false
 		action.Response = w.rootFields(a.Response)
 		doc.Actions = append(doc.Actions, action)

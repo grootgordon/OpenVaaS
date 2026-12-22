@@ -107,6 +107,9 @@ func OpenAPI(doc *Document) ([]byte, error) {
 		},
 		"security": []map[string][]string{{"openvaas": {}}},
 	}
+	if doc.Service == "Identity" || doc.Service == "Admin" {
+		out["servers"] = []map[string]string{{"url": "https://mps.example.com"}, {"url": "https://vod.example.com"}}
+	}
 	raw, err := json.MarshalIndent(out, "", "  ")
 	if err != nil {
 		return nil, err

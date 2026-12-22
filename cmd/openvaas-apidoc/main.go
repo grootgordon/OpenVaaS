@@ -38,7 +38,7 @@ func main() {
 	vodSrv := openapi.NewServer("VOD", vod.APIVersion, nil)
 	vod.RegisterActions(vodSrv, nil)
 
-	idSrv := openapi.NewServer("IAM", identity.AdminVersion, nil)
+	idSrv := openapi.NewServer("Identity", identity.AdminVersion, nil)
 	identity.RegisterAdminActions(idSrv, nil, nil)
 
 	if !*write {
@@ -53,6 +53,31 @@ func main() {
 
 	generate(root, mpsSrv)
 	generate(root, vodSrv)
+	generateIdentity(root, idSrv)
+}
+
+func generateIdentity(root string, srv *openapi.Server) {
+	docs, err := contract.LoadDocs(root, "pkg/identity")
+	if err != nil {
+		log.Fatal(err)
+	}
+	full := contract.Build(srv, docs)
+	raw, err := contract.Snapshot(full)
+	if err != nil {
+		log.Fatal(err)
+	}
+	writeFile(filepath.Join(root, "docs/contract/identity.json"), func() []byte { return raw })
+	admin := contract.BuildIdentityAdmin(srv, docs)
+	for _, a := range []*contract.Document{contract.BuildPublic(srv, docs), admin} {
+		name := strings.ToLower(a.Service)
+		api, err := contract.OpenAPI(a)
+		if err != nil {
+			log.Fatal(err)
+		}
+		writeFile(filepath.Join(root, "docs/openapi", name+".openapi.json"), func() []byte { return api })
+		writeFile(filepath.Join(root, "sdk/typescript/src", name+"-types.ts"), func() []byte { return contract.TypeScript(a) })
+		writeFile(filepath.Join(root, "sdk/typescript/src", name+".ts"), func() []byte { return contract.TypeScriptSDK(a) })
+	}
 }
 
 func generate(root string, srv *openapi.Server) {

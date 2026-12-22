@@ -16,6 +16,15 @@ public class ListJobsRequest {
     /** PageSize is the page size, 1 to 100. */
     public long PageSize;
 
+    /** PipelineID filters by pipeline. */
+    public long PipelineId;
+
+    /** StartTime is the inclusive creation time lower bound (RFC3339). */
+    public String StartTime;
+
+    /** EndTime is the inclusive creation time upper bound (RFC3339). */
+    public String EndTime;
+
     public ListJobsRequest state(String value) {
         this.State = value;
         return this;
@@ -33,6 +42,21 @@ public class ListJobsRequest {
 
     public ListJobsRequest pageSize(long value) {
         this.PageSize = value;
+        return this;
+    }
+
+    public ListJobsRequest pipelineId(long value) {
+        this.PipelineId = value;
+        return this;
+    }
+
+    public ListJobsRequest startTime(String value) {
+        this.StartTime = value;
+        return this;
+    }
+
+    public ListJobsRequest endTime(String value) {
+        this.EndTime = value;
         return this;
     }
 
