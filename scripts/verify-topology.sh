@@ -32,9 +32,35 @@ if [ -n "${MYSQLD_BASEDIR:-}" ]; then
     MYSQLD_ARGS="--basedir=$MYSQLD_BASEDIR --lc-messages-dir=$MYSQLD_BASEDIR/share/mysql"
 fi
 
+# alive reports whether a process still runs (a zombie does not count).
+alive() {
+    state="$(ps -o stat= -p "$1" 2>/dev/null)" || return 1
+    case "$state" in
+        Z*) return 1 ;;
+    esac
+    return 0
+}
+
+# stop ends a background process and waits until it is gone. Waiting
+# matters: a mysqld whose data directory disappears while it is shutting
+# down never finishes — InnoDB retries the shutdown checkpoint forever.
+stop() {
+    kill "$1" 2>/dev/null || true
+    i=0
+    while alive "$1" && [ "$i" -lt 300 ]; do
+        i=$((i + 1))
+        sleep 0.1
+    done
+    if alive "$1"; then
+        echo "process $1 did not stop; killing it" >&2
+        kill -9 "$1" 2>/dev/null || true
+        sleep 1
+    fi
+}
+
 cleanup() {
     for pid in $PIDS; do
-        kill "$pid" 2>/dev/null || true
+        stop "$pid"
     done
     rm -rf "$DATA"
 }
@@ -52,10 +78,17 @@ echo "==> building"
 (cd "$ROOT" && go build -o "$DATA/bin/" ./cmd/openmps ./cmd/openmps-worker ./cmd/openvod ./cmd/openvaas-edge ./cmd/ovaas)
 
 echo "==> starting MySQL, Redis and MinIO"
+# A server left on the port would answer the readiness probe below and
+# the run would silently use it instead of the scratch server.
+if mysql --no-defaults -h 127.0.0.1 -P "$MYSQL_PORT" -u root -e "SELECT 1" >/dev/null 2>&1; then
+    fail "a MySQL server already listens on 127.0.0.1:$MYSQL_PORT"
+fi
 mkdir -p "$DATA/mysql/data"
 "${MYSQLD_BIN:-mysqld}" --no-defaults $MYSQLD_ARGS --initialize-insecure --datadir="$DATA/mysql/data" >/dev/null 2>&1 || fail "mysqld --initialize-insecure"
+# --mysqlx=0: the X protocol port (33060) is the same for every instance
+# on the host, so two servers side by side would fight over it.
 "${MYSQLD_BIN:-mysqld}" --no-defaults $MYSQLD_ARGS --datadir="$DATA/mysql/data" --bind-address=127.0.0.1 \
-    --port="$MYSQL_PORT" --socket="$DATA/mysql.sock" --log-error="$DATA/mysqld.log" &
+    --port="$MYSQL_PORT" --socket="$DATA/mysql.sock" --mysqlx=0 --log-error="$DATA/mysqld.log" &
 PIDS="$PIDS $!"
 i=0
 until mysql --no-defaults -h 127.0.0.1 -P "$MYSQL_PORT" -u root -e "CREATE DATABASE openvaas" >/dev/null 2>&1; do

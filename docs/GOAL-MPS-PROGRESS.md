@@ -280,7 +280,10 @@ M1 的九项全部完成。里程碑回归：`make vet` 干净；`make test`、`
      修法：SQLite 在写锁内复查版本，MySQL 把版本行的重复键当作"已应用"（D-30）。
      `TestConcurrentMigrations`（6 个副本同时迁移）SQLite 连跑 50 次、MySQL 连跑 20 次通过。
 - 另有一处是测试自身的问题：`TestWorkerHTTPMetrics` 在首个心跳之前读指标，改成轮询 10 秒。
-- 脚本自身的两处（拓扑脚本第一版没带 compose 的默认 AK 变量，签名不匹配；同机两个 worker 抢同一个监听端口）。
+- 脚本自身的三处：拓扑脚本第一版没带 compose 的默认 AK 变量（签名不匹配）；同机两个 worker 抢同一个监听端口；
+  两个脚本收尾时"发信号后立刻删数据目录"——mysqld 在关闭途中发现重做日志没了，会卡在 InnoDB 的关闭检查点上
+  永远不退出（`sample` 确认）。改为先等服务退出（超时再强杀）再删目录，并在启动前检查端口是否已被占用
+  （否则残留的服务器会顶替临时实例、测试悄悄跑在旧库上）；两个实例并排时关掉 X 协议端口（33060）。
 - 回归：`make vet` 干净；`make test` / `make test-minio` / `make test-redis` / `make test-mysql` 四轨各 18 包全绿；
   `make sdk-smoke` 4/4。
 

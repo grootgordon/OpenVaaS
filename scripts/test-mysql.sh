@@ -33,14 +33,49 @@ DATA="$(mktemp -d "${TMPDIR:-/tmp}/openvaas-mysql.XXXXXX")"
 SOCK="$DATA/mysql.sock"
 LOG="$DATA/mysqld.log"
 
+# alive reports whether a process still runs (a zombie does not count).
+alive() {
+    state="$(ps -o stat= -p "$1" 2>/dev/null)" || return 1
+    case "$state" in
+        Z*) return 1 ;;
+    esac
+    return 0
+}
+
+# stop ends a background process and waits until it is gone. Waiting
+# matters: a mysqld whose data directory disappears while it is shutting
+# down never finishes — InnoDB retries the shutdown checkpoint forever.
+stop() {
+    kill "$1" 2>/dev/null || true
+    i=0
+    while alive "$1" && [ "$i" -lt 300 ]; do
+        i=$((i + 1))
+        sleep 0.1
+    done
+    if alive "$1"; then
+        echo "process $1 did not stop; killing it" >&2
+        kill -9 "$1" 2>/dev/null || true
+        sleep 1
+    fi
+}
+
 cleanup() {
-    [ -n "${MYSQLD_PID:-}" ] && kill "$MYSQLD_PID" 2>/dev/null || true
+    if [ -n "${MYSQLD_PID:-}" ]; then
+        stop "$MYSQLD_PID"
+    fi
     rm -rf "$DATA"
 }
 trap cleanup EXIT INT TERM
 
 if ! command -v "$MYSQLD_BIN" >/dev/null 2>&1; then
     echo "mysqld not found (set MYSQLD_BIN or OPENVAAS_TEST_MYSQL_DSN)" >&2
+    exit 1
+fi
+# A server left on the port would answer the readiness probe below and
+# the tests would silently run against it instead of the scratch server.
+if mysql --no-defaults -h 127.0.0.1 -P "$PORT" -u root -e "SELECT 1" >/dev/null 2>&1; then
+    echo "a MySQL server already listens on 127.0.0.1:$PORT" >&2
+    echo "(set OPENVAAS_TEST_MYSQL_PORT to another port, or OPENVAAS_TEST_MYSQL_DSN to use that server)" >&2
     exit 1
 fi
 
@@ -52,9 +87,11 @@ mkdir -p "$DATA/data"
 }
 
 echo "starting mysqld on 127.0.0.1:$PORT"
+# --mysqlx=0: the X protocol port (33060) is the same for every instance
+# on the host, so two servers side by side would fight over it.
 "$MYSQLD_BIN" --no-defaults $MYSQLD_ARGS \
     --datadir="$DATA/data" \
-    --bind-address=127.0.0.1 --port="$PORT" --socket="$SOCK" \
+    --bind-address=127.0.0.1 --port="$PORT" --socket="$SOCK" --mysqlx=0 \
     --log-error="$LOG" &
 MYSQLD_PID=$!
 
