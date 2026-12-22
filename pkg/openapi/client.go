@@ -193,7 +193,11 @@ func (c *Client) DoInto(ctx context.Context, action string, params map[string]an
 			e.Code = "InternalError"
 			e.Message = strings.TrimSpace(string(body))
 		}
-		return &Error{Code: e.Code, Message: e.Message, HTTPStatus: resp.StatusCode, Retryable: resp.StatusCode >= 500 || resp.StatusCode == 429}
+		apiErr := &Error{Code: e.Code, Message: e.Message, HTTPStatus: resp.StatusCode, Retryable: resp.StatusCode >= 500 || resp.StatusCode == 429}
+		if secs, convErr := strconv.Atoi(resp.Header.Get("Retry-After")); convErr == nil && secs > 0 {
+			apiErr.RetryAfter = secs
+		}
+		return apiErr
 	}
 	if out == nil {
 		return nil

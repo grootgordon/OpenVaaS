@@ -6,7 +6,9 @@ package openapi
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"time"
 )
 
 // Error is an OpenAPI error. It is serialized as
@@ -17,6 +19,9 @@ type Error struct {
 	HTTPStatus int    `json:"-"`
 	// Retryable hints to clients that the request may succeed if retried.
 	Retryable bool `json:"-"`
+	// RetryAfter is sent as the Retry-After header (whole seconds) when
+	// the caller should wait before retrying.
+	RetryAfter int `json:"-"`
 }
 
 func (e *Error) Error() string { return e.Code + ": " + e.Message }
@@ -55,6 +60,18 @@ func Conflict(code, format string, args ...any) *Error {
 func Throttling(format string, args ...any) *Error {
 	e := NewError("Throttling", http.StatusTooManyRequests, format, args...)
 	e.Retryable = true
+	return e
+}
+
+// ThrottlingAfter is the rate limit error: 429 with a Retry-After header of
+// at least one second.
+func ThrottlingAfter(retryAfter time.Duration) *Error {
+	secs := int(math.Ceil(retryAfter.Seconds()))
+	if secs < 1 {
+		secs = 1
+	}
+	e := Throttling("The request was throttled. Retry after %d seconds.", secs)
+	e.RetryAfter = secs
 	return e
 }
 

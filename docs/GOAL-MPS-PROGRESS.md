@@ -37,7 +37,7 @@
 - [x] M1.2 MySQL 驱动选择与双迁移脚本 + 构建期 SQL 检查（G-37/G-45）**（真实服务器验证待办 T-2）**
 - [x] M1.3 Redis 队列分发：分发器/回收器/对账/降级恢复/worker 心跳登记/能力类队列配置（G-43/G-46，7.3–7.6）
 - [x] M1.4 桶按租户命名空间 + RegisterBucket 套件 + 隔离漏洞修复（G-30/G-31）
-- [ ] M1.5 限流（429 Throttling + Retry-After）与审计（DescribeOperationLogs）（G-04）
+- [x] M1.5 限流（429 Throttling + Retry-After）与审计（DescribeOperationLogs）（G-04）
 - [ ] M1.6 43 个动作类型化 + 生成器（OpenAPI、Markdown、TS 类型、四语言 SDK、契约快照）（G-05/G-19）
 - [ ] M1.7 AK 名称/范围/最后使用时间（G-02）
 - [ ] M1.8 作业超时 + 每路输出独立 State/Percent（G-32 部分）
@@ -155,6 +155,20 @@
 - 证据：`make test`（15 包）、MinIO 轨道 `internal/mps`、VOD 与 e2e 全绿（见提交记录）。
 - 范围外：VOD 建桶用的存储与 MPS 登记的是否同一后端（G-41，VOD 接入阶段）。
 
+### M1.5 限流与审计（2026-12-22）
+
+- 限流（`pkg/ratelimit`）：令牌桶，按"租户 × 动作"；服务账号单独一档（不占租户额度），root 不限；
+  超限 429 `Throttling` + `Retry-After`（客户端库会解析该响应头）。桶在 Redis（queue 模式，Lua 脚本单键
+  原子更新，多副本共享）或进程内（db 模式）；限流器不可用时放行并告警。默认 50/100 与 200/400，可按动作覆盖。
+- Nonce：queue 模式下放 Redis（SET NX），多副本共享防重放窗口；Redis 不可达退回进程内。
+- 审计（`pkg/audit`）：网关钩子记录每次带 Action 的调用（时间、租户、AK、角色、动作、来源 IP、RequestId、
+  状态码、错误码、耗时、参数摘要），后台批量写 `mps_operation_logs`（迁移 0004），缓冲满丢弃并计数；
+  参数摘要去掉协议公共参数、凭证整项打码；`DescribeOperationLogs` 租户看自己、root 看全部；保留期默认 30 天。
+- 测试：`pkg/ratelimit`（内存桶、Redis 桶、Gate 各档位与 fail open）、`pkg/audit`（摘要打码、查询与保留、
+  异步批量与排空）、`internal/mps`（429 与 Retry-After、服务账号档位、关闭限流、操作日志内容与隔离、
+  两副本共享 Nonce 与限流额度）。Redis 相关用例在 `make test-redis` 下跑。
+- 证据：`make vet` 干净；`make test`、`make test-minio`、`make test-redis` 三轨全绿（见提交记录）。
+- 范围外：VOD 侧的操作日志（VOD 接入阶段）、限流配额的管理接口、审计日志导出。
 ### 待办
 
 - **T-1**：compose 容器端到端验证（需要能跑容器的机器；本机 podman 的 vfkit 在 macOS 12.7.6 上报

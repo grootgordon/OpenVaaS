@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -71,6 +72,32 @@ func Open(cfg Config) (redis.UniversalClient, error) {
 	default:
 		return nil, fmt.Errorf("redisx: unknown mode %q (want %s or %s)", cfg.Mode, ModeStandalone, ModeCluster)
 	}
+}
+
+// NonceStore is an openapi.NonceStore backed by Redis, so that API replicas
+// share one replay window. When Redis cannot be reached it falls back to an
+// in-process store: replay protection is then per replica, but the API
+// stays available (the same trade-off as the queue's degraded mode).
+type NonceStore struct {
+	c        redis.UniversalClient
+	prefix   string
+	fallback *openapi.MemoryNonceStore
+}
+
+func NewNonceStore(c redis.UniversalClient, prefix string) *NonceStore {
+	if prefix == "" {
+		prefix = "openvaas:nonce:"
+	}
+	return &NonceStore{c: c, prefix: prefix, fallback: openapi.NewMemoryNonceStore()}
+}
+
+// CheckAndSet records the nonce and reports whether it was already used.
+func (s *NonceStore) CheckAndSet(ctx context.Context, nonce string, ttl time.Duration) (bool, error) {
+	set, err := s.c.SetNX(ctx, s.prefix+nonce, 1, ttl).Result()
+	if err != nil {
+		return s.fallback.CheckAndSet(ctx, nonce, ttl)
+	}
+	return !set, nil
 }
 
 // Ping checks connectivity with a short deadline.

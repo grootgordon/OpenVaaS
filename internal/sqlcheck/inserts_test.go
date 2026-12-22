@@ -18,14 +18,18 @@ import (
 
 var (
 	reColumnConst = regexp.MustCompile("(?s)(?:const|var)\\s+(\\w+)\\s*=\\s*`([^`]*)`")
-	reInsert      = regexp.MustCompile(`(?is)INSERT\s+INTO\s+([A-Za-z_]\w*|%s)\s*\(([^)]*)\)\s*VALUES`)
-	reInsertAny   = regexp.MustCompile(`(?i)INSERT\s+INTO\s`)
-	reConstRef    = regexp.MustCompile("^`\\s*\\+\\s*(\\w+)\\s*\\+\\s*`$")
+	// The table may be a literal name, the "%s" of a fmt.Sprintf, or a
+	// backtick expression such as `+s.table+`.
+	reInsert    = regexp.MustCompile("(?is)INSERT\\s+INTO\\s+([A-Za-z_]\\w*|%s|`[^`]*`)\\s*\\(([^)]*)\\)\\s*VALUES")
+	reInsertAny = regexp.MustCompile(`(?i)INSERT\s+INTO\s`)
+	reConstRef  = regexp.MustCompile("^`\\s*\\+\\s*(\\w+)\\s*\\+\\s*`$")
 )
 
 // insertSources maps a package directory to the MySQL schema its INSERT
 // statements write to.
 var insertSources = []struct{ dir, schema string }{
+	// The audit sink builds its table name with a prefix ("%s").
+	{"pkg/audit", "internal/mps/migrations-mysql"},
 	{"internal/mps", "internal/mps/migrations-mysql"},
 	{"internal/vod", "internal/vod/migrations-mysql"},
 	{"pkg/identity", "pkg/identity/migrations-mysql"},
@@ -61,6 +65,9 @@ func TestMySQLInsertsCoverRequiredColumns(t *testing.T) {
 				}
 				for _, m := range reInsert.FindAllStringSubmatchIndex(text, -1) {
 					tableName := strings.ToLower(text[m[2]:m[3]])
+					if strings.HasPrefix(tableName, "`") {
+						tableName = "%s" // built in code: resolve by the columns
+					}
 					cols, err := expandColumns(text[m[4]:m[5]], consts)
 					if err != nil {
 						t.Errorf("%s: INSERT INTO %s: %v", loc, tableName, err)

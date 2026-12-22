@@ -66,7 +66,11 @@ type testEnv struct {
 // testMasterKey is a 32 byte key for the secret box used by the tests.
 const testMasterKey = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 
-func newTestMPS(t *testing.T) *testEnv {
+func newTestMPS(t *testing.T) *testEnv { return newTunedMPS(t, nil) }
+
+// newTunedMPS is newTestMPS with a hook to adjust the configuration
+// (rate limits, audit, ...) before the server starts.
+func newTunedMPS(t *testing.T, tune func(*Config)) *testEnv {
 	t.Helper()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg not installed")
@@ -92,6 +96,9 @@ func newTestMPS(t *testing.T) *testEnv {
 	cfg.Worker.Concurrency = 2
 	cfg.Worker.PollInterval = 100 * time.Millisecond
 	cfg.Callback.Interval = 100 * time.Millisecond
+	if tune != nil {
+		tune(&cfg)
+	}
 	srv, err := New(cfg, testLogger())
 	if err != nil {
 		t.Fatalf("New: %v", err)

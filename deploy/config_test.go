@@ -65,6 +65,12 @@ func TestContainerConfigs(t *testing.T) {
 	if mc.Worker.Capability.LabelEnv == "" || mc.Worker.Capability.DefaultClass != "default" {
 		t.Errorf("mps worker capability = %+v", mc.Worker.Capability)
 	}
+	if !mc.RateLimit.Enabled || mc.RateLimit.User.QPS <= 0 || mc.RateLimit.Service.QPS <= 0 {
+		t.Errorf("mps ratelimit = %+v", mc.RateLimit)
+	}
+	if !mc.Audit.Enabled || mc.Audit.Retention <= 0 {
+		t.Errorf("mps audit = %+v", mc.Audit)
+	}
 
 	// Queue dispatch is one variable, and the Redis address is injected.
 	t.Setenv("OPENVAAS_DISPATCH_MODE", "queue")

@@ -101,3 +101,21 @@ callback:
   timeout: 10s
   max_attempts: 5
   interval: 1s
+
+# Rate limit per tenant and action (429 Throttling with Retry-After). In
+# queue mode the buckets live in Redis and are shared by all API replicas;
+# otherwise each process keeps its own.
+ratelimit:
+  enabled: true
+  user: {qps: 50, burst: 100}       # per tenant and action
+  service: {qps: 200, burst: 400}   # per service account and action
+  # actions:                        # per action overrides of the user limit
+  #   SubmitJobs: {qps: 20, burst: 40}
+
+# Operation logs: one entry per API call, queryable with
+# DescribeOperationLogs (a tenant sees its own, root sees all).
+audit:
+  enabled: true
+  retention: 720h
+  buffer: 4096
+  flush_interval: 1s

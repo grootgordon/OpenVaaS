@@ -19,15 +19,18 @@ import (
 	"sync"
 	"time"
 
+	"github.com/grootgordon/OpenVaaS/pkg/audit"
 	"github.com/grootgordon/OpenVaaS/pkg/db"
 	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
 	"github.com/grootgordon/OpenVaaS/pkg/httpx"
 	"github.com/grootgordon/OpenVaaS/pkg/identity"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/ratelimit"
 	"github.com/grootgordon/OpenVaaS/pkg/redisx"
 	"github.com/grootgordon/OpenVaaS/pkg/secret"
 	"github.com/grootgordon/OpenVaaS/pkg/storage"
 	"github.com/grootgordon/OpenVaaS/pkg/webhook"
+	"github.com/redis/go-redis/v9"
 )
 
 //go:embed migrations/*.sql
@@ -157,6 +160,10 @@ type Config struct {
 		// QueuePrefix is prepended to the capability class to form the
 		// Redis key of a queue.
 		QueuePrefix string `yaml:"queue_prefix"`
+		// NoncePrefix and RateLimitPrefix are the Redis key prefixes of
+		// the replay nonce store and the rate limiter (queue mode).
+		NoncePrefix     string `yaml:"nonce_prefix"`
+		RateLimitPrefix string `yaml:"ratelimit_prefix"`
 		// Interval is the dispatch round length.
 		Interval time.Duration `yaml:"interval"`
 		// ReconcileInterval is how often stale ids are re-enqueued.
@@ -195,6 +202,22 @@ type Config struct {
 		MaxAttempts int           `yaml:"max_attempts"`
 		Interval    time.Duration `yaml:"interval"`
 	} `yaml:"callback"`
+	// RateLimit limits calls per tenant and action (section 4.2). The
+	// limiter is shared through Redis in queue mode and in-process
+	// otherwise.
+	RateLimit struct {
+		Enabled bool                       `yaml:"enabled"`
+		User    ratelimit.Limit            `yaml:"user"`    // per tenant and action
+		Service ratelimit.Limit            `yaml:"service"` // per service account and action
+		Actions map[string]ratelimit.Limit `yaml:"actions"` // per action overrides of the user limit
+	} `yaml:"ratelimit"`
+	// Audit records every API call (section 4.2).
+	Audit struct {
+		Enabled       bool          `yaml:"enabled"`
+		Retention     time.Duration `yaml:"retention"`
+		Buffer        int           `yaml:"buffer"`
+		FlushInterval time.Duration `yaml:"flush_interval"`
+	} `yaml:"audit"`
 }
 
 // DefaultConfig returns a configuration that runs on a single machine with
@@ -231,6 +254,13 @@ func DefaultConfig(dataDir string) Config {
 	c.Callback.Timeout = 10 * time.Second
 	c.Callback.MaxAttempts = 5
 	c.Callback.Interval = time.Second
+	c.RateLimit.Enabled = true
+	c.RateLimit.User = ratelimit.Limit{QPS: 50, Burst: 100}
+	c.RateLimit.Service = ratelimit.Limit{QPS: 200, Burst: 400}
+	c.Audit.Enabled = true
+	c.Audit.Retention = 30 * 24 * time.Hour
+	c.Audit.Buffer = 4096
+	c.Audit.FlushInterval = time.Second
 	return c
 }
 
@@ -276,6 +306,21 @@ func (c *Config) applyDefaults() {
 		c.Dispatch.Mode = DispatchModeDB
 	}
 	c.Worker.Capability.applyDefaults()
+	if c.RateLimit.User.QPS <= 0 {
+		c.RateLimit.User = ratelimit.Limit{QPS: 50, Burst: 100}
+	}
+	if c.RateLimit.Service.QPS <= 0 {
+		c.RateLimit.Service = ratelimit.Limit{QPS: 200, Burst: 400}
+	}
+	if c.Audit.Retention <= 0 {
+		c.Audit.Retention = 30 * 24 * time.Hour
+	}
+	if c.Audit.Buffer <= 0 {
+		c.Audit.Buffer = 4096
+	}
+	if c.Audit.FlushInterval <= 0 {
+		c.Audit.FlushInterval = time.Second
+	}
 	if c.Storage.Stores == nil {
 		c.Storage.Stores = map[string]storage.StoreConfig{}
 	}
@@ -309,6 +354,8 @@ type Server struct {
 	wf       *WorkflowRunner
 	queue    JobQueue
 	dispatch *Dispatcher
+	auditor  *audit.Logger
+	auditDB  *audit.SQLSink
 	http     *http.Server
 
 	bgCancel context.CancelFunc
@@ -399,8 +446,10 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 	}
 
 	// Queue dispatch: one Redis client per process, shared by the
-	// dispatcher (control plane) and the workers it may embed.
+	// dispatcher (control plane), the workers it may embed, the nonce
+	// store and the rate limiter.
 	var queue JobQueue
+	var redisClient redis.UniversalClient
 	if strings.EqualFold(cfg.Dispatch.Mode, DispatchModeQueue) {
 		client, err := redisx.Open(cfg.Dispatch.Redis)
 		if err != nil {
@@ -410,12 +459,38 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 			}
 			return nil, fmt.Errorf("mps: dispatch: %w", err)
 		}
+		redisClient = client
 		queue = NewRedisJobQueue(client, cfg.Dispatch.QueuePrefix)
+		api.Nonces = redisx.NewNonceStore(client, cfg.Dispatch.NoncePrefix)
+	}
+	if cfg.RateLimit.Enabled {
+		var limiter ratelimit.Limiter = ratelimit.NewMemory()
+		if redisClient != nil {
+			limiter = ratelimit.NewRedis(redisClient, cfg.Dispatch.RateLimitPrefix)
+		}
+		gate := &ratelimit.Gate{
+			Limiter: limiter, User: cfg.RateLimit.User, Service: cfg.RateLimit.Service, Actions: cfg.RateLimit.Actions,
+			OnError: func(err error) {
+				logger.Warn("mps: rate limiter unavailable, allowing calls", "error", err)
+				metrics.Inc("openvaas_mps_ratelimit_errors_total", "Rate limiter failures (calls were allowed)", 1)
+			},
+		}
+		api.RateLimit = func(ctx context.Context, req *openapi.Request) (time.Duration, bool) {
+			return gate.Allow(ctx, req.TenantID(), req.Principal.AccessKeyID, req.Principal.Role, req.Action)
+		}
+	}
+	var auditor *audit.Logger
+	var auditDB *audit.SQLSink
+	if cfg.Audit.Enabled {
+		auditDB = audit.NewSQLSink(d, "mps_")
+		auditor = audit.NewLogger(auditDB, cfg.Audit.Buffer, cfg.Audit.FlushInterval, 200, logger)
+		api.Audit = auditor.Record
+		audit.RegisterActions(api, auditDB)
 	}
 
 	s := &Server{
 		cfg: cfg, logger: logger, db: d, identDB: identDB, stores: stores, box: box, ident: ident, store: store, svc: svc,
-		api: api, metrics: metrics, queue: queue,
+		api: api, metrics: metrics, queue: queue, auditor: auditor, auditDB: auditDB,
 		worker: NewWorker(WorkerConfig{
 			ID: cfg.Worker.ID, WorkDir: cfg.FFmpeg.WorkDir, Concurrency: cfg.Worker.Concurrency,
 			PollInterval: cfg.Worker.PollInterval, LeaseDuration: cfg.Worker.LeaseDuration, MaxAttempts: cfg.Worker.MaxAttempts,
@@ -592,6 +667,10 @@ func (s *Server) StartBackground(ctx context.Context) {
 	if s.cfg.HasRole(RoleReaper) {
 		loop("reaper", s.reapLoop)
 	}
+	if s.auditor != nil {
+		// Every API replica writes its own operation logs.
+		loop("audit", s.auditor.Run)
+	}
 	if s.cfg.Worker.Enabled {
 		loop("worker", func(ctx context.Context) {
 			if err := s.worker.Run(ctx); err != nil {
@@ -634,6 +713,17 @@ func (s *Server) reapLoop(ctx context.Context) {
 				}
 			} else if n > 0 {
 				s.logger.Info("mps: removed stale worker registrations", "count", n)
+			}
+			// Operation logs older than the retention period.
+			if s.auditDB != nil {
+				cutoff := time.Now().Add(-s.cfg.Audit.Retention)
+				if n, err := s.auditDB.DeleteBefore(ctx, cutoff); err != nil {
+					if ctx.Err() == nil {
+						s.logger.Warn("mps: operation log cleanup failed", "error", err)
+					}
+				} else if n > 0 {
+					s.logger.Info("mps: removed expired operation logs", "count", n)
+				}
 			}
 		}
 	}

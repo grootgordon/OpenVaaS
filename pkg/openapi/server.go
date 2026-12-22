@@ -123,6 +123,22 @@ func IsCommonParam(name string) bool {
 	return false
 }
 
+// AuditRecord describes one API call for the operation log.
+type AuditRecord struct {
+	Time        time.Time
+	RequestID   string
+	Action      string
+	Version     string
+	TenantID    int64 // the tenant the call acted on
+	AccessKeyID string
+	Role        Role
+	ClientIP    string
+	Status      int
+	Code        string // the error code of a failed call
+	Duration    time.Duration
+	Params      url.Values
+}
+
 // Server routes RPC actions, authenticates requests and formats responses.
 type Server struct {
 	Service      string
@@ -135,6 +151,13 @@ type Server struct {
 	Now          func() time.Time
 	// OnAction is called after every action with its outcome (metrics hook).
 	OnAction func(action string, status int, dur time.Duration)
+	// RateLimit, when set, is consulted after authentication and before
+	// the action runs. It reports whether the call is allowed and, when
+	// it is not, how long the caller should wait (sent as Retry-After).
+	RateLimit func(ctx context.Context, req *Request) (retryAfter time.Duration, allowed bool)
+	// Audit, when set, receives a record of every call that named an
+	// action, successful or not.
+	Audit func(rec AuditRecord)
 
 	mu      sync.RWMutex
 	actions map[string]Action
@@ -208,29 +231,29 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Request-Id", requestID)
 
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
-		s.fail(w, r, requestID, start, "", &Error{Code: "MethodNotAllowed", Message: "Only GET and POST are supported", HTTPStatus: http.StatusMethodNotAllowed})
+		s.fail(w, r, requestID, start, "", Principal{}, nil, &Error{Code: "MethodNotAllowed", Message: "Only GET and POST are supported", HTTPStatus: http.StatusMethodNotAllowed})
 		return
 	}
 	if s.MaxBodyBytes > 0 {
 		r.Body = http.MaxBytesReader(w, r.Body, s.MaxBodyBytes)
 	}
 	if err := r.ParseForm(); err != nil {
-		s.fail(w, r, requestID, start, "", InvalidParameter("failed to parse request parameters: %v", err))
+		s.fail(w, r, requestID, start, "", Principal{}, nil, InvalidParameter("failed to parse request parameters: %v", err))
 		return
 	}
 	params := url.Values(r.Form)
 	action := r.Form.Get("Action")
 	if action == "" {
-		s.fail(w, r, requestID, start, "", MissingParameter("Action"))
+		s.fail(w, r, requestID, start, "", Principal{}, params, MissingParameter("Action"))
 		return
 	}
 	a, ok := s.lookup(action)
 	if !ok {
-		s.fail(w, r, requestID, start, action, ErrInvalidAction(action))
+		s.fail(w, r, requestID, start, action, Principal{}, params, ErrInvalidAction(action))
 		return
 	}
 	if v := r.Form.Get("Version"); v != "" && v != a.Version && v != s.Version {
-		s.fail(w, r, requestID, start, action, ErrInvalidVersion(v))
+		s.fail(w, r, requestID, start, action, Principal{}, params, ErrInvalidVersion(v))
 		return
 	}
 
@@ -239,15 +262,15 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		var err error
 		principal, err = s.authenticate(r, params)
 		if err != nil {
-			s.fail(w, r, requestID, start, action, AsError(err))
+			s.fail(w, r, requestID, start, action, Principal{}, params, AsError(err))
 			return
 		}
 		if !a.Auth.allows(principal.Role) {
-			s.fail(w, r, requestID, start, action, Forbidden("Action %s requires %s identity", action, a.Auth))
+			s.fail(w, r, requestID, start, action, principal, params, Forbidden("Action %s requires %s identity", action, a.Auth))
 			return
 		}
 		if principal.Status != "" && principal.Status != "Active" {
-			s.fail(w, r, requestID, start, action, ErrTenantDisabled())
+			s.fail(w, r, requestID, start, action, principal, params, ErrTenantDisabled())
 			return
 		}
 	}
@@ -263,17 +286,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := context.WithValue(r.Context(), requestIDKey, requestID)
 
+	if s.RateLimit != nil && a.Auth != AuthNone {
+		if retryAfter, allowed := s.RateLimit(ctx, req); !allowed {
+			s.fail(w, r, requestID, start, action, principal, params, ThrottlingAfter(retryAfter))
+			return
+		}
+	}
+
 	result, err := s.invoke(ctx, a, req)
 	if err != nil {
-		s.fail(w, r, requestID, start, action, AsError(err))
+		s.fail(w, r, requestID, start, action, principal, params, AsError(err))
 		return
 	}
 	status := http.StatusOK
 	WriteJSON(w, status, requestID, result)
 	s.log(r, requestID, action, status, start, principal, "")
-	if s.OnAction != nil {
-		s.OnAction(action, status, s.now().Sub(start))
-	}
+	s.after(r, requestID, a.Version, action, principal, req.TenantID(), status, "", start, params)
 }
 
 func (s *Server) invoke(ctx context.Context, a Action, req *Request) (result any, err error) {
@@ -349,15 +377,35 @@ func (s *Server) authenticate(r *http.Request, params map[string][]string) (Prin
 	return principal, nil
 }
 
-func (s *Server) fail(w http.ResponseWriter, r *http.Request, requestID string, start time.Time, action string, e *Error) {
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, requestID string, start time.Time, action string, p Principal, params url.Values, e *Error) {
 	status := e.HTTPStatus
 	if status == 0 {
 		status = http.StatusInternalServerError
 	}
+	if e.RetryAfter > 0 {
+		w.Header().Set("Retry-After", strconv.Itoa(e.RetryAfter))
+	}
 	WriteJSON(w, status, requestID, e)
-	s.log(r, requestID, action, status, start, Principal{}, e.Code)
+	s.log(r, requestID, action, status, start, p, e.Code)
+	var tenantID int64
+	if p.AccessKeyID != "" {
+		tenantID = (&Request{Principal: p, Params: params}).TenantID()
+	}
+	s.after(r, requestID, "", action, p, tenantID, status, e.Code, start, params)
+}
+
+// after runs the metrics and audit hooks of a finished call.
+func (s *Server) after(r *http.Request, requestID, version, action string, p Principal, tenantID int64, status int, code string, start time.Time, params url.Values) {
+	dur := s.now().Sub(start)
 	if s.OnAction != nil {
-		s.OnAction(action, status, s.now().Sub(start))
+		s.OnAction(action, status, dur)
+	}
+	if s.Audit != nil && action != "" {
+		s.Audit(AuditRecord{
+			Time: s.now(), RequestID: requestID, Action: action, Version: version,
+			TenantID: tenantID, AccessKeyID: p.AccessKeyID, Role: p.Role, ClientIP: ClientIP(r),
+			Status: status, Code: code, Duration: dur, Params: params,
+		})
 	}
 }
 
