@@ -126,13 +126,17 @@ class MpsClient(Client):
         """Lists watermark templates."""
         return self.call("ListWatermarkTemplate", {"PageNo": page_no, "PageSize": page_size}, **extra)
 
-    def query_job(self, job_id=None, **extra):
-        """Queries one job."""
-        return self.call("QueryJob", {"JobId": job_id}, **extra)
+    def list_workers(self, **extra):
+        """Lists the workers that are online and their load."""
+        return self.call("ListWorkers", {}, **extra)
 
-    def query_job_list(self, job_ids=None, **extra):
+    def query_job(self, job_id=None, include_ffmpeg_log=None, **extra):
+        """Queries one job."""
+        return self.call("QueryJob", {"JobId": job_id, "IncludeFfmpegLog": include_ffmpeg_log}, **extra)
+
+    def query_job_list(self, job_ids=None, include_ffmpeg_log=None, **extra):
         """Queries jobs by id."""
-        return self.call("QueryJobList", {"JobIds": job_ids}, **extra)
+        return self.call("QueryJobList", {"JobIds": job_ids, "IncludeFfmpegLog": include_ffmpeg_log}, **extra)
 
     def query_media_workflow_job(self, run_ids=None, **extra):
         """Queries workflow executions by run id."""

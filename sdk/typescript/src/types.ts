@@ -305,6 +305,8 @@ export interface Job {
   CreateTime: string;
   StartTime?: string | null;
   FinishTime?: string | null;
+  /** FfmpegLog is the tail of ffmpeg's output of the latest attempt; it is only filled when the caller asks for it (IncludeFfmpegLog). */
+  FfmpegLog?: string;
 }
 
 export interface MediaWorkflow {
@@ -540,6 +542,27 @@ export interface WatermarkTemplate {
   CreateTime: string;
   /** UpdateTime is when the template was last changed. */
   UpdateTime: string;
+}
+
+export interface WorkerInfo {
+  /** WorkerId is the worker's id. */
+  WorkerId: string;
+  /** CapabilityClass is the class of queue it takes jobs from. */
+  CapabilityClass: string;
+  /** GpuSpec is the GPU spec of a GPU worker, empty otherwise. */
+  GpuSpec?: string;
+  /** Concurrency is the number of jobs it runs in parallel. */
+  Concurrency: number;
+  /** Running is how many jobs it is running right now. */
+  Running: number;
+  /** Status is Normal, Draining or Drained. */
+  Status: string;
+  /** Version is the worker's version string. */
+  Version?: string;
+  /** StartedAt is when the worker started. */
+  StartedAt: string;
+  /** LastHeartbeatAt is its latest heartbeat. */
+  LastHeartbeatAt: string;
 }
 
 export interface WorkflowExecution {
@@ -885,9 +908,19 @@ export interface ListWatermarkTemplateResponse {
   PageSize: number;
 }
 
+export interface ListWorkersRequest {
+}
+
+export interface ListWorkersResponse {
+  WorkerList?: WorkerInfo[];
+  Total: number;
+}
+
 export interface QueryJobRequest {
   /** JobId is the job to return. */
   JobId: string;
+  /** IncludeFfmpegLog adds FfmpegLog, the tail of ffmpeg's output of the latest attempt. */
+  IncludeFfmpegLog?: boolean;
 }
 
 export interface QueryJobResponse {
@@ -897,6 +930,8 @@ export interface QueryJobResponse {
 export interface QueryJobListRequest {
   /** JobIds are the job ids. Pass them as `JobIds.1`, `JobIds.2`, ... or as one comma separated value. */
   JobIds: string[];
+  /** IncludeFfmpegLog adds FfmpegLog to every job returned. */
+  IncludeFfmpegLog?: boolean;
 }
 
 export interface QueryJobListResponse {
@@ -1277,6 +1312,7 @@ export interface Actions {
   ListSnapshotTemplate: { request: ListSnapshotTemplateRequest; response: ListSnapshotTemplateResponse };
   ListTranscodeTemplate: { request: ListTranscodeTemplateRequest; response: ListTranscodeTemplateResponse };
   ListWatermarkTemplate: { request: ListWatermarkTemplateRequest; response: ListWatermarkTemplateResponse };
+  ListWorkers: { request: ListWorkersRequest; response: ListWorkersResponse };
   QueryJob: { request: QueryJobRequest; response: QueryJobResponse };
   QueryJobList: { request: QueryJobListRequest; response: QueryJobListResponse };
   QueryMediaWorkflowJob: { request: QueryMediaWorkflowJobRequest; response: QueryMediaWorkflowJobResponse };

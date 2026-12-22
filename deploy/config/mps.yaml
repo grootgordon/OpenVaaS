@@ -86,6 +86,7 @@ worker:
   lease_duration: 30s
   max_attempts: 3
   job_timeout: 6h      # a job that runs longer is stopped and fails with JobTimeout
+  listen: "${OPENVAAS_WORKER_LISTEN:-:8091}"   # metrics and health of the worker process
   fallback_poll_interval: 2s     # database polling while the queue is unreachable
   heartbeat_interval: 10s
   # Capability class from container labels: the platform injects the label

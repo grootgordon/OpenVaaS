@@ -153,6 +153,8 @@ type QueryJobListRequest struct {
 	// JobIds are the job ids. Pass them as `JobIds.1`, `JobIds.2`, ... or
 	// as one comma separated value.
 	JobIds []string `json:"JobIds" validate:"required" wire:"indexed"`
+	// IncludeFfmpegLog adds FfmpegLog to every job returned.
+	IncludeFfmpegLog bool `json:"IncludeFfmpegLog"`
 }
 
 // QueryJobListResponse lists the jobs that exist and belong to the tenant.
@@ -164,6 +166,9 @@ type QueryJobListResponse struct {
 type QueryJobRequest struct {
 	// JobId is the job to return.
 	JobId string `json:"JobId" validate:"required"`
+	// IncludeFfmpegLog adds FfmpegLog, the tail of ffmpeg's output of the
+	// latest attempt.
+	IncludeFfmpegLog bool `json:"IncludeFfmpegLog"`
 }
 
 // QueryJobResponse is the job.
@@ -983,4 +988,38 @@ type ResendNotificationRequest struct {
 // ResendNotificationResponse is the record after it was queued again.
 type ResendNotificationResponse struct {
 	Notification NotificationInfo `json:"Notification"`
+}
+
+// ---------------------------------------------------------------- workers
+
+// WorkerInfo is a worker as it registers itself.
+type WorkerInfo struct {
+	// WorkerId is the worker's id.
+	WorkerId string `json:"WorkerId"`
+	// CapabilityClass is the class of queue it takes jobs from.
+	CapabilityClass string `json:"CapabilityClass"`
+	// GpuSpec is the GPU spec of a GPU worker, empty otherwise.
+	GpuSpec string `json:"GpuSpec,omitempty"`
+	// Concurrency is the number of jobs it runs in parallel.
+	Concurrency int `json:"Concurrency"`
+	// Running is how many jobs it is running right now.
+	Running int `json:"Running"`
+	// Status is Normal, Draining or Drained.
+	Status string `json:"Status"`
+	// Version is the worker's version string.
+	Version string `json:"Version,omitempty"`
+	// StartedAt is when the worker started.
+	StartedAt time.Time `json:"StartedAt"`
+	// LastHeartbeatAt is its latest heartbeat.
+	LastHeartbeatAt time.Time `json:"LastHeartbeatAt"`
+}
+
+// ListWorkersRequest lists the workers that are online. It has no
+// parameters.
+type ListWorkersRequest struct{}
+
+// ListWorkersResponse lists the online workers and their load.
+type ListWorkersResponse struct {
+	WorkerList []WorkerInfo `json:"WorkerList"`
+	Total      int          `json:"Total"`
 }

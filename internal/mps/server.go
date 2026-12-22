@@ -198,7 +198,11 @@ type Config struct {
 		// JobTimeout bounds one attempt; a hung job is stopped and fails
 		// with JobTimeout. Zero disables the timeout.
 		JobTimeout time.Duration `yaml:"job_timeout"`
-		Version    string        `yaml:"version"`
+		// Listen is the address of the worker's own HTTP server (metrics
+		// and health). Only dedicated worker processes use it; a control
+		// plane with an embedded worker serves them on its own port.
+		Listen  string `yaml:"listen"`
+		Version string `yaml:"version"`
 	} `yaml:"worker"`
 	Callback struct {
 		Timeout     time.Duration `yaml:"timeout"`
@@ -254,6 +258,7 @@ func DefaultConfig(dataDir string) Config {
 	c.Worker.LeaseDuration = 30 * time.Second
 	c.Worker.MaxAttempts = 3
 	c.Worker.JobTimeout = 6 * time.Hour
+	c.Worker.Listen = ":8091"
 	c.Dispatch.Mode = DispatchModeDB
 	c.Callback.Timeout = 10 * time.Second
 	c.Callback.MaxAttempts = 5
@@ -362,6 +367,9 @@ type Server struct {
 	auditDB  *audit.SQLSink
 	http     *http.Server
 
+	workerHTTP     *http.Server
+	workerHTTPAddr string
+
 	bgCancel context.CancelFunc
 	bgWG     sync.WaitGroup
 }
@@ -433,6 +441,12 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 	svc := NewService(store, stores, box, logger)
 	svc.EndpointAllowlist = cfg.Storage.EndpointAllowlist
 	metrics := httpx.NewMetrics()
+	// Long jobs: buckets up to eight hours, so transcode durations do not
+	// all land in the overflow bucket.
+	longBuckets := []float64{0.5, 1, 2.5, 5, 10, 30, 60, 120, 300, 600, 1800, 3600, 7200, 14400, 28800}
+	metrics.Histogram("openvaas_mps_job_duration_seconds", "MPS job processing duration", longBuckets)
+	metrics.Histogram("openvaas_mps_job_phase_seconds", "Duration of one phase of a job", longBuckets)
+	metrics.Histogram("openvaas_mps_dispatch_latency_seconds", "Seconds from submission to the queue", longBuckets)
 
 	api := openapi.NewServer("MPS", APIVersion, ident)
 	api.Logger = logger
@@ -697,6 +711,8 @@ func (s *Server) reapLoop(ctx context.Context) {
 	defer t.Stop()
 	gc := time.NewTicker(time.Hour)
 	defer gc.Stop()
+	gauges := time.NewTicker(10 * time.Second)
+	defer gauges.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -711,6 +727,17 @@ func (s *Server) reapLoop(ctx context.Context) {
 			}
 			if requeued+failed+canceled > 0 {
 				s.logger.Warn("mps: recovered jobs with expired leases", "requeued", requeued, "failed", failed, "canceled", canceled)
+				s.metrics.Inc("openvaas_mps_lease_expired_total", "Jobs recovered after their worker's lease expired", float64(requeued), "outcome", "requeued")
+				s.metrics.Inc("openvaas_mps_lease_expired_total", "Jobs recovered after their worker's lease expired", float64(failed), "outcome", "failed")
+				s.metrics.Inc("openvaas_mps_lease_expired_total", "Jobs recovered after their worker's lease expired", float64(canceled), "outcome", "canceled")
+			}
+		case <-gauges.C:
+			// Queue depth by state: what an autoscaler watches together
+			// with the slot utilization.
+			if counts, err := s.store.JobStateCounts(ctx); err == nil {
+				for state, n := range counts {
+					s.metrics.Set("openvaas_mps_jobs", "Jobs by state", float64(n), "state", state)
+				}
 			}
 		case <-gc.C:
 			// Registry rows of workers that stopped reporting long ago are
@@ -737,9 +764,10 @@ func (s *Server) reapLoop(ctx context.Context) {
 	}
 }
 
-// StartWorkerOnly runs just the transcode worker. Dedicated worker
-// processes use this so that only one instance runs the control loops
-// (dispatcher, notifier, workflow runner, lease reaper).
+// StartWorkerOnly runs just the transcode worker, plus the worker's own
+// HTTP server (metrics and health) when worker.listen is set. Dedicated
+// worker processes use this so that only one instance runs the control
+// loops (dispatcher, notifier, workflow runner, lease reaper).
 func (s *Server) StartWorkerOnly(ctx context.Context) {
 	s.bgWG.Add(1)
 	go func() {
@@ -748,6 +776,44 @@ func (s *Server) StartWorkerOnly(ctx context.Context) {
 			s.logger.Error("mps: worker stopped", "error", err)
 		}
 	}()
+	if s.cfg.Worker.Listen != "" {
+		s.startWorkerHTTP()
+	}
+}
+
+// WorkerAddr is the address the worker's HTTP server listens on (empty
+// when it is not running).
+func (s *Server) WorkerAddr() string { return s.workerHTTPAddr }
+
+// startWorkerHTTP serves the worker's metrics and health on its own port.
+// It stays up while the worker drains and stops with StopBackground.
+func (s *Server) startWorkerHTTP() {
+	ln, err := net.Listen("tcp", s.cfg.Worker.Listen)
+	if err != nil {
+		s.logger.Error("mps: worker http server could not listen", "addr", s.cfg.Worker.Listen, "error", err)
+		return
+	}
+	mux := http.NewServeMux()
+	mux.Handle("/metrics", s.metrics.Handler())
+	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
+		if err := s.db.PingContext(r.Context()); err != nil {
+			http.Error(w, "database unavailable", http.StatusServiceUnavailable)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = fmt.Fprintf(w, `{"status":"ok","service":"mps-worker","worker_id":%q,"running":%d,"draining":%t}`,
+			s.cfg.Worker.ID, s.worker.running.Load(), s.worker.draining.Load())
+	})
+	s.workerHTTP = &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second}
+	s.workerHTTPAddr = ln.Addr().String()
+	s.bgWG.Add(1)
+	go func() {
+		defer s.bgWG.Done()
+		if err := s.workerHTTP.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			s.logger.Error("mps: worker http server stopped", "error", err)
+		}
+	}()
+	s.logger.Info("mps: worker http listening", "addr", s.workerHTTPAddr)
 }
 
 // Run starts background processing and serves HTTP until the context is
@@ -786,6 +852,12 @@ func (s *Server) Run(ctx context.Context) error {
 func (s *Server) StopBackground() {
 	if s.bgCancel != nil {
 		s.bgCancel()
+	}
+	if s.workerHTTP != nil {
+		shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_ = s.workerHTTP.Shutdown(shutCtx)
+		cancel()
+		s.workerHTTP = nil
 	}
 	s.bgWG.Wait()
 }

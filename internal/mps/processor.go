@@ -70,7 +70,8 @@ func (w *Worker) process(ctx context.Context, job *Job, report func(int)) (*JobR
 	if err := os.MkdirAll(filepath.Join(dir, "in"), 0o755); err != nil {
 		return nil, err
 	}
-	defer os.RemoveAll(dir)
+	// The directory is removed by runJob once the ffmpeg logs have been
+	// collected.
 
 	// Buckets resolve inside the job's tenant: a platform store for
 	// platform buckets, a client built from the tenant's own credentials
@@ -79,10 +80,12 @@ func (w *Worker) process(ctx context.Context, job *Job, report func(int)) (*JobR
 	if err != nil {
 		return nil, err
 	}
+	downloadStart := time.Now()
 	inputPath, err := w.downloadInput(ctx, inStore, inBucket.Name, job.Input.Object, filepath.Join(dir, "in"))
 	if err != nil {
 		return nil, err
 	}
+	w.observePhase(job, "download", downloadStart)
 	outBucketName := job.OutputBucket
 	if outBucketName == "" {
 		outBucketName = job.Input.Bucket
@@ -326,10 +329,12 @@ func (p *processor) logFile(name string) (*os.File, error) {
 // ---------------------------------------------------------------- transcode
 
 func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
+	probeStart := time.Now()
 	src, err := p.w.runner.Probe(ctx, p.inputPath)
 	if err != nil {
 		return nil, fmt.Errorf("probe input: %w", err)
 	}
+	p.w.observePhase(p.job, "probe", probeStart)
 	duration := src.Duration()
 
 	type item struct {
@@ -431,6 +436,7 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 			}
 			fmt.Fprintf(logf, "ffmpeg %s\n", strings.Join(args, " "))
 			frac := 0.0
+			transcodeStart := time.Now()
 			runErr := p.w.runner.Run(ctx, args, logf, func(secs float64) {
 				if duration <= 0 {
 					return
@@ -446,6 +452,7 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 				}
 			})
 			logf.Close()
+			p.w.observePhase(p.job, "transcode", transcodeStart)
 			if runErr != nil {
 				// Keep what the earlier outputs produced.
 				p.setOutput(it.index, StateFail, p.outputs[it.index].Percent)
@@ -457,6 +464,7 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 
 			var size int64
 			files := 0
+			uploadStart := time.Now()
 			for rel := range listFiles(outDir) {
 				if before[rel] {
 					continue
@@ -474,6 +482,7 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 				files++
 			}
 
+			p.w.observePhase(p.job, "upload", uploadStart)
 			res := o
 			res.State = StateSuccess
 			res.Percent = 100
@@ -811,10 +820,12 @@ func formatFloat(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) 
 // ---------------------------------------------------------------- info / analysis
 
 func (p *processor) mediaInfo(ctx context.Context) (*JobResult, error) {
+	start := time.Now()
 	pr, err := p.w.runner.Probe(ctx, p.inputPath)
 	if err != nil {
 		return nil, fmt.Errorf("probe input: %w", err)
 	}
+	p.w.observePhase(p.job, "probe", start)
 	p.report(100)
 	return &JobResult{MediaInfo: pr.ToMediaInfo()}, nil
 }
@@ -824,10 +835,12 @@ func (p *processor) analysis(ctx context.Context) (*JobResult, error) {
 	if p.job.AnalysisConfig != nil {
 		cfg = *p.job.AnalysisConfig
 	}
+	start := time.Now()
 	res, err := p.w.runner.Analyze(ctx, p.inputPath, cfg)
 	if err != nil {
 		return nil, err
 	}
+	p.w.observePhase(p.job, "analyze", start)
 	p.report(100)
 	return &JobResult{Analysis: res}, nil
 }

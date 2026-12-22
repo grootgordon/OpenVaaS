@@ -11,8 +11,16 @@ public class QueryJobListRequest {
     @Indexed
     public java.util.List<String> JobIds;
 
+    /** IncludeFfmpegLog adds FfmpegLog to every job returned. */
+    public boolean IncludeFfmpegLog;
+
     public QueryJobListRequest jobIds(java.util.List<String> value) {
         this.JobIds = value;
+        return this;
+    }
+
+    public QueryJobListRequest includeFfmpegLog(boolean value) {
+        this.IncludeFfmpegLog = value;
         return this;
     }
 

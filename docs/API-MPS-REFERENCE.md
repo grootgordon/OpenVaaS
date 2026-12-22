@@ -185,6 +185,7 @@ Queries one job.
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `JobId` | string | 是 | JobId is the job to return. |
+| `IncludeFfmpegLog` | boolean | 否 | IncludeFfmpegLog adds FfmpegLog, the tail of ffmpeg's output of the latest attempt. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -200,6 +201,7 @@ Queries jobs by id.
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `JobIds` | string[] | 是 | JobIds are the job ids. Pass them as `JobIds.1`, `JobIds.2`, ... or as one comma separated value. 以 `Name.1`、`Name.2` … 或一个逗号分隔的值传入。 |
+| `IncludeFfmpegLog` | boolean | 否 | IncludeFfmpegLog adds FfmpegLog to every job returned. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -385,6 +387,20 @@ Lists the job completion notification records of the user (newest first).
 | `Total` | integer |  |
 | `PageNo` | integer |  |
 | `PageSize` | integer |  |
+
+#### ListWorkers
+
+Lists the workers that are online and their load.
+
+身份：用户 / 服务账号 / root
+
+无参数。
+
+| 返回字段 | 类型 | 说明 |
+|---|---|---|
+| `RequestId` | string | 请求 ID，同时在 `X-Request-Id` 响应头里 |
+| `WorkerList` | WorkerInfo[] |  |
+| `Total` | integer |  |
 
 #### ResendNotification
 
@@ -1398,6 +1414,7 @@ Updates a media workflow.
 | `CreateTime` | time | 是 |  |
 | `StartTime` | time | null | 否 |  |
 | `FinishTime` | time | null | 否 |  |
+| `FfmpegLog` | string | 否 | FfmpegLog is the tail of ffmpeg's output of the latest attempt; it is only filled when the caller asks for it (IncludeFfmpegLog). |
 
 ### MediaWorkflow
 
@@ -1598,6 +1615,20 @@ Updates a media workflow.
 | `Status` | string | 是 | Status is the template status. |
 | `CreateTime` | time | 是 | CreateTime is when the template was created. |
 | `UpdateTime` | time | 是 | UpdateTime is when the template was last changed. |
+
+### WorkerInfo
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `WorkerId` | string | 是 | WorkerId is the worker's id. |
+| `CapabilityClass` | string | 是 | CapabilityClass is the class of queue it takes jobs from. |
+| `GpuSpec` | string | 否 | GpuSpec is the GPU spec of a GPU worker, empty otherwise. |
+| `Concurrency` | integer | 是 | Concurrency is the number of jobs it runs in parallel. |
+| `Running` | integer | 是 | Running is how many jobs it is running right now. |
+| `Status` | string | 是 | Status is Normal, Draining or Drained. |
+| `Version` | string | 否 | Version is the worker's version string. |
+| `StartedAt` | time | 是 | StartedAt is when the worker started. |
+| `LastHeartbeatAt` | time | 是 | LastHeartbeatAt is its latest heartbeat. |
 
 ### WorkflowExecution
 

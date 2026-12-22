@@ -43,6 +43,7 @@ API 版本：`2014-06-18`。请求方式：HTTP POST（表单参数）或 GET（
 | `ListTranscodeTemplate` | 用户 / 服务账号 / root | Lists transcode templates. |
 | `ListUsers` | root | Lists users. |
 | `ListWatermarkTemplate` | 用户 / 服务账号 / root | Lists watermark templates. |
+| `ListWorkers` | 用户 / 服务账号 / root | Lists the workers that are online and their load. |
 | `QueryJob` | 用户 / 服务账号 / root | Queries one job. |
 | `QueryJobList` | 用户 / 服务账号 / root | Queries jobs by id. |
 | `QueryMediaWorkflowJob` | 用户 / 服务账号 / root | Queries workflow executions by run id. |

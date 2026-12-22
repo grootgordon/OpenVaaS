@@ -330,6 +330,8 @@ type Job struct {
 	CreateTime          string          `json:"CreateTime"`
 	StartTime           *string         `json:"StartTime,omitempty"`
 	FinishTime          *string         `json:"FinishTime,omitempty"`
+	// FfmpegLog is the tail of ffmpeg's output of the latest attempt; it is only filled when the caller asks for it (IncludeFfmpegLog).
+	FfmpegLog string `json:"FfmpegLog,omitempty"`
 }
 
 // MediaWorkflow is part of the OpenMPS contract.
@@ -578,6 +580,28 @@ type WatermarkTemplate struct {
 	CreateTime string `json:"CreateTime"`
 	// UpdateTime is when the template was last changed.
 	UpdateTime string `json:"UpdateTime"`
+}
+
+// WorkerInfo is part of the OpenMPS contract.
+type WorkerInfo struct {
+	// WorkerId is the worker's id.
+	WorkerId string `json:"WorkerId"`
+	// CapabilityClass is the class of queue it takes jobs from.
+	CapabilityClass string `json:"CapabilityClass"`
+	// GpuSpec is the GPU spec of a GPU worker, empty otherwise.
+	GpuSpec string `json:"GpuSpec,omitempty"`
+	// Concurrency is the number of jobs it runs in parallel.
+	Concurrency int64 `json:"Concurrency"`
+	// Running is how many jobs it is running right now.
+	Running int64 `json:"Running"`
+	// Status is Normal, Draining or Drained.
+	Status string `json:"Status"`
+	// Version is the worker's version string.
+	Version string `json:"Version,omitempty"`
+	// StartedAt is when the worker started.
+	StartedAt string `json:"StartedAt"`
+	// LastHeartbeatAt is its latest heartbeat.
+	LastHeartbeatAt string `json:"LastHeartbeatAt"`
 }
 
 // WorkflowExecution is part of the OpenMPS contract.
@@ -976,10 +1000,22 @@ type ListWatermarkTemplateResponse struct {
 	PageSize              int64               `json:"PageSize"`
 }
 
+// ListWorkersRequest is part of the OpenMPS contract.
+type ListWorkersRequest struct {
+}
+
+// ListWorkersResponse is part of the OpenMPS contract.
+type ListWorkersResponse struct {
+	WorkerList []WorkerInfo `json:"WorkerList,omitempty"`
+	Total      int64        `json:"Total"`
+}
+
 // QueryJobRequest is part of the OpenMPS contract.
 type QueryJobRequest struct {
 	// JobId is the job to return.
 	JobId string `json:"JobId"`
+	// IncludeFfmpegLog adds FfmpegLog, the tail of ffmpeg's output of the latest attempt.
+	IncludeFfmpegLog bool `json:"IncludeFfmpegLog,omitempty"`
 }
 
 // QueryJobResponse is part of the OpenMPS contract.
@@ -991,6 +1027,8 @@ type QueryJobResponse struct {
 type QueryJobListRequest struct {
 	// JobIds are the job ids. Pass them as `JobIds.1`, `JobIds.2`, ... or as one comma separated value.
 	JobIds []string `json:"JobIds" wire:"indexed"`
+	// IncludeFfmpegLog adds FfmpegLog to every job returned.
+	IncludeFfmpegLog bool `json:"IncludeFfmpegLog,omitempty"`
 }
 
 // QueryJobListResponse is part of the OpenMPS contract.

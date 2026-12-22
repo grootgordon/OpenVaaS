@@ -145,6 +145,11 @@ export class MpsClient extends CoreClient {
     return this.call<T.ListWatermarkTemplateResponse>("ListWatermarkTemplate", req as unknown as Record<string, unknown>, INDEXED.ListWatermarkTemplate);
   }
 
+  /** Lists the workers that are online and their load. */
+  async listWorkers(req: T.ListWorkersRequest): Promise<T.ListWorkersResponse> {
+    return this.call<T.ListWorkersResponse>("ListWorkers", req as unknown as Record<string, unknown>, INDEXED.ListWorkers);
+  }
+
   /** Queries one job. */
   async queryJob(req: T.QueryJobRequest): Promise<T.QueryJobResponse> {
     return this.call<T.QueryJobResponse>("QueryJob", req as unknown as Record<string, unknown>, INDEXED.QueryJob);

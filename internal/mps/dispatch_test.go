@@ -321,6 +321,13 @@ func TestQueueReconcileAfterQueueLoss(t *testing.T) {
 	if n := q.queueLen(t, DefaultCapabilityClass); n != 1 {
 		t.Fatalf("queue length after 15 dispatch rounds = %d, want 1", n)
 	}
+	// The dispatcher reports what an autoscaler watches.
+	metrics := q.srv.metrics.Render()
+	for _, want := range []string{"openvaas_mps_dispatch_latency_seconds", "openvaas_mps_queue_length", "openvaas_mps_workers_online", "openvaas_mps_slot_utilization"} {
+		if !strings.Contains(metrics, want) {
+			t.Errorf("dispatcher metrics lack %s", want)
+		}
+	}
 
 	// The queue loses its content, as after a flush or a failover. Only
 	// this test's key is removed: the address may belong to a shared

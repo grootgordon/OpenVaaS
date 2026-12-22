@@ -145,12 +145,20 @@ func (d *Dispatcher) fill(ctx context.Context, staleOnly bool) error {
 	}
 	classes := map[string]int{}
 	healthy := map[string]int{}
+	busy := map[string]int{}
 	for _, w := range workers {
 		if w.Status != WorkerNormal {
 			continue // draining workers no longer count towards the cap
 		}
 		classes[w.CapabilityClass] += w.Concurrency
 		healthy[w.CapabilityClass]++
+		busy[w.CapabilityClass] += w.Running
+	}
+	for class, concurrency := range classes {
+		if d.metrics != nil {
+			// The signal an autoscaler watches: used slots / all slots.
+			d.metrics.Set("openvaas_mps_slot_utilization", "Running jobs divided by the slots of the healthy workers of a class", float64(busy[class])/float64(concurrency), "class", class)
+		}
 	}
 	for class, concurrency := range classes {
 		limit := d.QueueLimit(concurrency)
@@ -214,6 +222,10 @@ func (d *Dispatcher) fill(ctx context.Context, staleOnly bool) error {
 			}
 			inFlight[c.PipelineID]++
 			ids = append(ids, c.ID)
+			if !staleOnly && d.metrics != nil {
+				// How long the job waited before it was queued.
+				d.metrics.Observe("openvaas_mps_dispatch_latency_seconds", "Seconds from submission to the queue", float64(now-c.CreatedAt)/1000, "class", class)
+			}
 		}
 		if len(ids) == 0 {
 			continue

@@ -177,6 +177,10 @@ type Job struct {
 	StartedAt           *time.Time             `json:"StartTime,omitempty"`
 	FinishedAt          *time.Time             `json:"FinishTime,omitempty"`
 
+	// FfmpegLog is the tail of ffmpeg's output of the latest attempt; it
+	// is only filled when the caller asks for it (IncludeFfmpegLog).
+	FfmpegLog string `json:"FfmpegLog,omitempty"`
+
 	// Internal scheduling state (never exposed).
 	//
 	// RequestOutputs are the outputs as submitted. Outputs carries the

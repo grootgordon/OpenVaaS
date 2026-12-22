@@ -252,6 +252,15 @@ func (m *Metrics) Set(name, help string, value float64, labels ...string) {
 	s.value = value
 }
 
+// Histogram declares a histogram with explicit upper bounds (seconds).
+// The first declaration of a family wins; observations that follow use
+// these buckets instead of the short default ones.
+func (m *Metrics) Histogram(name, help string, buckets []float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.family(name, help, kindHistogram, buckets)
+}
+
 // Observe records a value in a histogram (seconds by convention).
 func (m *Metrics) Observe(name, help string, value float64, labels ...string) {
 	m.mu.Lock()

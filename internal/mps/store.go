@@ -661,11 +661,13 @@ func (s *Store) CreateJob(ctx context.Context, j *Job) (created bool, existing *
 				class = c
 			}
 		}
-		_, e := tx.ExecContext(ctx, `INSERT INTO mps_jobs(`+jobCols+`, capability_class, enqueued_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		// ffmpeg_log is written explicitly: on MySQL a TEXT column cannot
+		// carry a default, so every NOT NULL column must be in the INSERT.
+		_, e := tx.ExecContext(ctx, `INSERT INTO mps_jobs(`+jobCols+`, capability_class, enqueued_at, ffmpeg_log) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			j.ID, j.TenantID, j.Type, j.State, j.PipelineID, jsonString(j.Input), jsonString(j.Outputs), j.OutputBucket,
 			j.OutputLocation, snapshotJSON, analysisJSON, "", 0, "", "", j.UserData,
 			j.ClientRequestID, j.Priority, 0, "", 0, 0, j.WorkflowExecutionID, j.WorkflowNodeID, now, 0, 0, now,
-			class, 0)
+			class, 0, "")
 		if e != nil {
 			return e
 		}
@@ -850,6 +852,44 @@ func (s *Store) FinishJob(ctx context.Context, id, state string, result *JobResu
 		WHERE id = ?`,
 		state, res, code, message, state, StateSuccess, now, now, id)
 	return err
+}
+
+// SaveFFmpegLog stores the tail of ffmpeg's output of the latest attempt.
+func (s *Store) SaveFFmpegLog(ctx context.Context, id, log string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE mps_jobs SET ffmpeg_log = ? WHERE id = ?`, log, id)
+	return err
+}
+
+// JobFFmpegLog returns the stored ffmpeg log tail of a job.
+func (s *Store) JobFFmpegLog(ctx context.Context, id string) (string, error) {
+	var log string
+	err := s.db.QueryRowContext(ctx, `SELECT ffmpeg_log FROM mps_jobs WHERE id = ?`, id).Scan(&log)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", openapi.NotFound("InvalidJobId.NotFound", "job %q does not exist", id)
+		}
+		return "", err
+	}
+	return log, nil
+}
+
+// JobStateCounts returns how many jobs are in each state.
+func (s *Store) JobStateCounts(ctx context.Context) (map[string]int64, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT state, COUNT(1) FROM mps_jobs GROUP BY state`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]int64{}
+	for rows.Next() {
+		var state string
+		var n int64
+		if err := rows.Scan(&state, &n); err != nil {
+			return nil, err
+		}
+		out[state] = n
+	}
+	return out, rows.Err()
 }
 
 // SavePartialResult stores the outputs finished so far of a running job,

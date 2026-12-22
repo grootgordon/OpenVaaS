@@ -60,6 +60,9 @@ public class Job {
 
     public String FinishTime;
 
+    /** FfmpegLog is the tail of ffmpeg's output of the latest attempt; it is only filled when the caller asks for it (IncludeFfmpegLog). */
+    public String FfmpegLog;
+
     public Job jobId(String value) {
         this.JobId = value;
         return this;
@@ -192,6 +195,11 @@ public class Job {
 
     public Job finishTime(String value) {
         this.FinishTime = value;
+        return this;
+    }
+
+    public Job ffmpegLog(String value) {
+        this.FfmpegLog = value;
         return this;
     }
 

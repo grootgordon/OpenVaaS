@@ -145,6 +145,11 @@ public class MpsClient extends OpenVaaSClient {
         return call("ListWatermarkTemplate", request, ListWatermarkTemplateResponse.class);
     }
 
+    /** Lists the workers that are online and their load. */
+    public ListWorkersResponse listWorkers(ListWorkersRequest request) throws ApiException {
+        return call("ListWorkers", request, ListWorkersResponse.class);
+    }
+
     /** Queries one job. */
     public QueryJobResponse queryJob(QueryJobRequest request) throws ApiException {
         return call("QueryJob", request, QueryJobResponse.class);

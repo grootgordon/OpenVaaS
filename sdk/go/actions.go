@@ -238,6 +238,15 @@ func (c *Client) ListWatermarkTemplate(ctx context.Context, req *ListWatermarkTe
 	return &out, nil
 }
 
+// ListWorkers lists the workers that are online and their load.
+func (c *Client) ListWorkers(ctx context.Context, req *ListWorkersRequest) (*ListWorkersResponse, error) {
+	var out ListWorkersResponse
+	if err := c.call(ctx, "ListWorkers", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // QueryJob queries one job.
 func (c *Client) QueryJob(ctx context.Context, req *QueryJobRequest) (*QueryJobResponse, error) {
 	var out QueryJobResponse

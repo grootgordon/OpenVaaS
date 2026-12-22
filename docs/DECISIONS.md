@@ -196,6 +196,22 @@ SET NX；Redis 不可达时退回进程内 Nonce——接口不中断，但防�
   去隔行的断言是梳齿度量（相邻行差 ÷ 隔行差：源 > 1.1，输出 < 0.9）——只看 `field_order`
   会被"重新编码后标记丢了但梳齿还在"骗过（变异验证过）。
 
+## D-25 可观测：worker 自带 HTTP、分阶段耗时、ffmpeg 日志与队列指标（M2.3）
+
+- **worker 的 HTTP**：独立 worker 进程在 `worker.listen`（默认 `:8091`）上提供 `/metrics` 和
+  `/healthz`，不提供 OpenAPI；控制面内嵌的 worker 的指标走控制面自己的 `/metrics`。
+  排空期间 HTTP 仍在，收到 `StopBackground` 才关。
+- **耗时统计**：作业总耗时、阶段耗时（download / probe / transcode / upload / analyze）和分发延迟
+  的直方图桶最高到 8 小时，不再全部落在 60 秒的溢出桶里。
+- **ffmpeg 日志**：每个输出的日志保留尾部 16KB，整个作业最多 64KB，存进作业行；工作目录在收集
+  之后才删。`QueryJob` / `QueryJobList` 带 `IncludeFfmpegLog=true` 才返回 `FfmpegLog`。
+- **队列与存活指标**：`openvaas_mps_queue_length`、`workers_online`、`slot_utilization`（弹性伸缩看
+  的槽位利用率）、`dispatch_enqueued_total`、`dispatch_reconciled_total`、`dispatch_errors_total`、
+  `dispatch_latency_seconds`、`claim_failures_total`、`lease_expired_total`、`jobs{state}`、
+  `worker_running`、`worker_concurrency`、`worker_status`、`worker_degraded`，以及作业与阶段的
+  计数和耗时。`ListWorkers` 查在线 worker 及其负载。
+- 保留期与容量：日志按作业存一份（最近一次尝试），不按尝试累积。
+
 ## 待用户确认
 
 1. **MySQL 实例或可跑容器的机器**（D-07）：需要一个 MySQL 5.7 实例（或容器运行时）来跑

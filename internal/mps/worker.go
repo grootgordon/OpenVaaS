@@ -68,6 +68,7 @@ type Worker struct {
 
 	abort     chan struct{}
 	abortOnce sync.Once
+	draining  atomic.Bool
 }
 
 // Abort stops the jobs in flight immediately (they go back to the queue).
@@ -138,11 +139,13 @@ func (w *Worker) Run(ctx context.Context) error {
 loop:
 	for {
 		if ctx.Err() != nil {
+			w.draining.Store(true)
 			break
 		}
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
+			w.draining.Store(true)
 			break loop
 		}
 		job, err := w.next(ctx)
@@ -279,6 +282,11 @@ func (w *Worker) heartbeatAs(ctx context.Context, status string) {
 	if err := w.store.HeartbeatWorker(ctx, reg); err != nil && ctx.Err() == nil {
 		w.logger.Warn("mps: worker heartbeat failed", "worker_id", w.cfg.ID, "error", err)
 	}
+	if w.metrics != nil {
+		w.metrics.Set("openvaas_mps_worker_running", "Jobs a worker is running", float64(reg.Running), "worker_id", w.cfg.ID, "class", w.class)
+		w.metrics.Set("openvaas_mps_worker_concurrency", "Slots of a worker", float64(w.cfg.Concurrency), "worker_id", w.cfg.ID, "class", w.class)
+		w.metrics.Set("openvaas_mps_worker_status", "1 for the status a worker currently reports", 1, "worker_id", w.cfg.ID, "status", status)
+	}
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) bool {
@@ -295,6 +303,9 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 // runJob executes one job with a lease heartbeat and records the outcome.
 func (w *Worker) runJob(ctx context.Context, job *Job) {
 	start := time.Now()
+	// Whatever happens to the job: keep the tail of ffmpeg's output and
+	// remove the work directory.
+	defer w.finishJobFiles(job)
 	// The job is not tied to the drain signal: it runs to the end. Only
 	// Abort (or the job's own timeout) stops it.
 	baseCtx, baseCancel := context.WithCancel(context.WithoutCancel(ctx))
@@ -413,6 +424,56 @@ func (w *Worker) runJob(ctx context.Context, job *Job) {
 		w.logger.Warn("mps: job finished", "job_id", job.ID, "type", job.Type, "state", state, "code", code, "message", message)
 	}
 	w.observe(job, strings.ToLower(state), start)
+}
+
+// Log sizes kept per output file and per job.
+const (
+	maxLogBytes    = 16 << 10
+	maxJobLogBytes = 64 << 10
+)
+
+// finishJobFiles stores the tail of the ffmpeg logs of this attempt and
+// removes the job's work directory.
+func (w *Worker) finishJobFiles(job *Job) {
+	dir := filepath.Join(w.cfg.WorkDir, safeName(w.cfg.ID), job.ID)
+	defer os.RemoveAll(dir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	var b strings.Builder
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasPrefix(e.Name(), "ffmpeg-") {
+			continue
+		}
+		raw, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			continue
+		}
+		if len(raw) > maxLogBytes {
+			raw = raw[len(raw)-maxLogBytes:]
+		}
+		fmt.Fprintf(&b, "== %s ==\n%s\n", e.Name(), raw)
+	}
+	if b.Len() == 0 {
+		return
+	}
+	log := b.String()
+	if len(log) > maxJobLogBytes {
+		log = log[len(log)-maxJobLogBytes:]
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := w.store.SaveFFmpegLog(ctx, job.ID, log); err != nil {
+		w.logger.Warn("mps: failed to store the ffmpeg log", "job_id", job.ID, "error", err)
+	}
+}
+
+// observePhase records how long one phase of a job took.
+func (w *Worker) observePhase(job *Job, phase string, start time.Time) {
+	if w.metrics != nil {
+		w.metrics.Observe("openvaas_mps_job_phase_seconds", "Duration of one phase of a job", time.Since(start).Seconds(), "phase", phase, "type", job.Type)
+	}
 }
 
 func (w *Worker) observe(job *Job, outcome string, start time.Time) {

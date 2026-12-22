@@ -3218,6 +3218,14 @@
                     "name": "time.Time",
                     "nullable": true
                   }
+                },
+                {
+                  "name": "FfmpegLog",
+                  "doc": "FfmpegLog is the tail of ffmpeg's output of the latest attempt; it is only filled when the caller asks for it (IncludeFfmpegLog).",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
                 }
               ],
               "nullable": true
@@ -3939,6 +3947,114 @@
       ]
     },
     {
+      "name": "ListWorkers",
+      "version": "2014-06-18",
+      "auth": "user",
+      "doc": "Lists the workers that are online and their load.",
+      "request": null,
+      "response": [
+        {
+          "name": "WorkerList",
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "name": "mps.WorkerInfo",
+              "fields": [
+                {
+                  "name": "WorkerId",
+                  "required": true,
+                  "doc": "WorkerId is the worker's id.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "CapabilityClass",
+                  "required": true,
+                  "doc": "CapabilityClass is the class of queue it takes jobs from.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "GpuSpec",
+                  "doc": "GpuSpec is the GPU spec of a GPU worker, empty otherwise.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Concurrency",
+                  "required": true,
+                  "doc": "Concurrency is the number of jobs it runs in parallel.",
+                  "type": {
+                    "kind": "int",
+                    "name": "int"
+                  }
+                },
+                {
+                  "name": "Running",
+                  "required": true,
+                  "doc": "Running is how many jobs it is running right now.",
+                  "type": {
+                    "kind": "int",
+                    "name": "int"
+                  }
+                },
+                {
+                  "name": "Status",
+                  "required": true,
+                  "doc": "Status is Normal, Draining or Drained.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Version",
+                  "doc": "Version is the worker's version string.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "StartedAt",
+                  "required": true,
+                  "doc": "StartedAt is when the worker started.",
+                  "type": {
+                    "kind": "time",
+                    "name": "time.Time"
+                  }
+                },
+                {
+                  "name": "LastHeartbeatAt",
+                  "required": true,
+                  "doc": "LastHeartbeatAt is its latest heartbeat.",
+                  "type": {
+                    "kind": "time",
+                    "name": "time.Time"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Total",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        }
+      ]
+    },
+    {
       "name": "QueryJob",
       "version": "2014-06-18",
       "auth": "user",
@@ -3951,6 +4067,14 @@
           "type": {
             "kind": "string",
             "name": "string"
+          }
+        },
+        {
+          "name": "IncludeFfmpegLog",
+          "doc": "IncludeFfmpegLog adds FfmpegLog, the tail of ffmpeg's output of the latest attempt.",
+          "type": {
+            "kind": "bool",
+            "name": "bool"
           }
         }
       ],
@@ -3984,6 +4108,14 @@
             }
           },
           "wire": "indexed"
+        },
+        {
+          "name": "IncludeFfmpegLog",
+          "doc": "IncludeFfmpegLog adds FfmpegLog to every job returned.",
+          "type": {
+            "kind": "bool",
+            "name": "bool"
+          }
         }
       ],
       "response": [
@@ -8727,6 +8859,14 @@
             "name": "time.Time",
             "nullable": true
           }
+        },
+        {
+          "name": "FfmpegLog",
+          "doc": "FfmpegLog is the tail of ffmpeg's output of the latest attempt; it is only filled when the caller asks for it (IncludeFfmpegLog).",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
         }
       ]
     },
@@ -10004,6 +10144,91 @@
           "name": "UpdateTime",
           "required": true,
           "doc": "UpdateTime is when the template was last changed.",
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        }
+      ]
+    },
+    "mps.WorkerInfo": {
+      "kind": "object",
+      "name": "mps.WorkerInfo",
+      "fields": [
+        {
+          "name": "WorkerId",
+          "required": true,
+          "doc": "WorkerId is the worker's id.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CapabilityClass",
+          "required": true,
+          "doc": "CapabilityClass is the class of queue it takes jobs from.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "GpuSpec",
+          "doc": "GpuSpec is the GPU spec of a GPU worker, empty otherwise.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Concurrency",
+          "required": true,
+          "doc": "Concurrency is the number of jobs it runs in parallel.",
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "Running",
+          "required": true,
+          "doc": "Running is how many jobs it is running right now.",
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "Status",
+          "required": true,
+          "doc": "Status is Normal, Draining or Drained.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Version",
+          "doc": "Version is the worker's version string.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "StartedAt",
+          "required": true,
+          "doc": "StartedAt is when the worker started.",
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        },
+        {
+          "name": "LastHeartbeatAt",
+          "required": true,
+          "doc": "LastHeartbeatAt is its latest heartbeat.",
           "type": {
             "kind": "time",
             "name": "time.Time"

@@ -131,7 +131,7 @@ func (s *Store) DeleteWorkersBefore(ctx context.Context, before int64) (int64, e
 // a tenant, by priority and then by age. The pipeline's concurrency quota
 // is applied by the dispatcher on top (PipelineInFlight, PipelineQuotas).
 const (
-	candidateSelect = `SELECT j.id, j.pipeline_id, COALESCE(l.in_flight, 0) AS in_flight
+	candidateSelect = `SELECT j.id, j.pipeline_id, j.created_at, COALESCE(l.in_flight, 0) AS in_flight
 		FROM mps_jobs j
 		LEFT JOIN (SELECT tenant_id, COUNT(1) AS in_flight FROM mps_jobs WHERE state IN (?, ?) GROUP BY tenant_id) l
 			ON l.tenant_id = j.tenant_id
@@ -144,6 +144,7 @@ const (
 type Candidate struct {
 	ID         string
 	PipelineID int64
+	CreatedAt  int64
 }
 
 // NewJobCandidates returns waiting jobs of the class that have not been
@@ -170,7 +171,7 @@ func (s *Store) candidates(ctx context.Context, query string, args ...any) ([]Ca
 	for rows.Next() {
 		var c Candidate
 		var inFlight int
-		if err := rows.Scan(&c.ID, &c.PipelineID, &inFlight); err != nil {
+		if err := rows.Scan(&c.ID, &c.PipelineID, &c.CreatedAt, &inFlight); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

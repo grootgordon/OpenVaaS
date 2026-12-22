@@ -571,6 +571,10 @@
             "format": "date-time",
             "type": "string"
           },
+          "FfmpegLog": {
+            "description": "FfmpegLog is the tail of ffmpeg's output of the latest attempt; it is only filled when the caller asks for it (IncludeFfmpegLog).",
+            "type": "string"
+          },
           "FinishTime": {
             "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
             "format": "date-time",
@@ -2729,6 +2733,60 @@
           "Type",
           "UpdateTime",
           "WatermarkTemplateId"
+        ],
+        "type": "object"
+      },
+      "WorkerInfo": {
+        "properties": {
+          "CapabilityClass": {
+            "description": "CapabilityClass is the class of queue it takes jobs from.",
+            "type": "string"
+          },
+          "Concurrency": {
+            "description": "Concurrency is the number of jobs it runs in parallel.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "GpuSpec": {
+            "description": "GpuSpec is the GPU spec of a GPU worker, empty otherwise.",
+            "type": "string"
+          },
+          "LastHeartbeatAt": {
+            "description": "LastHeartbeatAt is its latest heartbeat. yyyy-MM-ddTHH:mm:ssZ (UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "Running": {
+            "description": "Running is how many jobs it is running right now.",
+            "format": "int64",
+            "type": "integer"
+          },
+          "StartedAt": {
+            "description": "StartedAt is when the worker started. yyyy-MM-ddTHH:mm:ssZ (UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "Status": {
+            "description": "Status is Normal, Draining or Drained.",
+            "type": "string"
+          },
+          "Version": {
+            "description": "Version is the worker's version string.",
+            "type": "string"
+          },
+          "WorkerId": {
+            "description": "WorkerId is the worker's id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "CapabilityClass",
+          "Concurrency",
+          "LastHeartbeatAt",
+          "Running",
+          "StartedAt",
+          "Status",
+          "WorkerId"
         ],
         "type": "object"
       },
@@ -5979,6 +6037,10 @@
                             "format": "date-time",
                             "type": "string"
                           },
+                          "FfmpegLog": {
+                            "description": "FfmpegLog is the tail of ffmpeg's output of the latest attempt; it is only filled when the caller asks for it (IncludeFfmpegLog).",
+                            "type": "string"
+                          },
                           "FinishTime": {
                             "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
                             "format": "date-time",
@@ -7757,6 +7819,175 @@
         "x-openvaas-version": "2014-06-18"
       }
     },
+    "/ListWorkers": {
+      "post": {
+        "operationId": "ListWorkers",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "TenantId": {
+                    "description": "Service accounts and root only: the tenant to act for.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    },
+                    "Total": {
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "WorkerList": {
+                      "description": "Sent as flattened form fields (WorkerList.1.Field) or as a JSON string.",
+                      "items": {
+                        "properties": {
+                          "CapabilityClass": {
+                            "description": "CapabilityClass is the class of queue it takes jobs from.",
+                            "type": "string"
+                          },
+                          "Concurrency": {
+                            "description": "Concurrency is the number of jobs it runs in parallel.",
+                            "format": "int64",
+                            "type": "integer"
+                          },
+                          "GpuSpec": {
+                            "description": "GpuSpec is the GPU spec of a GPU worker, empty otherwise.",
+                            "type": "string"
+                          },
+                          "LastHeartbeatAt": {
+                            "description": "LastHeartbeatAt is its latest heartbeat. yyyy-MM-ddTHH:mm:ssZ (UTC).",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "Running": {
+                            "description": "Running is how many jobs it is running right now.",
+                            "format": "int64",
+                            "type": "integer"
+                          },
+                          "StartedAt": {
+                            "description": "StartedAt is when the worker started. yyyy-MM-ddTHH:mm:ssZ (UTC).",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "Status": {
+                            "description": "Status is Normal, Draining or Drained.",
+                            "type": "string"
+                          },
+                          "Version": {
+                            "description": "Version is the worker's version string.",
+                            "type": "string"
+                          },
+                          "WorkerId": {
+                            "description": "WorkerId is the worker's id.",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "CapabilityClass",
+                          "Concurrency",
+                          "LastHeartbeatAt",
+                          "Running",
+                          "StartedAt",
+                          "Status",
+                          "WorkerId"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "Total"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Lists the workers that are online and their load.",
+        "tags": [
+          "Other"
+        ],
+        "x-openvaas-action": "ListWorkers",
+        "x-openvaas-auth": "user",
+        "x-openvaas-version": "2014-06-18"
+      }
+    },
     "/QueryJob": {
       "post": {
         "operationId": "QueryJob",
@@ -7776,6 +8007,10 @@
                   "Format": {
                     "description": "JSON.",
                     "type": "string"
+                  },
+                  "IncludeFfmpegLog": {
+                    "description": "IncludeFfmpegLog adds FfmpegLog, the tail of ffmpeg's output of the latest attempt.",
+                    "type": "boolean"
                   },
                   "JobId": {
                     "description": "JobId is the job to return.",
@@ -7891,6 +8126,10 @@
                   "Format": {
                     "description": "JSON.",
                     "type": "string"
+                  },
+                  "IncludeFfmpegLog": {
+                    "description": "IncludeFfmpegLog adds FfmpegLog to every job returned.",
+                    "type": "boolean"
                   },
                   "JobIds": {
                     "description": "JobIds are the job ids. Pass them as `JobIds.1`, `JobIds.2`, ... or as one comma separated value. Sent as JobIds.1, JobIds.2, ... or as one comma separated value.",

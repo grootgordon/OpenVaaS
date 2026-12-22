@@ -7,8 +7,16 @@ public class QueryJobRequest {
     /** JobId is the job to return. */
     public String JobId;
 
+    /** IncludeFfmpegLog adds FfmpegLog, the tail of ffmpeg's output of the latest attempt. */
+    public boolean IncludeFfmpegLog;
+
     public QueryJobRequest jobId(String value) {
         this.JobId = value;
+        return this;
+    }
+
+    public QueryJobRequest includeFfmpegLog(boolean value) {
+        this.IncludeFfmpegLog = value;
         return this;
     }
 

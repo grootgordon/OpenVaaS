@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/grootgordon/OpenVaaS/pkg/db"
 	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
@@ -147,6 +148,11 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 			if err != nil {
 				return nil, err
 			}
+			if includeLog(req) {
+				for _, j := range jobs {
+					j.FfmpegLog, _ = svc.store.JobFFmpegLog(ctx, j.ID)
+				}
+			}
 			return &QueryJobListResponse{JobList: nonNilJobs(jobs)}, nil
 		})
 
@@ -162,6 +168,9 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 			job, err := svc.GetOwnedJob(ctx, in.JobId, tenantID)
 			if err != nil {
 				return nil, err
+			}
+			if includeLog(req) {
+				job.FfmpegLog, _ = svc.store.JobFFmpegLog(ctx, in.JobId)
 			}
 			return &QueryJobResponse{Job: job}, nil
 		})
@@ -787,6 +796,27 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 			return &ResendNotificationResponse{Notification: notificationDTO(*n)}, nil
 		})
 
+	// ------------------------------------------------------------ workers
+	registerTyped[ListWorkersRequest, ListWorkersResponse](srv, "ListWorkers", openapi.AuthUser, "Lists the workers that are online and their load.",
+		func(ctx context.Context, req *openapi.Request, in *ListWorkersRequest) (*ListWorkersResponse, error) {
+			if _, _, err := scope(req); err != nil {
+				return nil, err
+			}
+			workers, err := svc.store.OnlineWorkers(ctx, db.Now()-workerOfflineAfter.Milliseconds())
+			if err != nil {
+				return nil, err
+			}
+			out := make([]WorkerInfo, 0, len(workers))
+			for _, w := range workers {
+				out = append(out, WorkerInfo{
+					WorkerId: w.ID, CapabilityClass: w.CapabilityClass, GpuSpec: w.GPUSpec,
+					Concurrency: w.Concurrency, Running: w.Running, Status: w.Status, Version: w.Version,
+					StartedAt: db.Time(w.StartedAt), LastHeartbeatAt: db.Time(w.HeartbeatAt),
+				})
+			}
+			return &ListWorkersResponse{WorkerList: out, Total: len(out)}, nil
+		})
+
 	registerWorkflowActions(srv, svc)
 }
 
@@ -799,6 +829,16 @@ func scope(req *openapi.Request) (tenantID int64, trusted bool, err error) {
 		return 0, false, openapi.MissingParameter("TenantId")
 	}
 	return tenantID, trusted, nil
+}
+
+// workerOfflineAfter is how long a worker may skip a heartbeat before it
+// counts as offline (DESIGN-PLATFORM.md 7.6).
+const workerOfflineAfter = 30 * time.Second
+
+// includeLog reports whether the caller asked for the ffmpeg log tail.
+func includeLog(req *openapi.Request) bool {
+	v := strings.ToLower(strings.TrimSpace(req.String("IncludeFfmpegLog")))
+	return v == "true" || v == "1"
 }
 
 // quotaParam reads the optional MaxConcurrency parameter: nil when it was

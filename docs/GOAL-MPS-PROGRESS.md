@@ -47,7 +47,7 @@
 
 - [x] M2.1 9.1 稳定性"必须"项
 - [x] M2.2 9.2 画质"必须"项
-- [ ] M2.3 9.4 可观测"必须"项
+- [x] M2.3 9.4 可观测"必须"项
 
 ### M3 交付验收
 
@@ -240,6 +240,16 @@ M1 的九项全部完成。里程碑回归：`make vet` 干净；`make test`、`
   可变帧率、非方形像素、带旋转、无音轨），片源由 ffmpeg 合成，经真实作业后用 ffprobe 断言；
   去隔行用梳齿度量并做了变异验证。契约与四语言 SDK 已重新生成。
 - 证据：`pkg/ffmpeg` 与 `internal/mps` 测试全绿；三轨回归见提交记录。
+
+### M2.3 可观测（9.4"必须"项，2026-12-22）
+
+- 独立 worker 进程提供 `/metrics` 与 `/healthz`（`worker.listen`，默认 `:8091`）；直方图桶覆盖到
+  8 小时；下载 / 探测 / 转码 / 上传 / 分析分阶段耗时；ffmpeg 日志尾部按作业保留
+  （`QueryJob` / `QueryJobList` 带 `IncludeFfmpegLog`）；队列长度、分发延迟、认领失败、对账补入、
+  租约过期、按状态的作业数、在线 worker 与槽位利用率都有指标；新增 `ListWorkers`。
+- 测试：`TestWorkerHTTPMetrics`、`TestJobPhaseMetrics`、`TestFFmpegLogTail`、`TestListWorkers`，
+  以及 Redis 轨道里对分发器指标的断言。
+- 证据：`make vet` 干净；三轨回归与 SDK 冒烟见提交记录。指标清单见 D-25。
 
 ### 待办
 
