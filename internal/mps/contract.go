@@ -152,7 +152,7 @@ type SubmitAnalysisJobResponse struct {
 type QueryJobListRequest struct {
 	// JobIds are the job ids. Pass them as `JobIds.1`, `JobIds.2`, ... or
 	// as one comma separated value.
-	JobIds []string `json:"JobIds" validate:"required"`
+	JobIds []string `json:"JobIds" validate:"required" wire:"indexed"`
 }
 
 // QueryJobListResponse lists the jobs that exist and belong to the tenant.
@@ -306,7 +306,7 @@ type QueryTranscodeTemplateListRequest struct {
 	// TranscodeTemplateIds are the template ids. Pass them as
 	// `TranscodeTemplateIds.1`, `TranscodeTemplateIds.2`, ... or as one
 	// comma separated value.
-	TranscodeTemplateIds []string `json:"TranscodeTemplateIds" validate:"required"`
+	TranscodeTemplateIds []string `json:"TranscodeTemplateIds" validate:"required" wire:"indexed"`
 }
 
 // QueryTranscodeTemplateListResponse lists the templates that exist and
@@ -433,7 +433,7 @@ type QuerySnapshotTemplateListRequest struct {
 	// SnapshotTemplateIds are the template ids. Pass them as
 	// `SnapshotTemplateIds.1`, `SnapshotTemplateIds.2`, ... or as one
 	// comma separated value.
-	SnapshotTemplateIds []string `json:"SnapshotTemplateIds" validate:"required"`
+	SnapshotTemplateIds []string `json:"SnapshotTemplateIds" validate:"required" wire:"indexed"`
 }
 
 // QuerySnapshotTemplateListResponse lists the templates that exist and
@@ -522,7 +522,7 @@ type QueryWatermarkTemplateListRequest struct {
 	// WatermarkTemplateIds are the template ids. Pass them as
 	// `WatermarkTemplateIds.1`, `WatermarkTemplateIds.2`, ... or as one
 	// comma separated value.
-	WatermarkTemplateIds []string `json:"WatermarkTemplateIds" validate:"required"`
+	WatermarkTemplateIds []string `json:"WatermarkTemplateIds" validate:"required" wire:"indexed"`
 }
 
 // QueryWatermarkTemplateListResponse lists the templates that exist and
@@ -640,7 +640,7 @@ type SearchPipelineResponse struct {
 type QueryPipelineListRequest struct {
 	// PipelineIds are the pipeline ids. Pass them as `PipelineIds.1`,
 	// `PipelineIds.2`, ... or as one comma separated value.
-	PipelineIds []string `json:"PipelineIds" validate:"required"`
+	PipelineIds []string `json:"PipelineIds" validate:"required" wire:"indexed"`
 }
 
 // QueryPipelineListResponse lists the pipelines that exist and belong to
@@ -892,7 +892,7 @@ type SubmitMediaWorkflowJobResponse struct {
 type QueryMediaWorkflowJobRequest struct {
 	// RunIds are the execution ids. Pass them as `RunIds.1`, `RunIds.2`,
 	// ... or as one comma separated value.
-	RunIds []string `json:"RunIds" validate:"required"`
+	RunIds []string `json:"RunIds" validate:"required" wire:"indexed"`
 }
 
 // QueryMediaWorkflowJobResponse lists the executions that exist and belong

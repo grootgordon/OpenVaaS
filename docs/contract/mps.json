@@ -1000,12 +1000,10 @@
                         "name": "string"
                       }
                     }
-                  ],
-                  "nullable": true
+                  ]
                 }
               }
-            ],
-            "nullable": true
+            ]
           }
         },
         {
@@ -1050,8 +1048,7 @@
                   }
                 }
               }
-            ],
-            "nullable": true
+            ]
           }
         },
         {
@@ -1539,6 +1536,7 @@
       "response": [
         {
           "name": "Bucket",
+          "required": true,
           "type": {
             "kind": "object",
             "name": "mps.Bucket",
@@ -1621,8 +1619,7 @@
                   "name": "time.Time"
                 }
               }
-            ],
-            "nullable": true
+            ]
           }
         }
       ]
@@ -1836,11 +1833,11 @@
       "response": [
         {
           "name": "Bucket",
+          "required": true,
           "type": {
             "kind": "object",
             "name": "mps.Bucket",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         }
       ]
@@ -1864,11 +1861,11 @@
       "response": [
         {
           "name": "Bucket",
+          "required": true,
           "type": {
             "kind": "object",
             "name": "mps.Bucket",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         }
       ]
@@ -3744,11 +3741,11 @@
       "response": [
         {
           "name": "Job",
+          "required": true,
           "type": {
             "kind": "object",
             "name": "mps.Job",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         }
       ]
@@ -3769,7 +3766,8 @@
               "kind": "string",
               "name": "string"
             }
-          }
+          },
+          "wire": "indexed"
         }
       ],
       "response": [
@@ -3803,7 +3801,8 @@
               "kind": "string",
               "name": "string"
             }
-          }
+          },
+          "wire": "indexed"
         }
       ],
       "response": [
@@ -3837,7 +3836,8 @@
               "kind": "string",
               "name": "string"
             }
-          }
+          },
+          "wire": "indexed"
         }
       ],
       "response": [
@@ -3870,7 +3870,8 @@
               "kind": "string",
               "name": "string"
             }
-          }
+          },
+          "wire": "indexed"
         }
       ],
       "response": [
@@ -3903,7 +3904,8 @@
               "kind": "string",
               "name": "string"
             }
-          }
+          },
+          "wire": "indexed"
         }
       ],
       "response": [
@@ -3936,7 +3938,8 @@
               "kind": "string",
               "name": "string"
             }
-          }
+          },
+          "wire": "indexed"
         }
       ],
       "response": [
@@ -4007,11 +4010,11 @@
       "response": [
         {
           "name": "Bucket",
+          "required": true,
           "type": {
             "kind": "object",
             "name": "mps.Bucket",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         }
       ]
@@ -4176,8 +4179,7 @@
           "type": {
             "kind": "object",
             "name": "ffmpeg.AnalysisConfig",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         },
         {
@@ -4216,11 +4218,11 @@
       "response": [
         {
           "name": "Job",
+          "required": true,
           "type": {
             "kind": "object",
             "name": "mps.Job",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         }
       ]
@@ -4370,11 +4372,11 @@
       "response": [
         {
           "name": "Job",
+          "required": true,
           "type": {
             "kind": "object",
             "name": "mps.Job",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         }
       ]
@@ -4432,11 +4434,11 @@
         },
         {
           "name": "MediaWorkflowExecution",
+          "required": true,
           "type": {
             "kind": "object",
             "name": "mps.WorkflowExecution",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         }
       ]
@@ -4519,11 +4521,11 @@
       "response": [
         {
           "name": "Job",
+          "required": true,
           "type": {
             "kind": "object",
             "name": "mps.Job",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         }
       ]
@@ -4655,11 +4657,11 @@
       "response": [
         {
           "name": "Bucket",
+          "required": true,
           "type": {
             "kind": "object",
             "name": "mps.Bucket",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         }
       ]
@@ -4693,8 +4695,7 @@
           "type": {
             "kind": "object",
             "name": "mps.Topology",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         }
       ],
@@ -4955,8 +4956,7 @@
           "type": {
             "kind": "object",
             "name": "ffmpeg.TransConfig",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         },
         {
@@ -4965,8 +4965,7 @@
           "type": {
             "kind": "object",
             "name": "ffmpeg.MuxConfig",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         },
         {
@@ -5057,11 +5056,11 @@
       "response": [
         {
           "name": "Bucket",
+          "required": true,
           "type": {
             "kind": "object",
             "name": "mps.Bucket",
-            "ref": true,
-            "nullable": true
+            "ref": true
           }
         }
       ]
@@ -6554,8 +6553,7 @@
                   "name": "string"
                 }
               }
-            ],
-            "nullable": true
+            ]
           }
         }
       ]

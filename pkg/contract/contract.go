@@ -42,6 +42,11 @@ type Field struct {
 	Required bool   `json:"required,omitempty"`
 	Doc      string `json:"doc,omitempty"`
 	Type     Type   `json:"type"`
+	// Wire is a hint for clients on how the parameter is sent: "indexed"
+	// lists are sent as Name.1, Name.2, ... (the server also accepts one
+	// comma separated value); everything else is a plain form field, with
+	// objects and arrays sent as JSON strings.
+	Wire string `json:"wire,omitempty"`
 }
 
 // Action is one action of the contract.
@@ -62,6 +67,8 @@ type Document struct {
 	// Types holds every named object type the actions refer to, so that a
 	// shared type (Job, Output, a template section) is written once.
 	Types map[string]Type `json:"types,omitempty"`
+
+	names *Names
 }
 
 // Resolve returns the definition of a referenced type.
@@ -155,17 +162,21 @@ func (w *walker) fields(t reflect.Type, depth int) []Field {
 		if name == "" {
 			name = f.Name
 		}
-		field := Field{Name: name, Type: w.typeOf(f.Type, depth+1)}
+		field := Field{Name: name, Type: w.typeOf(f.Type, depth+1), Wire: f.Tag.Get("wire")}
 		if w.docs != nil {
 			field.Doc = w.docs.Field(t, f.Name)
 		}
-		switch {
-		case w.request:
+		if w.request {
 			field.Required = f.Tag.Get("validate") == "required"
-		default:
-			// A response field is always present unless it is optional.
-			field.Required = !opts.omitempty && f.Type.Kind() != reflect.Pointer &&
-				f.Type.Kind() != reflect.Slice && f.Type.Kind() != reflect.Map && !field.Type.Nullable
+			// A request parameter that is absent is not null.
+			field.Type.Nullable = false
+		} else {
+			// A response field is always present unless it is optional
+			// (omitempty); only then can it be null.
+			field.Required = !opts.omitempty && f.Type.Kind() != reflect.Slice && f.Type.Kind() != reflect.Map
+			if !opts.omitempty {
+				field.Type.Nullable = false
+			}
 		}
 		out = append(out, field)
 	}

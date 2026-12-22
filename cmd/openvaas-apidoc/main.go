@@ -61,6 +61,14 @@ func main() {
 		log.Fatal(err)
 	}
 	writeFile(filepath.Join(root, "docs", "contract", "mps.json"), func() []byte { return snapshot })
+
+	openapi, err := contract.OpenAPI(doc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	writeFile(filepath.Join(root, "docs", "openapi", "mps.openapi.json"), func() []byte { return openapi })
+	writeFile(filepath.Join(root, "docs", "API-MPS-REFERENCE.md"), func() []byte { return contract.Markdown(doc) })
+	writeFile(filepath.Join(root, "sdk", "typescript", "src", "types.ts"), func() []byte { return contract.TypeScript(doc) })
 	fmt.Printf("MPS contract: %d typed actions\n", len(doc.Actions))
 }
 

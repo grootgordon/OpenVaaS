@@ -1,0 +1,102 @@
+package contract
+
+import (
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// Markdown renders the contract as a Markdown interface reference: one
+// section per action (parameters, response) and one per named type.
+func Markdown(doc *Document) []byte {
+	names := doc.Names()
+	var b strings.Builder
+	fmt.Fprintf(&b, "# %s 接口参考（生成）\n\n", doc.Service)
+	b.WriteString("> 本文件由 `go run ./cmd/openvaas-apidoc -write` 从 Go 契约类型生成，请勿手改。\n")
+	b.WriteString("> 接入流程与示例见 [API-MPS.md](API-MPS.md)。\n\n")
+	fmt.Fprintf(&b, "- 服务：%s，版本 `%s`\n", doc.Service, doc.Version)
+	b.WriteString("- 协议：HTTP POST（表单参数）或 GET（查询串），V1 签名；对象与数组参数可写成扁平字段（`Input.Bucket`、`Outputs.1.OutputObject`）或 JSON 字符串\n")
+	b.WriteString("- 时间：`yyyy-MM-ddTHH:mm:ssZ`（UTC）；资源 ID 是字符串，`PipelineId` 与模板 ID 入参同时接受数字\n")
+	b.WriteString("- 公共参数：`Action`、`Version`、`AccessKeyId`、`Signature`、`SignatureNonce`、`Timestamp` 等；服务账号与 root 另传 `TenantId`\n\n")
+
+	byTag := map[string][]Action{}
+	for _, a := range doc.Actions {
+		tag := tagOf(a.Name)
+		byTag[tag] = append(byTag[tag], a)
+	}
+	tags := make([]string, 0, len(byTag))
+	for tag := range byTag {
+		tags = append(tags, tag)
+	}
+	sort.Strings(tags)
+
+	b.WriteString("## 动作\n\n")
+	for _, tag := range tags {
+		fmt.Fprintf(&b, "### %s\n\n", tag)
+		for _, a := range byTag[tag] {
+			fmt.Fprintf(&b, "#### %s\n\n%s\n\n", a.Name, a.Doc)
+			fmt.Fprintf(&b, "身份：%s\n\n", authText(a.Auth))
+			if len(a.Request) == 0 {
+				b.WriteString("无参数。\n\n")
+			} else {
+				b.WriteString("| 参数 | 类型 | 必填 | 说明 |\n|---|---|---|---|\n")
+				for _, r := range doc.Rows(a.Request) {
+					fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", r.Name, doc.Describe(r.Type, 0), yesNo(r.Required), cell(r.Doc, r.Wire))
+				}
+				b.WriteString("\n")
+			}
+			b.WriteString("| 返回字段 | 类型 | 说明 |\n|---|---|---|\n")
+			fmt.Fprintf(&b, "| `RequestId` | string | 请求 ID，同时在 `X-Request-Id` 响应头里 |\n")
+			for _, f := range a.Response {
+				fmt.Fprintf(&b, "| `%s` | %s | %s |\n", f.Name, doc.Describe(f.Type, 0), cell(f.Doc, ""))
+			}
+			b.WriteString("\n")
+		}
+	}
+
+	b.WriteString("## 类型\n\n")
+	for _, name := range doc.SortedTypes() {
+		t := doc.Types[name]
+		fmt.Fprintf(&b, "### %s\n\n", names.Type(name))
+		if len(t.Fields) == 0 {
+			b.WriteString("无字段。\n\n")
+			continue
+		}
+		b.WriteString("| 字段 | 类型 | 必填 | 说明 |\n|---|---|---|---|\n")
+		for _, f := range t.Fields {
+			fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", f.Name, doc.Describe(f.Type, 0), yesNo(f.Required), cell(f.Doc, ""))
+		}
+		b.WriteString("\n")
+	}
+	return []byte(b.String())
+}
+
+func authText(level string) string {
+	switch level {
+	case "none":
+		return "无需签名"
+	case "user":
+		return "用户 / 服务账号 / root"
+	case "service":
+		return "服务账号 / root"
+	case "root":
+		return "root"
+	}
+	return level
+}
+
+func yesNo(b bool) string {
+	if b {
+		return "是"
+	}
+	return "否"
+}
+
+// cell renders a doc comment for a table cell, with the wire note of
+// indexed list parameters.
+func cell(doc, wire string) string {
+	if wire == "indexed" {
+		doc = strings.TrimSpace(doc + " 以 `Name.1`、`Name.2` … 或一个逗号分隔的值传入。")
+	}
+	return strings.ReplaceAll(doc, "|", "\\|")
+}
