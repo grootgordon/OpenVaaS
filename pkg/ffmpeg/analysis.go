@@ -3,6 +3,7 @@ package ffmpeg
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -112,8 +113,14 @@ func (r *Runner) Analyze(ctx context.Context, path string, cfg AnalysisConfig) (
 	loud := &Loudness{}
 	sc := bufio.NewScanner(stderr)
 	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	// Keep the tail of ffmpeg's output: it explains the failure.
+	var tail []string
 	for sc.Scan() {
 		line := sc.Text()
+		if len(tail) >= 40 {
+			tail = tail[1:]
+		}
+		tail = append(tail, line)
 		switch {
 		case cfg.Black && reBlack.MatchString(line):
 			m := reBlack.FindStringSubmatch(line)
@@ -155,7 +162,15 @@ func (r *Runner) Analyze(ctx context.Context, path string, cfg AnalysisConfig) (
 	}
 	waitErr := cmd.Wait()
 	if waitErr != nil && ctx.Err() == nil {
-		return nil, &ExecError{Tool: "ffmpeg", Args: args, ExitCode: -1, Err: fmt.Errorf("analysis failed: %w", waitErr)}
+		// Keep the real exit code: a source ffmpeg cannot read exits with
+		// code 1 and must not be retried, while a crash or a signal is.
+		code := -1
+		var exitErr *exec.ExitError
+		if errors.As(waitErr, &exitErr) {
+			code = exitErr.ExitCode()
+		}
+		return nil, &ExecError{Tool: "ffmpeg", Args: args, ExitCode: code, Stderr: strings.Join(tail, "\n"),
+			Err: fmt.Errorf("analysis failed: %w", waitErr)}
 	}
 
 	probe, err := r.Probe(ctx, path)

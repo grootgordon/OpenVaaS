@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -64,7 +65,14 @@ type Worker struct {
 	startedAt int64
 	running   atomic.Int64
 	degraded  atomic.Bool
+
+	abort     chan struct{}
+	abortOnce sync.Once
 }
+
+// Abort stops the jobs in flight immediately (they go back to the queue).
+// A worker that is only draining does not need it.
+func (w *Worker) Abort() { w.abortOnce.Do(func() { close(w.abort) }) }
 
 func NewWorker(cfg WorkerConfig, store *Store, svc *Service, stores *storage.Registry, runner *ffmpeg.Runner, logger *slog.Logger, metrics *httpx.Metrics) *Worker {
 	if cfg.Concurrency <= 0 {
@@ -91,17 +99,24 @@ func NewWorker(cfg WorkerConfig, store *Store, svc *Service, stores *storage.Reg
 	}
 	return &Worker{
 		cfg: cfg, store: store, svc: svc, stores: stores, runner: runner, logger: logger, metrics: metrics,
-		class: class, gpuSpec: gpuSpec, startedAt: db.Now(),
+		class: class, gpuSpec: gpuSpec, startedAt: db.Now(), abort: make(chan struct{}),
 	}
 }
 
 // CapabilityClass returns the class of queue this worker takes jobs from.
 func (w *Worker) CapabilityClass() string { return w.class }
 
-// Run takes jobs until the context is canceled. It returns after all
-// in-flight jobs have been released.
+// Run takes jobs until the context is canceled. Canceling the context
+// drains the worker (DESIGN-PLATFORM.md 7.6): it stops claiming new jobs,
+// marks itself as draining in the registry and returns once the jobs in
+// flight have finished. Abort stops them immediately.
 func (w *Worker) Run(ctx context.Context) error {
-	if err := os.MkdirAll(w.cfg.WorkDir, 0o755); err != nil {
+	workDir := filepath.Join(w.cfg.WorkDir, safeName(w.cfg.ID))
+	// Whatever a previous crash of this worker left behind is stale.
+	if err := os.RemoveAll(workDir); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(workDir, 0o755); err != nil {
 		return err
 	}
 	mode := "db"
@@ -109,42 +124,43 @@ func (w *Worker) Run(ctx context.Context) error {
 		mode = "queue"
 	}
 	w.logger.Info("mps worker started", "worker_id", w.cfg.ID, "concurrency", w.cfg.Concurrency,
-		"work_dir", w.cfg.WorkDir, "dispatch_mode", mode, "capability_class", w.class)
+		"work_dir", workDir, "dispatch_mode", mode, "capability_class", w.class)
 
-	hbCtx, stopHeartbeat := context.WithCancel(ctx)
+	// The registry heartbeat outlives the drain signal: while draining the
+	// worker reports Draining, and Drained once it is idle.
+	hbCtx, stopHeartbeat := context.WithCancel(context.WithoutCancel(ctx))
 	defer stopHeartbeat()
 	w.heartbeat(hbCtx)
-	go w.heartbeatLoop(hbCtx)
+	go w.heartbeatLoop(hbCtx, ctx)
 
 	sem := make(chan struct{}, w.cfg.Concurrency)
 	var wg sync.WaitGroup
-	defer wg.Wait()
-
+loop:
 	for {
 		if ctx.Err() != nil {
-			return nil
+			break
 		}
 		select {
 		case sem <- struct{}{}:
 		case <-ctx.Done():
-			return nil
+			break loop
 		}
 		job, err := w.next(ctx)
 		if err != nil {
 			<-sem
 			if ctx.Err() != nil {
-				return nil
+				break
 			}
 			w.logger.Error("mps: failed to claim job", "error", err)
 			if !sleepCtx(ctx, w.cfg.PollInterval) {
-				return nil
+				break
 			}
 			continue
 		}
 		if job == nil {
 			<-sem
 			if w.cfg.Queue == nil && !sleepCtx(ctx, w.cfg.PollInterval) {
-				return nil
+				break
 			}
 			continue
 		}
@@ -157,6 +173,13 @@ func (w *Worker) Run(ctx context.Context) error {
 			w.runJob(ctx, j)
 		}(job)
 	}
+	if ctx.Err() != nil {
+		w.logger.Info("mps worker draining", "worker_id", w.cfg.ID, "running", w.running.Load())
+	}
+	wg.Wait()
+	w.heartbeatAs(hbCtx, WorkerDrained)
+	w.logger.Info("mps worker stopped", "worker_id", w.cfg.ID)
+	return nil
 }
 
 // next returns the next job to run, or nil when there is nothing to do.
@@ -226,7 +249,9 @@ func (w *Worker) setDegraded(degraded bool, cause error) {
 // its queue is unreachable.
 func (w *Worker) Degraded() bool { return w.degraded.Load() }
 
-func (w *Worker) heartbeatLoop(ctx context.Context) {
+// heartbeatLoop refreshes the registry row until ctx is canceled. drain
+// is the worker's context: once it is canceled the worker is draining.
+func (w *Worker) heartbeatLoop(ctx, drain context.Context) {
 	t := time.NewTicker(w.cfg.HeartbeatInterval)
 	defer t.Stop()
 	for {
@@ -234,16 +259,22 @@ func (w *Worker) heartbeatLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-t.C:
-			w.heartbeat(ctx)
+			status := WorkerNormal
+			if drain.Err() != nil {
+				status = WorkerDraining
+			}
+			w.heartbeatAs(ctx, status)
 		}
 	}
 }
 
-func (w *Worker) heartbeat(ctx context.Context) {
+func (w *Worker) heartbeat(ctx context.Context) { w.heartbeatAs(ctx, WorkerNormal) }
+
+func (w *Worker) heartbeatAs(ctx context.Context, status string) {
 	reg := WorkerRegistration{
 		ID: w.cfg.ID, CapabilityClass: w.class, GPUSpec: w.gpuSpec,
 		Concurrency: w.cfg.Concurrency, Running: int(w.running.Load()),
-		Status: WorkerNormal, Version: w.cfg.Version, StartedAt: w.startedAt,
+		Status: status, Version: w.cfg.Version, StartedAt: w.startedAt,
 	}
 	if err := w.store.HeartbeatWorker(ctx, reg); err != nil && ctx.Err() == nil {
 		w.logger.Warn("mps: worker heartbeat failed", "worker_id", w.cfg.ID, "error", err)
@@ -264,9 +295,20 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 // runJob executes one job with a lease heartbeat and records the outcome.
 func (w *Worker) runJob(ctx context.Context, job *Job) {
 	start := time.Now()
-	jobCtx, cancel := context.WithCancel(ctx)
+	// The job is not tied to the drain signal: it runs to the end. Only
+	// Abort (or the job's own timeout) stops it.
+	baseCtx, baseCancel := context.WithCancel(context.WithoutCancel(ctx))
+	defer baseCancel()
+	go func() {
+		select {
+		case <-w.abort:
+			baseCancel()
+		case <-baseCtx.Done():
+		}
+	}()
+	jobCtx, cancel := context.WithCancel(baseCtx)
 	if w.cfg.JobTimeout > 0 {
-		jobCtx, cancel = context.WithTimeout(ctx, w.cfg.JobTimeout)
+		jobCtx, cancel = context.WithTimeout(baseCtx, w.cfg.JobTimeout)
 	}
 	defer cancel()
 
@@ -281,7 +323,7 @@ func (w *Worker) runJob(ctx context.Context, job *Job) {
 			case <-jobCtx.Done():
 				return
 			case <-t.C:
-				cancelReq, lost, err := w.store.Heartbeat(ctx, job.ID, w.cfg.ID, w.cfg.LeaseDuration)
+				cancelReq, lost, err := w.store.Heartbeat(baseCtx, job.ID, w.cfg.ID, w.cfg.LeaseDuration)
 				if err != nil {
 					w.logger.Warn("mps: heartbeat failed", "job_id", job.ID, "error", err)
 					continue
@@ -312,7 +354,7 @@ func (w *Worker) runJob(ctx context.Context, job *Job) {
 			return
 		}
 		lastPct, lastAt = pct, now
-		if err := w.store.UpdateProgress(ctx, job.ID, pct); err != nil {
+		if err := w.store.UpdateProgress(baseCtx, job.ID, pct); err != nil {
 			w.logger.Warn("mps: failed to update progress", "job_id", job.ID, "error", err)
 		}
 	}
@@ -320,19 +362,19 @@ func (w *Worker) runJob(ctx context.Context, job *Job) {
 	result, err := w.process(jobCtx, job, report)
 	// A timeout of the job's own deadline (not of the worker shutting
 	// down) is a terminal failure: the job is not retried.
-	timedOut := w.cfg.JobTimeout > 0 && errors.Is(jobCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
+	timedOut := w.cfg.JobTimeout > 0 && errors.Is(jobCtx.Err(), context.DeadlineExceeded) && baseCtx.Err() == nil
 	cancel()
 	<-hbDone
 
 	// Finalization must survive cancellation of the job context.
-	fctx := context.WithoutCancel(ctx)
+	fctx := context.WithoutCancel(baseCtx)
 	state := StateSuccess
 	code, message := "", ""
 	switch {
 	case canceled.Load():
 		state, code, message = StateCanceled, "Canceled", "job canceled by user"
-	case err != nil && ctx.Err() != nil:
-		// The worker is shutting down: hand the job back immediately.
+	case err != nil && baseCtx.Err() != nil:
+		// The worker was told to stop at once: hand the job back.
 		if e := w.store.RequeueJob(fctx, job.ID, "worker shutdown, job requeued"); e != nil {
 			w.logger.Error("mps: failed to requeue job on shutdown", "job_id", job.ID, "error", e)
 		}
@@ -404,6 +446,9 @@ func isRetryable(err error) bool {
 
 func failureCode(jobType string, err error) string {
 	msg := strings.ToLower(err.Error())
+	if errors.Is(err, errInsufficientStorage) {
+		return "InsufficientStorage"
+	}
 	if errors.Is(err, storage.ErrNotFound) || strings.Contains(msg, "invalid data found") ||
 		strings.Contains(msg, "no such file") || strings.Contains(msg, "matches no streams") {
 		return "InvalidInput"

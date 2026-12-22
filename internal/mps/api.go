@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/grootgordon/OpenVaaS/pkg/db"
 	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
@@ -492,7 +493,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		})
 
 	// ------------------------------------------------------------ pipelines
-	registerTyped[AddPipelineRequest, AddPipelineResponse](srv, "AddPipeline", openapi.AuthUser, "Creates a pipeline (job queue and notification policy).",
+	registerTyped[AddPipelineRequest, AddPipelineResponse](srv, "AddPipeline", openapi.AuthUser, "Creates a pipeline (job queue, concurrency quota and notification policy).",
 		func(ctx context.Context, req *openapi.Request, in *AddPipelineRequest) (*AddPipelineResponse, error) {
 			tenantID, _, err := scope(req)
 			if err != nil {
@@ -501,7 +502,11 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
-			p, err := svc.CreatePipeline(ctx, tenantID, PipelineInput{Name: in.Name, State: in.State, NotifyConfig: in.NotifyConfig, CapabilityClass: in.CapabilityClass})
+			quota, err := quotaParam(req)
+			if err != nil {
+				return nil, err
+			}
+			p, err := svc.CreatePipeline(ctx, tenantID, PipelineInput{Name: in.Name, State: in.State, NotifyConfig: in.NotifyConfig, CapabilityClass: in.CapabilityClass, MaxConcurrency: quota})
 			if err != nil {
 				return nil, err
 			}
@@ -517,7 +522,11 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
-			p, err := svc.UpdatePipeline(ctx, tenantID, PipelineInput{ID: in.PipelineId.Int64(), Name: in.Name, State: in.State, NotifyConfig: in.NotifyConfig, CapabilityClass: in.CapabilityClass})
+			quota, err := quotaParam(req)
+			if err != nil {
+				return nil, err
+			}
+			p, err := svc.UpdatePipeline(ctx, tenantID, PipelineInput{ID: in.PipelineId.Int64(), Name: in.Name, State: in.State, NotifyConfig: in.NotifyConfig, CapabilityClass: in.CapabilityClass, MaxConcurrency: quota})
 			if err != nil {
 				return nil, err
 			}
@@ -737,6 +746,47 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 			return &DeleteBucketResponse{Bucket: in.Bucket}, nil
 		})
 
+	// ------------------------------------------------------------ notifications
+	registerTyped[ListNotificationsRequest, ListNotificationsResponse](srv, "ListNotifications", openapi.AuthUser, "Lists the job completion notification records of the user (newest first).",
+		func(ctx context.Context, req *openapi.Request, in *ListNotificationsRequest) (*ListNotificationsResponse, error) {
+			tenantID, _, err := scope(req)
+			if err != nil {
+				return nil, err
+			}
+			pageNo, pageSize, err := pageParams(req)
+			if err != nil {
+				return nil, err
+			}
+			items, total, err := svc.store.ListNotifications(ctx, tenantID, req.String("JobId"), req.String("Status"), pageNo, pageSize)
+			if err != nil {
+				return nil, err
+			}
+			return &ListNotificationsResponse{NotificationList: notificationList(items), Total: total, PageNo: pageNo, PageSize: pageSize}, nil
+		})
+
+	registerTyped[ResendNotificationRequest, ResendNotificationResponse](srv, "ResendNotification", openapi.AuthUser, "Queues a notification for another delivery.",
+		func(ctx context.Context, req *openapi.Request, in *ResendNotificationRequest) (*ResendNotificationResponse, error) {
+			tenantID, _, err := scope(req)
+			if err != nil {
+				return nil, err
+			}
+			if err := req.Bind(in); err != nil {
+				return nil, err
+			}
+			id := in.NotificationId.Int64()
+			if _, err := svc.store.GetNotification(ctx, tenantID, id); err != nil {
+				return nil, err
+			}
+			if err := svc.store.ResetNotification(ctx, id); err != nil {
+				return nil, err
+			}
+			n, err := svc.store.GetNotification(ctx, tenantID, id)
+			if err != nil {
+				return nil, err
+			}
+			return &ResendNotificationResponse{Notification: notificationDTO(*n)}, nil
+		})
+
 	registerWorkflowActions(srv, svc)
 }
 
@@ -749,6 +799,20 @@ func scope(req *openapi.Request) (tenantID int64, trusted bool, err error) {
 		return 0, false, openapi.MissingParameter("TenantId")
 	}
 	return tenantID, trusted, nil
+}
+
+// quotaParam reads the optional MaxConcurrency parameter: nil when it was
+// not sent (keep the current value).
+func quotaParam(req *openapi.Request) (*int, error) {
+	if !req.Has("MaxConcurrency") {
+		return nil, nil
+	}
+	v, err := req.Int64("MaxConcurrency")
+	if err != nil {
+		return nil, err
+	}
+	q := int(v)
+	return &q, nil
 }
 
 func pageParams(req *openapi.Request) (int, int, error) {
@@ -1027,7 +1091,7 @@ func pipelineDTO(p *Pipeline) PipelineInfo {
 	}
 	return PipelineInfo{
 		PipelineId: strconv.FormatInt(p.ID, 10), Name: p.Name, State: p.State,
-		NotifyConfig: notify, CapabilityClass: p.CapabilityClass,
+		NotifyConfig: notify, CapabilityClass: p.CapabilityClass, MaxConcurrency: p.MaxConcurrency,
 		CreateTime: p.CreatedAt, UpdateTime: p.UpdatedAt,
 	}
 }
@@ -1036,6 +1100,26 @@ func pipelineList(items []Pipeline) []PipelineInfo {
 	out := make([]PipelineInfo, 0, len(items))
 	for i := range items {
 		out = append(out, pipelineDTO(&items[i]))
+	}
+	return out
+}
+
+func notificationDTO(n Notification) NotificationInfo {
+	info := NotificationInfo{
+		NotificationId: strconv.FormatInt(n.ID, 10), JobId: n.JobID, EventType: n.EventType, Url: n.URL,
+		Status: n.Status, Attempts: n.Attempts, LastError: n.LastError, CreateTime: n.CreatedAt, UpdateTime: n.UpdatedAt,
+	}
+	if n.NextRetryAt > 0 {
+		t := db.Time(n.NextRetryAt)
+		info.NextRetryTime = &t
+	}
+	return info
+}
+
+func notificationList(items []Notification) []NotificationInfo {
+	out := make([]NotificationInfo, 0, len(items))
+	for _, n := range items {
+		out = append(out, notificationDTO(n))
 	}
 	return out
 }

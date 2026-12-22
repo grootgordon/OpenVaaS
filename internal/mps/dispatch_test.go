@@ -38,7 +38,7 @@ type queueEnv struct {
 	prefix string
 }
 
-func newQueueMPS(t *testing.T, roles []string, withWorker bool) *queueEnv {
+func newQueueMPS(t *testing.T, roles []string, withWorker bool, tune ...func(*Config)) *queueEnv {
 	t.Helper()
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg not installed")
@@ -63,6 +63,9 @@ func newQueueMPS(t *testing.T, roles []string, withWorker bool) *queueEnv {
 	cfg.Dispatch.ReconcileAfter = 150 * time.Millisecond
 	cfg.Dispatch.WorkerStaleAfter = 3 * time.Second // wide margin: a loaded machine must not make a healthy ghost look stale
 	cfg.Callback.Interval = 100 * time.Millisecond
+	for _, f := range tune {
+		f(&cfg)
+	}
 
 	srv, err := New(cfg, testLogger())
 	if err != nil {
@@ -729,5 +732,124 @@ func TestPipelineCapabilityClassValidation(t *testing.T) {
 	err := e.doErr(t, e.client, "AddPipeline", map[string]any{"Name": "bad", "CapabilityClass": "GPU H100"})
 	if !openapi.IsCode(err, "InvalidParameter") {
 		t.Errorf("invalid class: %v", err)
+	}
+}
+
+// ---------------------------------------------------------------- quota and fairness
+
+func queueHas(q *queueEnv, id string) bool {
+	ids, err := q.queue.IDs(context.Background(), DefaultCapabilityClass)
+	if err != nil {
+		return false
+	}
+	for _, queued := range ids {
+		if queued == id {
+			return true
+		}
+	}
+	return false
+}
+
+// TestPipelineConcurrencyQuota: a pipeline with MaxConcurrency=1 never
+// has more than one job in flight (running or waiting in a queue).
+func TestPipelineConcurrencyQuota(t *testing.T) {
+	ctx := context.Background()
+	q := newQueueMPS(t, []string{RoleAPI, RoleDispatcher, RoleReaper, RoleNotifier, RoleWorkflow}, false)
+	q.uploadSample(t, "input/sample.mp4")
+	q.ghostWorker(t, "ghost", DefaultCapabilityClass)
+
+	pipe := q.do(t, q.client, "AddPipeline", map[string]any{"Name": "quota", "MaxConcurrency": 1})["Pipeline"].(map[string]any)
+	if pipe["MaxConcurrency"] != float64(1) {
+		t.Fatalf("MaxConcurrency = %v", pipe["MaxConcurrency"])
+	}
+	ids := make([]string, 0, 3)
+	for i := 0; i < 3; i++ {
+		ids = append(ids, q.submitMediaInfo(t, "input/sample.mp4", map[string]any{"PipelineId": pipe["PipelineId"]}))
+	}
+	waitFor(t, "the first job to be enqueued", func() bool { return q.queueLen(t, DefaultCapabilityClass) == 1 })
+	time.Sleep(300 * time.Millisecond)
+	if n := q.queueLen(t, DefaultCapabilityClass); n != 1 {
+		t.Fatalf("queue length at quota 1 = %d", n)
+	}
+
+	// A worker takes the job: it is running, the quota is still used up.
+	first, err := q.queue.Pop(ctx, DefaultCapabilityClass, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.srv.store.ClaimJobByID(ctx, first, "w1", time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	if n := q.queueLen(t, DefaultCapabilityClass); n != 0 {
+		t.Fatalf("queue length while the quota is used by a running job = %d", n)
+	}
+
+	// The job finishes: the next one may start.
+	if err := q.srv.store.FinishJob(ctx, first, StateSuccess, nil, "", ""); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "the second job to be enqueued", func() bool { return q.queueLen(t, DefaultCapabilityClass) == 1 })
+	if queueHas(q, first) {
+		t.Error("the finished job was enqueued again")
+	}
+
+	// The quota can be changed and removed.
+	up := q.do(t, q.client, "UpdatePipeline", map[string]any{"PipelineId": pipe["PipelineId"], "MaxConcurrency": 0})["Pipeline"].(map[string]any)
+	if up["MaxConcurrency"] != float64(0) {
+		t.Errorf("MaxConcurrency after the update = %v", up["MaxConcurrency"])
+	}
+	waitFor(t, "the remaining jobs to be enqueued", func() bool { return q.queueLen(t, DefaultCapabilityClass) == 2 })
+	if err := q.doErr(t, q.client, "UpdatePipeline", map[string]any{"PipelineId": pipe["PipelineId"], "MaxConcurrency": -1}); !openapi.IsCode(err, "InvalidParameter") {
+		t.Errorf("negative quota = %v", err)
+	}
+}
+
+// TestTenantFairness: a backlog of high priority jobs of one tenant does
+// not starve another tenant's job (DESIGN-PLATFORM.md 9.1). A real worker
+// consumes the queue (slowly, so that A's backlog lasts), and B's job must
+// get in long before that backlog is gone.
+func TestTenantFairness(t *testing.T) {
+	realProbe, err := exec.LookPath("ffprobe")
+	if err != nil {
+		t.Skip("ffprobe not installed")
+	}
+	q := newQueueMPS(t, []string{RoleAPI, RoleDispatcher, RoleReaper, RoleNotifier, RoleWorkflow}, true, func(c *Config) {
+		c.FFmpeg.ProbeBinary = fakeFFmpeg(t, "sleep 1\nexec \""+realProbe+"\" \"$@\"")
+	})
+	q.uploadSample(t, "input/sample.mp4")
+
+	other, otherID := q.newTenant(t, "other")
+	q.do(t, q.serviceClient(), "CreateBucket", map[string]any{"TenantId": otherID, "Bucket": "mps-b"})
+	q.putObject(t, "mps-b", "input/sample.mp4", "not really a video")
+
+	// Tenant A floods the queue with high priority jobs: 30 jobs of about
+	// a second each on two slots take some 15 seconds.
+	for i := 0; i < 30; i++ {
+		q.submitMediaInfo(t, "input/sample.mp4", map[string]any{"Priority": 9})
+	}
+	// Tenant B submits one job with the default priority.
+	out := q.do(t, other, "SubmitMediaInfoJob", map[string]any{
+		"Input": map[string]any{"Bucket": "mps-b", "Object": "input/sample.mp4"},
+	})
+	bJob := out["Job"].(map[string]any)["JobId"].(string)
+
+	deadline := time.Now().Add(5 * time.Second)
+	for !queueHas(q, bJob) {
+		if time.Now().After(deadline) {
+			t.Fatal("tenant B's job was not enqueued within 5 seconds although tenant A's jobs fill the queue")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	var backlog int
+	if err := q.srv.db.QueryRowContext(context.Background(),
+		`SELECT COUNT(1) FROM mps_jobs WHERE tenant_id = ? AND state = ?`, q.tenant, StateSubmitted).Scan(&backlog); err != nil {
+		t.Fatal(err)
+	}
+	if backlog == 0 {
+		t.Error("tenant A's backlog was already gone; the test proves nothing")
+	}
+	if n := q.queueLen(t, DefaultCapabilityClass); n > 16 {
+		t.Errorf("queue length %d exceeds the cap", n)
 	}
 }

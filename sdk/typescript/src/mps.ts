@@ -25,7 +25,7 @@ export class MpsClient extends CoreClient {
     return this.call<T.AddMediaWorkflowResponse>("AddMediaWorkflow", req as unknown as Record<string, unknown>, INDEXED.AddMediaWorkflow);
   }
 
-  /** Creates a pipeline (job queue and notification policy). */
+  /** Creates a pipeline (job queue, concurrency quota and notification policy). */
   async addPipeline(req: T.AddPipelineRequest): Promise<T.AddPipelineResponse> {
     return this.call<T.AddPipelineResponse>("AddPipeline", req as unknown as Record<string, unknown>, INDEXED.AddPipeline);
   }
@@ -120,6 +120,11 @@ export class MpsClient extends CoreClient {
     return this.call<T.ListMediaWorkflowExecutionResponse>("ListMediaWorkflowExecution", req as unknown as Record<string, unknown>, INDEXED.ListMediaWorkflowExecution);
   }
 
+  /** Lists the job completion notification records of the user (newest first). */
+  async listNotifications(req: T.ListNotificationsRequest): Promise<T.ListNotificationsResponse> {
+    return this.call<T.ListNotificationsResponse>("ListNotifications", req as unknown as Record<string, unknown>, INDEXED.ListNotifications);
+  }
+
   /** Lists pipelines. */
   async listPipeline(req: T.ListPipelineRequest): Promise<T.ListPipelineResponse> {
     return this.call<T.ListPipelineResponse>("ListPipeline", req as unknown as Record<string, unknown>, INDEXED.ListPipeline);
@@ -178,6 +183,11 @@ export class MpsClient extends CoreClient {
   /** Registers a bucket in the user's own S3 compatible storage. The endpoint must be in the platform allowlist; the credentials are stored encrypted and probed (write, read, list, delete) before the bucket is accepted. */
   async registerBucket(req: T.RegisterBucketRequest): Promise<T.RegisterBucketResponse> {
     return this.call<T.RegisterBucketResponse>("RegisterBucket", req as unknown as Record<string, unknown>, INDEXED.RegisterBucket);
+  }
+
+  /** Queues a notification for another delivery. */
+  async resendNotification(req: T.ResendNotificationRequest): Promise<T.ResendNotificationResponse> {
+    return this.call<T.ResendNotificationResponse>("ResendNotification", req as unknown as Record<string, unknown>, INDEXED.ResendNotification);
   }
 
   /** Searches media workflows by name. */

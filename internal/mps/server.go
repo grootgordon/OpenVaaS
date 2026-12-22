@@ -642,6 +642,10 @@ func (s *Server) Handler() http.Handler { return s.http.Handler }
 // Store returns the persistence layer.
 func (s *Server) Store() *Store { return s.store }
 
+// Worker returns the transcode worker of this process, so that a caller
+// can abort its jobs in flight.
+func (s *Server) Worker() *Worker { return s.worker }
+
 // Service returns the business logic layer.
 func (s *Server) Service() *Service { return s.svc }
 

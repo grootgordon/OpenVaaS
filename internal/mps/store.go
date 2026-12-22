@@ -339,13 +339,13 @@ func clampPage(pageNo, pageSize int) (int, int) {
 
 // ---------------------------------------------------------------- pipelines
 
-const pipelineCols = `id, tenant_id, name, state, notify_config, capability_class, created_at, updated_at`
+const pipelineCols = `id, tenant_id, name, state, notify_config, capability_class, max_concurrency, created_at, updated_at`
 
 func scanPipeline(row interface{ Scan(...any) error }) (*Pipeline, error) {
 	var p Pipeline
 	var notify string
 	var created, updated int64
-	if err := row.Scan(&p.ID, &p.TenantID, &p.Name, &p.State, &notify, &p.CapabilityClass, &created, &updated); err != nil {
+	if err := row.Scan(&p.ID, &p.TenantID, &p.Name, &p.State, &notify, &p.CapabilityClass, &p.MaxConcurrency, &created, &updated); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, sql.ErrNoRows
 		}
@@ -362,8 +362,8 @@ func (s *Store) CreatePipeline(ctx context.Context, p *Pipeline) error {
 		p.CapabilityClass = DefaultCapabilityClass
 	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO mps_pipelines(tenant_id, name, state, notify_config, capability_class, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)`,
-		p.TenantID, p.Name, p.State, jsonString(p.NotifyConfig), p.CapabilityClass, now, now)
+		`INSERT INTO mps_pipelines(tenant_id, name, state, notify_config, capability_class, max_concurrency, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.TenantID, p.Name, p.State, jsonString(p.NotifyConfig), p.CapabilityClass, p.MaxConcurrency, now, now)
 	if err != nil {
 		if isUnique(err) {
 			return openapi.Conflict("EntityAlreadyExists.Pipeline", "pipeline %q already exists", p.Name)
@@ -379,8 +379,8 @@ func (s *Store) UpdatePipeline(ctx context.Context, p *Pipeline) error {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE mps_pipelines SET name = COALESCE(NULLIF(?, ''), name), state = COALESCE(NULLIF(?, ''), state),
 		 notify_config = COALESCE(NULLIF(?, ''), notify_config), capability_class = COALESCE(NULLIF(?, ''), capability_class),
-		 updated_at = ? WHERE id = ? AND tenant_id = ?`,
-		p.Name, p.State, jsonString(p.NotifyConfig), p.CapabilityClass, db.Now(), p.ID, p.TenantID)
+		 max_concurrency = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`,
+		p.Name, p.State, jsonString(p.NotifyConfig), p.CapabilityClass, p.MaxConcurrency, db.Now(), p.ID, p.TenantID)
 	if err != nil {
 		return err
 	}
@@ -678,10 +678,32 @@ func (s *Store) CreateJob(ctx context.Context, j *Job) (created bool, existing *
 		j.CreatedAt = db.Time(now)
 		return nil
 	})
+	if err != nil && isUnique(err) && j.ClientRequestID != "" {
+		// A concurrent request with the same ClientRequestId won the race:
+		// return its job instead of failing (G-42).
+		if ex, e2 := s.JobByClientRequestID(ctx, j.TenantID, j.ClientRequestID); e2 == nil {
+			return false, ex, nil
+		}
+	}
 	if err != nil {
 		return false, nil, err
 	}
 	return existing == nil, existing, nil
+}
+
+// JobByClientRequestID returns the job a tenant created under an
+// idempotency key.
+func (s *Store) JobByClientRequestID(ctx context.Context, tenantID int64, clientRequestID string) (*Job, error) {
+	var jobID string
+	err := s.db.QueryRowContext(ctx, `SELECT job_id FROM mps_idempotency WHERE tenant_id = ? AND client_request_id = ?`,
+		tenantID, clientRequestID).Scan(&jobID)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, openapi.NotFound("InvalidJobId.NotFound", "no job for client request id %q", clientRequestID)
+		}
+		return nil, err
+	}
+	return s.GetJob(ctx, jobID)
 }
 
 func (s *Store) GetJob(ctx context.Context, id string) (*Job, error) {
@@ -735,7 +757,9 @@ func (s *Store) RequestCancel(ctx context.Context, id string, tenantID int64) (*
 		}
 		switch j.State {
 		case StateSubmitted:
-			_, err = tx.ExecContext(ctx, `UPDATE mps_jobs SET state = ?, cancel_requested = 1, finished_at = ?, updated_at = ? WHERE id = ?`,
+			// A waiting job is canceled at once; it still gets its
+			// completion callback (DESIGN-PLATFORM.md 9.1).
+			_, err = tx.ExecContext(ctx, `UPDATE mps_jobs SET state = ?, cancel_requested = 1, finished_at = ?, notify_pending = 1, updated_at = ? WHERE id = ?`,
 				StateCanceled, now, now, id)
 		case StateTranscoding:
 			_, err = tx.ExecContext(ctx, `UPDATE mps_jobs SET cancel_requested = 1, updated_at = ? WHERE id = ?`, now, id)
@@ -869,7 +893,7 @@ func (s *Store) ReapExpiredLeases(ctx context.Context, maxAttempts int) (requeue
 		StateFail, now, now, StateTranscoding, now, maxAttempts); err != nil {
 		return
 	}
-	if canceled, err = exec(`UPDATE mps_jobs SET state = ?, worker_id = '', lease_until = 0, finished_at = ?, updated_at = ?
+	if canceled, err = exec(`UPDATE mps_jobs SET state = ?, worker_id = '', lease_until = 0, finished_at = ?, notify_pending = 1, updated_at = ?
 		WHERE cancel_requested = 1 AND ((state = ?) OR (state = ? AND lease_until < ?))`,
 		StateCanceled, now, now, StateSubmitted, StateTranscoding, now); err != nil {
 		return
@@ -1138,6 +1162,79 @@ func (s *Store) FindExecutionByClientRequestID(ctx context.Context, tenantID int
 }
 
 // CountNotifications returns the number of notifications in a status.
+// ListNotifications returns a page of a tenant's notification records,
+// newest first.
+func (s *Store) ListNotifications(ctx context.Context, tenantID int64, jobID, status string, pageNo, pageSize int) ([]Notification, int64, error) {
+	pageNo, pageSize = clampPage(pageNo, pageSize)
+	where := `j.tenant_id = ?`
+	args := []any{tenantID}
+	if jobID != "" {
+		where += ` AND n.job_id = ?`
+		args = append(args, jobID)
+	}
+	if status != "" {
+		where += ` AND n.status = ?`
+		args = append(args, status)
+	}
+	var total int64
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM mps_notifications n JOIN mps_jobs j ON j.id = n.job_id WHERE `+where, args...).Scan(&total); err != nil {
+		return nil, 0, err
+	}
+	args = append(args, pageSize, (pageNo-1)*pageSize)
+	rows, err := s.db.QueryContext(ctx, `SELECT n.id, n.job_id, n.event_type, n.url, n.payload, n.status, n.attempts,
+		n.next_retry_at, n.last_error, n.created_at, n.updated_at
+		FROM mps_notifications n JOIN mps_jobs j ON j.id = n.job_id WHERE `+where+` ORDER BY n.id DESC LIMIT ? OFFSET ?`, args...)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer rows.Close()
+	var out []Notification
+	for rows.Next() {
+		var n Notification
+		var created, updated int64
+		if err := rows.Scan(&n.ID, &n.JobID, &n.EventType, &n.URL, &n.Payload, &n.Status, &n.Attempts,
+			&n.NextRetryAt, &n.LastError, &created, &updated); err != nil {
+			return nil, 0, err
+		}
+		n.CreatedAt, n.UpdatedAt = db.Time(created), db.Time(updated)
+		out = append(out, n)
+	}
+	return out, total, rows.Err()
+}
+
+// GetNotification returns one notification record of a tenant.
+func (s *Store) GetNotification(ctx context.Context, tenantID, id int64) (*Notification, error) {
+	var n Notification
+	var created, updated int64
+	err := s.db.QueryRowContext(ctx, `SELECT n.id, n.job_id, n.event_type, n.url, n.payload, n.status, n.attempts,
+		n.next_retry_at, n.last_error, n.created_at, n.updated_at
+		FROM mps_notifications n JOIN mps_jobs j ON j.id = n.job_id WHERE n.id = ? AND j.tenant_id = ?`, id, tenantID).
+		Scan(&n.ID, &n.JobID, &n.EventType, &n.URL, &n.Payload, &n.Status, &n.Attempts,
+			&n.NextRetryAt, &n.LastError, &created, &updated)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, openapi.NotFound("InvalidNotificationId.NotFound", "notification %d does not exist", id)
+		}
+		return nil, err
+	}
+	n.CreatedAt, n.UpdatedAt = db.Time(created), db.Time(updated)
+	return &n, nil
+}
+
+// ResetNotification queues a notification for another delivery.
+func (s *Store) ResetNotification(ctx context.Context, id int64) error {
+	now := db.Now()
+	res, err := s.db.ExecContext(ctx, `UPDATE mps_notifications SET status = 'Pending', attempts = 0, next_retry_at = ?, last_error = '', updated_at = ? WHERE id = ?`,
+		now, now, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return openapi.NotFound("InvalidNotificationId.NotFound", "notification %d does not exist", id)
+	}
+	return nil
+}
+
 func (s *Store) CountNotifications(ctx context.Context, status string) (int64, error) {
 	var n int64
 	err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM mps_notifications WHERE status = ?`, status).Scan(&n)

@@ -218,9 +218,12 @@ type Pipeline struct {
 	NotifyConfig NotifyConfig `json:"NotifyConfig"`
 	// CapabilityClass selects the worker class that runs this pipeline's
 	// jobs (DESIGN-PLATFORM.md 7.4). Empty means the default class.
-	CapabilityClass string    `json:"CapabilityClass,omitempty"`
-	CreatedAt       time.Time `json:"CreateTime"`
-	UpdatedAt       time.Time `json:"UpdateTime"`
+	CapabilityClass string `json:"CapabilityClass,omitempty"`
+	// MaxConcurrency is how many jobs of the pipeline may be in flight
+	// (running or waiting in a queue); 0 means no limit.
+	MaxConcurrency int       `json:"MaxConcurrency"`
+	CreatedAt      time.Time `json:"CreateTime"`
+	UpdatedAt      time.Time `json:"UpdateTime"`
 }
 
 // Bucket kinds.
@@ -329,6 +332,7 @@ type Notification struct {
 	NextRetryAt int64
 	LastError   string
 	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 // Event type names used in notifications.

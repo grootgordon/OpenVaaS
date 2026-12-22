@@ -16,6 +16,9 @@ public class AddPipelineRequest {
     /** CapabilityClass selects the worker class that runs the jobs; the default class when omitted. */
     public String CapabilityClass;
 
+    /** MaxConcurrency limits how many jobs are in flight (running or waiting in a queue); 0 (the default) means no limit. */
+    public long MaxConcurrency;
+
     public AddPipelineRequest name(String value) {
         this.Name = value;
         return this;
@@ -33,6 +36,11 @@ public class AddPipelineRequest {
 
     public AddPipelineRequest capabilityClass(String value) {
         this.CapabilityClass = value;
+        return this;
+    }
+
+    public AddPipelineRequest maxConcurrency(long value) {
+        this.MaxConcurrency = value;
         return this;
     }
 

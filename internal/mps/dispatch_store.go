@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"regexp"
 	"strings"
 	"time"
@@ -115,54 +116,130 @@ func (s *Store) DeleteWorkersBefore(ctx context.Context, before int64) (int64, e
 	return n, nil
 }
 
-// The dispatcher selects the job ids it may enqueue for one capability
-// class with two queries that never overlap:
+// The dispatcher picks the jobs it may enqueue for one capability class
+// with two queries that never overlap:
 //
 //   - new jobs: waiting and never enqueued (enqueued_at = 0);
 //   - stale jobs: waiting, enqueued before a cut-off — their id may have
 //     been lost from the queue (Redis flushed, a worker died after popping).
 //
 // A job is therefore enqueued once, not once per round; re-enqueueing is
-// the reconciliation's job. Ordering is the first two levels of the
-// dispatcher's policy (priority, then submission time); pipeline
-// concurrency quota and tenant fairness are layered on in M2
-// (DESIGN-PLATFORM.md 7.4).
+// the reconciliation's job.
+//
+// Order (DESIGN-PLATFORM.md 7.4/9.1): the tenant with the fewest jobs in
+// flight goes first, so one tenant's backlog cannot starve another; within
+// a tenant, by priority and then by age. The pipeline's concurrency quota
+// is applied by the dispatcher on top (PipelineInFlight, PipelineQuotas).
 const (
-	newJobsSQL = `SELECT j.id FROM mps_jobs j
-		WHERE j.state = ? AND j.cancel_requested = 0 AND j.capability_class = ? AND j.enqueued_at = 0
-		  AND NOT EXISTS (SELECT 1 FROM mps_pipelines p WHERE p.id = j.pipeline_id AND p.state = ?)
-		ORDER BY j.priority DESC, j.created_at ASC LIMIT ?`
-	staleJobsSQL = `SELECT j.id FROM mps_jobs j
-		WHERE j.state = ? AND j.cancel_requested = 0 AND j.capability_class = ? AND j.enqueued_at > 0 AND j.enqueued_at < ?
-		  AND NOT EXISTS (SELECT 1 FROM mps_pipelines p WHERE p.id = j.pipeline_id AND p.state = ?)
-		ORDER BY j.priority DESC, j.created_at ASC LIMIT ?`
+	candidateSelect = `SELECT j.id, j.pipeline_id, COALESCE(l.in_flight, 0) AS in_flight
+		FROM mps_jobs j
+		LEFT JOIN (SELECT tenant_id, COUNT(1) AS in_flight FROM mps_jobs WHERE state IN (?, ?) GROUP BY tenant_id) l
+			ON l.tenant_id = j.tenant_id
+		WHERE j.state = ? AND j.cancel_requested = 0 AND j.capability_class = ? AND %s
+		  AND NOT EXISTS (SELECT 1 FROM mps_pipelines p WHERE p.id = j.pipeline_id AND p.state = ?)`
+	candidateOrder = ` ORDER BY in_flight ASC, j.priority DESC, j.created_at ASC LIMIT ?`
 )
 
-// NewJobIDs returns up to limit job ids that are waiting for a worker of
-// the given capability class and have not been enqueued yet.
-func (s *Store) NewJobIDs(ctx context.Context, class string, limit int) ([]string, error) {
-	return s.jobIDs(ctx, newJobsSQL, StateSubmitted, class, PipelinePaused, limit)
+// Candidate is a waiting job the dispatcher may enqueue.
+type Candidate struct {
+	ID         string
+	PipelineID int64
 }
 
-// StaleJobIDs returns up to limit job ids that are still waiting and were
-// last enqueued before the cut-off (unix ms).
-func (s *Store) StaleJobIDs(ctx context.Context, class string, before int64, limit int) ([]string, error) {
-	return s.jobIDs(ctx, staleJobsSQL, StateSubmitted, class, before, PipelinePaused, limit)
+// NewJobCandidates returns waiting jobs of the class that have not been
+// enqueued yet, in dispatch order.
+func (s *Store) NewJobCandidates(ctx context.Context, class string, limit int) ([]Candidate, error) {
+	query := fmt.Sprintf(candidateSelect, "j.enqueued_at = 0") + candidateOrder
+	return s.candidates(ctx, query, StateSubmitted, StateTranscoding, StateSubmitted, class, PipelinePaused, limit)
 }
 
-func (s *Store) jobIDs(ctx context.Context, query string, args ...any) ([]string, error) {
+// StaleJobCandidates returns waiting jobs of the class that were last
+// enqueued before the cut-off (unix ms), in dispatch order.
+func (s *Store) StaleJobCandidates(ctx context.Context, class string, before int64, limit int) ([]Candidate, error) {
+	query := fmt.Sprintf(candidateSelect, "j.enqueued_at > 0 AND j.enqueued_at < ?") + candidateOrder
+	return s.candidates(ctx, query, StateSubmitted, StateTranscoding, StateSubmitted, class, before, PipelinePaused, limit)
+}
+
+func (s *Store) candidates(ctx context.Context, query string, args ...any) ([]Candidate, error) {
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []string
+	var out []Candidate
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var c Candidate
+		var inFlight int
+		if err := rows.Scan(&c.ID, &c.PipelineID, &inFlight); err != nil {
 			return nil, err
 		}
-		out = append(out, id)
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// PipelineRunning counts the jobs of each pipeline that are running.
+func (s *Store) PipelineRunning(ctx context.Context) (map[int64]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT pipeline_id, COUNT(1) FROM mps_jobs WHERE state = ? GROUP BY pipeline_id`, StateTranscoding)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+// PipelinesOfJobs returns the pipeline of each of the given jobs.
+func (s *Store) PipelinesOfJobs(ctx context.Context, ids []string) (map[string]int64, error) {
+	out := map[string]int64{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	ph := strings.TrimSuffix(strings.Repeat("?,", len(ids)), ",")
+	args := make([]any, 0, len(ids))
+	for _, id := range ids {
+		args = append(args, id)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT id, pipeline_id FROM mps_jobs WHERE id IN (`+ph+`)`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var pipeline int64
+		if err := rows.Scan(&id, &pipeline); err != nil {
+			return nil, err
+		}
+		out[id] = pipeline
+	}
+	return out, rows.Err()
+}
+
+// PipelineQuotas returns the concurrency quota of every pipeline (0 means
+// no limit).
+func (s *Store) PipelineQuotas(ctx context.Context) (map[int64]int, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id, max_concurrency FROM mps_pipelines`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var quota int
+		if err := rows.Scan(&id, &quota); err != nil {
+			return nil, err
+		}
+		out[id] = quota
 	}
 	return out, rows.Err()
 }

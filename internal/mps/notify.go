@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
@@ -48,6 +49,7 @@ type Notifier struct {
 	sender      *webhook.Sender
 	interval    time.Duration
 	maxAttempts int
+	concurrency int
 	logger      *slog.Logger
 }
 
@@ -58,7 +60,7 @@ func NewNotifier(store *Store, box *secret.Box, sender *webhook.Sender, interval
 	if maxAttempts <= 0 {
 		maxAttempts = 5
 	}
-	return &Notifier{store: store, box: box, sender: sender, interval: interval, maxAttempts: maxAttempts, logger: logger}
+	return &Notifier{store: store, box: box, sender: sender, interval: interval, maxAttempts: maxAttempts, concurrency: 8, logger: logger}
 }
 
 // Run loops until the context is canceled.
@@ -136,41 +138,61 @@ func (n *Notifier) enqueue(ctx context.Context) error {
 	return nil
 }
 
+// deliver sends the notifications that are due. Deliveries run
+// concurrently, so one slow callback does not hold up the others
+// (DESIGN-PLATFORM.md 9.1).
 func (n *Notifier) deliver(ctx context.Context) error {
 	due, err := n.store.DueNotifications(ctx, 50)
 	if err != nil {
 		return err
 	}
+	sem := make(chan struct{}, n.concurrency)
+	var wg sync.WaitGroup
 	for _, item := range due {
-		secretValue := ""
-		if job, err := n.store.GetJob(ctx, item.JobID); err == nil && job.PipelineID != 0 {
-			if p, err := n.store.GetPipeline(ctx, job.PipelineID); err == nil {
-				secretValue, _ = n.box.Decrypt(p.NotifyConfig.Secret)
+		wg.Add(1)
+		go func(item Notification) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				return
 			}
-		}
-		err := n.sender.Send(ctx, webhook.Delivery{URL: item.URL, Secret: secretValue, Event: item.EventType, Payload: []byte(item.Payload)})
-		attempts := item.Attempts + 1
-		if err == nil {
-			if e := n.store.MarkNotification(ctx, item.ID, "Success", attempts, 0, ""); e != nil {
-				return e
-			}
-			n.logger.Info("mps: notification delivered", "job_id", item.JobID, "event", item.EventType, "url", item.URL, "attempts", attempts)
-			continue
-		}
-		status := "Pending"
-		next := time.Now().Add(backoff(attempts)).UnixMilli()
-		if attempts >= n.maxAttempts {
-			status = "Failed"
-			next = 0
-			n.logger.Error("mps: notification gave up", "job_id", item.JobID, "event", item.EventType, "url", item.URL, "attempts", attempts, "error", err)
-		} else {
-			n.logger.Warn("mps: notification failed", "job_id", item.JobID, "attempts", attempts, "error", err)
-		}
-		if e := n.store.MarkNotification(ctx, item.ID, status, attempts, next, err.Error()); e != nil {
-			return e
+			defer func() { <-sem }()
+			n.deliverOne(ctx, item)
+		}(item)
+	}
+	wg.Wait()
+	return nil
+}
+
+func (n *Notifier) deliverOne(ctx context.Context, item Notification) {
+	secretValue := ""
+	if job, err := n.store.GetJob(ctx, item.JobID); err == nil && job.PipelineID != 0 {
+		if p, err := n.store.GetPipeline(ctx, job.PipelineID); err == nil {
+			secretValue, _ = n.box.Decrypt(p.NotifyConfig.Secret)
 		}
 	}
-	return nil
+	err := n.sender.Send(ctx, webhook.Delivery{URL: item.URL, Secret: secretValue, Event: item.EventType, Payload: []byte(item.Payload)})
+	attempts := item.Attempts + 1
+	if err == nil {
+		if e := n.store.MarkNotification(ctx, item.ID, "Success", attempts, 0, ""); e != nil {
+			n.logger.Error("mps: failed to record notification", "id", item.ID, "error", e)
+		}
+		n.logger.Info("mps: notification delivered", "job_id", item.JobID, "event", item.EventType, "url", item.URL, "attempts", attempts)
+		return
+	}
+	status := "Pending"
+	next := time.Now().Add(backoff(attempts)).UnixMilli()
+	if attempts >= n.maxAttempts {
+		status = "Failed"
+		next = 0
+		n.logger.Error("mps: notification gave up", "job_id", item.JobID, "event", item.EventType, "url", item.URL, "attempts", attempts, "error", err)
+	} else {
+		n.logger.Warn("mps: notification failed", "job_id", item.JobID, "attempts", attempts, "error", err)
+	}
+	if e := n.store.MarkNotification(ctx, item.ID, status, attempts, next, err.Error()); e != nil {
+		n.logger.Error("mps: failed to record notification", "id", item.ID, "error", e)
+	}
 }
 
 func backoff(attempt int) time.Duration {

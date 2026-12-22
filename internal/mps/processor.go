@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -60,7 +61,9 @@ func (p *processor) setOutput(index int, state string, percent int) {
 }
 
 func (w *Worker) process(ctx context.Context, job *Job, report func(int)) (*JobResult, error) {
-	dir := filepath.Join(w.cfg.WorkDir, job.ID)
+	// Each worker owns a directory below the work dir, so cleaning up
+	// after a crash never touches another worker's jobs.
+	dir := filepath.Join(w.cfg.WorkDir, safeName(w.cfg.ID), job.ID)
 	if err := os.RemoveAll(dir); err != nil {
 		return nil, err
 	}
@@ -154,54 +157,138 @@ func (w *Worker) downloadInput(ctx context.Context, st storage.Store, bucket, ke
 }
 
 func (w *Worker) downloadFile(ctx context.Context, st storage.Store, bucket, key, dest string) (string, error) {
-	rc, info, err := st.Get(ctx, bucket, key, storage.GetOptions{})
-	if err != nil {
-		return "", fmt.Errorf("download %s/%s: %w", bucket, key, err)
-	}
-	defer rc.Close()
 	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return "", err
 	}
-	f, err := os.Create(dest)
+	err := withRetry(ctx, ioAttempts, func() error {
+		rc, info, err := st.Get(ctx, bucket, key, storage.GetOptions{})
+		if err != nil {
+			return fmt.Errorf("download %s/%s: %w", bucket, key, err)
+		}
+		defer rc.Close()
+		if err := checkDiskSpace(filepath.Dir(dest), info.Size); err != nil {
+			return err
+		}
+		f, err := os.Create(dest)
+		if err != nil {
+			return err
+		}
+		n, err := io.Copy(f, rc)
+		if err != nil {
+			f.Close()
+			return fmt.Errorf("download %s/%s: %w", bucket, key, err)
+		}
+		if err := f.Close(); err != nil {
+			return err
+		}
+		if info.Size >= 0 && n != info.Size {
+			return fmt.Errorf("download %s/%s: short read (%d of %d bytes)", bucket, key, n, info.Size)
+		}
+		return nil
+	})
 	if err != nil {
 		return "", err
-	}
-	n, err := io.Copy(f, rc)
-	if err != nil {
-		f.Close()
-		return "", fmt.Errorf("download %s/%s: %w", bucket, key, err)
-	}
-	if err := f.Close(); err != nil {
-		return "", err
-	}
-	if info.Size >= 0 && n != info.Size {
-		return "", fmt.Errorf("download %s/%s: short read (%d of %d bytes)", bucket, key, n, info.Size)
 	}
 	return dest, nil
 }
 
+// ioAttempts is how often a download or an upload of one object is tried.
+const ioAttempts = 3
+
+// errInsufficientStorage marks a download that would not fit on disk. It
+// is not retried: the job fails with a clear code (DESIGN-PLATFORM.md 9.1).
+var errInsufficientStorage = errors.New("insufficient storage space")
+
+// diskHeadroom is kept free next to the object being downloaded.
+const diskHeadroom = 64 << 20
+
+func checkDiskSpace(dir string, size int64) error {
+	if size <= 0 {
+		return nil
+	}
+	free, err := diskFree(dir)
+	if err != nil || free < 0 {
+		return nil // unknown: let the write fail if it must
+	}
+	if need := size + diskHeadroom; free < need {
+		return fmt.Errorf("%w: %d bytes needed, %d bytes free", errInsufficientStorage, need, free)
+	}
+	return nil
+}
+
+// withRetry runs fn until it succeeds or the attempts are used up, with a
+// short backoff. Deterministic failures (a missing object, a cancelled
+// context, not enough disk) are not retried.
+func withRetry(ctx context.Context, attempts int, fn func() error) error {
+	var err error
+	for i := 0; i < attempts; i++ {
+		err = fn()
+		if err == nil || !isRetryable(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Duration(300*(1<<uint(i))) * time.Millisecond):
+		}
+	}
+	return err
+}
+
+// safeName makes an identifier usable as a directory name.
+func safeName(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+			b.WriteRune(r)
+		default:
+			b.WriteByte('_')
+		}
+	}
+	if b.Len() == 0 {
+		return "worker"
+	}
+	return b.String()
+}
+
 func (p *processor) upload(ctx context.Context, key, localPath string) (storage.ObjectInfo, error) {
-	f, err := os.Open(localPath)
+	var info storage.ObjectInfo
+	err := withRetry(ctx, ioAttempts, func() error {
+		f, err := os.Open(localPath)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		st, err := f.Stat()
+		if err != nil {
+			return err
+		}
+		info, err = p.outStore.Put(ctx, p.outBucket, key, f, st.Size(), storage.PutOptions{ContentType: storage.ContentTypeFor(key)})
+		if err != nil {
+			return fmt.Errorf("upload %s/%s: %w", p.outBucket, key, err)
+		}
+		return nil
+	})
 	if err != nil {
 		return storage.ObjectInfo{}, err
-	}
-	defer f.Close()
-	st, err := f.Stat()
-	if err != nil {
-		return storage.ObjectInfo{}, err
-	}
-	info, err := p.outStore.Put(ctx, p.outBucket, key, f, st.Size(), storage.PutOptions{ContentType: storage.ContentTypeFor(key)})
-	if err != nil {
-		return storage.ObjectInfo{}, fmt.Errorf("upload %s/%s: %w", p.outBucket, key, err)
 	}
 	return info, nil
 }
 
 func (p *processor) uploadBytes(ctx context.Context, key string, data []byte) (storage.ObjectInfo, error) {
-	info, err := p.outStore.Put(ctx, p.outBucket, key, bytes.NewReader(data), int64(len(data)),
-		storage.PutOptions{ContentType: storage.ContentTypeFor(key)})
+	var info storage.ObjectInfo
+	err := withRetry(ctx, ioAttempts, func() error {
+		var err error
+		info, err = p.outStore.Put(ctx, p.outBucket, key, bytes.NewReader(data), int64(len(data)),
+			storage.PutOptions{ContentType: storage.ContentTypeFor(key)})
+		if err != nil {
+			return fmt.Errorf("upload %s/%s: %w", p.outBucket, key, err)
+		}
+		return nil
+	})
 	if err != nil {
-		return storage.ObjectInfo{}, fmt.Errorf("upload %s/%s: %w", p.outBucket, key, err)
+		return storage.ObjectInfo{}, err
 	}
 	return info, nil
 }

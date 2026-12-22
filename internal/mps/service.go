@@ -696,6 +696,17 @@ type PipelineInput struct {
 	// jobs. Empty keeps the default class (create) or the current one
 	// (update).
 	CapabilityClass string
+	// MaxConcurrency limits how many jobs of the pipeline are in flight
+	// (running or waiting in a queue); 0 means no limit. nil keeps the
+	// current value on update.
+	MaxConcurrency *int
+}
+
+func validateQuota(q int) error {
+	if q < 0 || q > 10000 {
+		return openapi.InvalidParameter("MaxConcurrency must be between 0 and 10000")
+	}
+	return nil
 }
 
 func (s *Service) CreatePipeline(ctx context.Context, tenantID int64, in PipelineInput) (*Pipeline, error) {
@@ -719,6 +730,12 @@ func (s *Service) CreatePipeline(ctx context.Context, tenantID int64, in Pipelin
 		return nil, openapi.InvalidParameter("CapabilityClass must be 1-64 characters of lowercase letters, digits, '.', '_' and '-'")
 	}
 	p := &Pipeline{ID: in.ID, TenantID: tenantID, Name: in.Name, State: in.State, NotifyConfig: in.NotifyConfig, CapabilityClass: class}
+	if in.MaxConcurrency != nil {
+		if err := validateQuota(*in.MaxConcurrency); err != nil {
+			return nil, err
+		}
+		p.MaxConcurrency = *in.MaxConcurrency
+	}
 	p.NotifyConfig.Secret, _ = s.box.Encrypt(p.NotifyConfig.Secret)
 	if err := s.store.CreatePipeline(ctx, p); err != nil {
 		return nil, err
@@ -740,7 +757,13 @@ func (s *Service) UpdatePipeline(ctx context.Context, tenantID int64, in Pipelin
 	if in.CapabilityClass != "" && !ValidCapabilityClass(in.CapabilityClass) {
 		return nil, openapi.InvalidParameter("CapabilityClass must be 1-64 characters of lowercase letters, digits, '.', '_' and '-'")
 	}
-	p := &Pipeline{ID: in.ID, TenantID: tenantID, Name: in.Name, State: in.State, CapabilityClass: in.CapabilityClass}
+	p := &Pipeline{ID: in.ID, TenantID: tenantID, Name: in.Name, State: in.State, CapabilityClass: in.CapabilityClass, MaxConcurrency: existing.MaxConcurrency}
+	if in.MaxConcurrency != nil {
+		if err := validateQuota(*in.MaxConcurrency); err != nil {
+			return nil, err
+		}
+		p.MaxConcurrency = *in.MaxConcurrency
+	}
 	if in.NotifyConfig.Type != "" {
 		if err := validateNotify(in.NotifyConfig); err != nil {
 			return nil, err

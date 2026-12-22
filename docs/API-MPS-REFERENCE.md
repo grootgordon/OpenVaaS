@@ -363,11 +363,49 @@ Submits a transcode job with a single output.
 | `RequestId` | string | 请求 ID，同时在 `X-Request-Id` 响应头里 |
 | `JobList` | Job[] |  |
 
+### Other
+
+#### ListNotifications
+
+Lists the job completion notification records of the user (newest first).
+
+身份：用户 / 服务账号 / root
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `JobId` | string | 否 | JobId filters by job. |
+| `Status` | string | 否 | Status filters by delivery status: Pending, Success or Failed. |
+| `PageNo` | integer | 否 | PageNo is the page number, starting at 1. |
+| `PageSize` | integer | 否 | PageSize is the page size, 1 to 100. |
+
+| 返回字段 | 类型 | 说明 |
+|---|---|---|
+| `RequestId` | string | 请求 ID，同时在 `X-Request-Id` 响应头里 |
+| `NotificationList` | NotificationInfo[] |  |
+| `Total` | integer |  |
+| `PageNo` | integer |  |
+| `PageSize` | integer |  |
+
+#### ResendNotification
+
+Queues a notification for another delivery.
+
+身份：用户 / 服务账号 / root
+
+| 参数 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `NotificationId` | integer | string | 是 | NotificationId is the record to send again. |
+
+| 返回字段 | 类型 | 说明 |
+|---|---|---|
+| `RequestId` | string | 请求 ID，同时在 `X-Request-Id` 响应头里 |
+| `Notification` | NotificationInfo |  |
+
 ### Pipelines
 
 #### AddPipeline
 
-Creates a pipeline (job queue and notification policy).
+Creates a pipeline (job queue, concurrency quota and notification policy).
 
 身份：用户 / 服务账号 / root
 
@@ -380,6 +418,7 @@ Creates a pipeline (job queue and notification policy).
 | `NotifyConfig.Secret` | string | 否 |  |
 | `NotifyConfig.Events` | string[] | 否 |  |
 | `CapabilityClass` | string | 否 | CapabilityClass selects the worker class that runs the jobs; the default class when omitted. |
+| `MaxConcurrency` | integer | 否 | MaxConcurrency limits how many jobs are in flight (running or waiting in a queue); 0 (the default) means no limit. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -471,6 +510,7 @@ Updates a pipeline.
 | `NotifyConfig.Secret` | string | 否 |  |
 | `NotifyConfig.Events` | string[] | 否 |  |
 | `CapabilityClass` | string | 否 | CapabilityClass is the new worker class. |
+| `MaxConcurrency` | integer | 否 | MaxConcurrency is the new quota; 0 means no limit. Omitted keeps the current value. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -1361,6 +1401,21 @@ Updates a media workflow.
 | `CreateTime` | time | 是 | CreateTime is when the workflow was created. |
 | `UpdateTime` | time | 是 | UpdateTime is when the workflow was last changed. |
 
+### NotificationInfo
+
+| 字段 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `NotificationId` | string | 是 | NotificationId is the record id; ResendNotification takes it. |
+| `JobId` | string | 是 | JobId is the job the callback is about. |
+| `EventType` | string | 是 | EventType is the event name, for example TranscodeComplete. |
+| `Url` | string | 是 | Url is the callback address. |
+| `Status` | string | 是 | Status is Pending, Success or Failed. |
+| `Attempts` | integer | 是 | Attempts is how often delivery has been tried. |
+| `NextRetryTime` | time | null | 否 | NextRetryTime is when the next attempt is due. |
+| `LastError` | string | 否 | LastError is the error of the last attempt. |
+| `CreateTime` | time | 是 | CreateTime is when the record was created. |
+| `UpdateTime` | time | 是 | UpdateTime is when the record last changed. |
+
 ### NotifyConfig
 
 | 字段 | 类型 | 必填 | 说明 |
@@ -1408,6 +1463,7 @@ Updates a media workflow.
 | `State` | string | 是 | State is Active or Paused. Jobs of a paused pipeline wait. |
 | `NotifyConfig` | NotifyConfig | 是 | NotifyConfig is the completion notification policy; the secret is masked in responses. |
 | `CapabilityClass` | string | 是 | CapabilityClass is the worker class that runs the pipeline's jobs. |
+| `MaxConcurrency` | integer | 是 | MaxConcurrency is how many jobs of the pipeline may be in flight (running or waiting in a queue); 0 means no limit. |
 | `CreateTime` | time | 是 | CreateTime is when the pipeline was created. |
 | `UpdateTime` | time | 是 | UpdateTime is when the pipeline was last changed. |
 

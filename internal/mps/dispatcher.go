@@ -135,6 +135,14 @@ func (d *Dispatcher) fill(ctx context.Context, staleOnly bool) error {
 	if err != nil {
 		return fmt.Errorf("online workers: %w", err)
 	}
+	quotas, err := d.store.PipelineQuotas(ctx)
+	if err != nil {
+		return fmt.Errorf("pipeline quotas: %w", err)
+	}
+	running, err := d.store.PipelineRunning(ctx)
+	if err != nil {
+		return fmt.Errorf("running jobs: %w", err)
+	}
 	classes := map[string]int{}
 	healthy := map[string]int{}
 	for _, w := range workers {
@@ -158,34 +166,54 @@ func (d *Dispatcher) fill(ctx context.Context, staleOnly bool) error {
 		if room <= 0 {
 			continue
 		}
-		var ids []string
+		// Candidates come in dispatch order (tenant fairness, then
+		// priority); a few more than fit, because a pipeline may be at its
+		// quota.
+		var candidates []Candidate
 		if staleOnly {
-			ids, err = d.store.StaleJobIDs(ctx, class, now-d.cfg.ReconcileAfter.Milliseconds(), room)
-			if err == nil {
-				// Only ids that are not in the queue any more are re-enqueued:
-				// a job that is still waiting in the queue needs no copy.
-				var queuedIDs []string
-				if queuedIDs, err = d.queue.IDs(ctx, class); err != nil {
-					err = fmt.Errorf("queue content of class %s: %w", class, err)
-				} else {
-					present := make(map[string]bool, len(queuedIDs))
-					for _, id := range queuedIDs {
-						present[id] = true
-					}
-					kept := ids[:0]
-					for _, id := range ids {
-						if !present[id] {
-							kept = append(kept, id)
-						}
-					}
-					ids = kept
-				}
-			}
+			candidates, err = d.store.StaleJobCandidates(ctx, class, now-d.cfg.ReconcileAfter.Milliseconds(), room*4+32)
 		} else {
-			ids, err = d.store.NewJobIDs(ctx, class, room)
+			candidates, err = d.store.NewJobCandidates(ctx, class, room*4+32)
 		}
 		if err != nil {
 			return fmt.Errorf("waiting jobs of class %s: %w", class, err)
+		}
+		// What is in the queue right now: jobs that are still waiting
+		// there need no second copy, and they count as in flight.
+		queuedIDs, err := d.queue.IDs(ctx, class)
+		if err != nil {
+			return fmt.Errorf("queue content of class %s: %w", class, err)
+		}
+		present := make(map[string]bool, len(queuedIDs))
+		for _, id := range queuedIDs {
+			present[id] = true
+		}
+		// Pipeline concurrency quota: at most MaxConcurrency jobs in flight
+		// (running or waiting in a queue).
+		inFlight := make(map[int64]int, len(running))
+		for id, n := range running {
+			inFlight[id] = n
+		}
+		queuedPipelines, err := d.store.PipelinesOfJobs(ctx, queuedIDs)
+		if err != nil {
+			return fmt.Errorf("pipelines of queued jobs: %w", err)
+		}
+		for _, id := range queuedIDs {
+			inFlight[queuedPipelines[id]]++
+		}
+		ids := make([]string, 0, room)
+		for _, c := range candidates {
+			if len(ids) >= room {
+				break
+			}
+			if present[c.ID] {
+				continue
+			}
+			if quota := quotas[c.PipelineID]; quota > 0 && inFlight[c.PipelineID] >= quota {
+				continue
+			}
+			inFlight[c.PipelineID]++
+			ids = append(ids, c.ID)
 		}
 		if len(ids) == 0 {
 			continue

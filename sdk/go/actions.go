@@ -22,7 +22,7 @@ func (c *Client) AddMediaWorkflow(ctx context.Context, req *AddMediaWorkflowRequ
 	return &out, nil
 }
 
-// AddPipeline creates a pipeline (job queue and notification policy).
+// AddPipeline creates a pipeline (job queue, concurrency quota and notification policy).
 func (c *Client) AddPipeline(ctx context.Context, req *AddPipelineRequest) (*AddPipelineResponse, error) {
 	var out AddPipelineResponse
 	if err := c.call(ctx, "AddPipeline", req, &out); err != nil {
@@ -193,6 +193,15 @@ func (c *Client) ListMediaWorkflowExecution(ctx context.Context, req *ListMediaW
 	return &out, nil
 }
 
+// ListNotifications lists the job completion notification records of the user (newest first).
+func (c *Client) ListNotifications(ctx context.Context, req *ListNotificationsRequest) (*ListNotificationsResponse, error) {
+	var out ListNotificationsResponse
+	if err := c.call(ctx, "ListNotifications", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ListPipeline lists pipelines.
 func (c *Client) ListPipeline(ctx context.Context, req *ListPipelineRequest) (*ListPipelineResponse, error) {
 	var out ListPipelineResponse
@@ -296,6 +305,15 @@ func (c *Client) QueryWatermarkTemplateList(ctx context.Context, req *QueryWater
 func (c *Client) RegisterBucket(ctx context.Context, req *RegisterBucketRequest) (*RegisterBucketResponse, error) {
 	var out RegisterBucketResponse
 	if err := c.call(ctx, "RegisterBucket", req, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ResendNotification queues a notification for another delivery.
+func (c *Client) ResendNotification(ctx context.Context, req *ResendNotificationRequest) (*ResendNotificationResponse, error) {
+	var out ResendNotificationResponse
+	if err := c.call(ctx, "ResendNotification", req, &out); err != nil {
 		return nil, err
 	}
 	return &out, nil

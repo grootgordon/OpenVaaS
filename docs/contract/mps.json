@@ -172,7 +172,7 @@
       "name": "AddPipeline",
       "version": "2014-06-18",
       "auth": "user",
-      "doc": "Creates a pipeline (job queue and notification policy).",
+      "doc": "Creates a pipeline (job queue, concurrency quota and notification policy).",
       "request": [
         {
           "name": "Name",
@@ -240,6 +240,14 @@
             "kind": "string",
             "name": "string"
           }
+        },
+        {
+          "name": "MaxConcurrency",
+          "doc": "MaxConcurrency limits how many jobs are in flight (running or waiting in a queue); 0 (the default) means no limit.",
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
         }
       ],
       "response": [
@@ -294,6 +302,15 @@
                 "type": {
                   "kind": "string",
                   "name": "string"
+                }
+              },
+              {
+                "name": "MaxConcurrency",
+                "required": true,
+                "doc": "MaxConcurrency is how many jobs of the pipeline may be in flight (running or waiting in a queue); 0 means no limit.",
+                "type": {
+                  "kind": "int",
+                  "name": "int"
                 }
               },
               {
@@ -3487,6 +3504,173 @@
       ]
     },
     {
+      "name": "ListNotifications",
+      "version": "2014-06-18",
+      "auth": "user",
+      "doc": "Lists the job completion notification records of the user (newest first).",
+      "request": [
+        {
+          "name": "JobId",
+          "doc": "JobId filters by job.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Status",
+          "doc": "Status filters by delivery status: Pending, Success or Failed.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "PageNo",
+          "doc": "PageNo is the page number, starting at 1.",
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "PageSize",
+          "doc": "PageSize is the page size, 1 to 100.",
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "NotificationList",
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "name": "mps.NotificationInfo",
+              "fields": [
+                {
+                  "name": "NotificationId",
+                  "required": true,
+                  "doc": "NotificationId is the record id; ResendNotification takes it.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "JobId",
+                  "required": true,
+                  "doc": "JobId is the job the callback is about.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "EventType",
+                  "required": true,
+                  "doc": "EventType is the event name, for example TranscodeComplete.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Url",
+                  "required": true,
+                  "doc": "Url is the callback address.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Status",
+                  "required": true,
+                  "doc": "Status is Pending, Success or Failed.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Attempts",
+                  "required": true,
+                  "doc": "Attempts is how often delivery has been tried.",
+                  "type": {
+                    "kind": "int",
+                    "name": "int"
+                  }
+                },
+                {
+                  "name": "NextRetryTime",
+                  "doc": "NextRetryTime is when the next attempt is due.",
+                  "type": {
+                    "kind": "time",
+                    "name": "time.Time",
+                    "nullable": true
+                  }
+                },
+                {
+                  "name": "LastError",
+                  "doc": "LastError is the error of the last attempt.",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "CreateTime",
+                  "required": true,
+                  "doc": "CreateTime is when the record was created.",
+                  "type": {
+                    "kind": "time",
+                    "name": "time.Time"
+                  }
+                },
+                {
+                  "name": "UpdateTime",
+                  "required": true,
+                  "doc": "UpdateTime is when the record last changed.",
+                  "type": {
+                    "kind": "time",
+                    "name": "time.Time"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Total",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "PageNo",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "PageSize",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        }
+      ]
+    },
+    {
       "name": "ListPipeline",
       "version": "2014-06-18",
       "auth": "user",
@@ -4022,6 +4206,34 @@
           "type": {
             "kind": "object",
             "name": "mps.Bucket",
+            "ref": true
+          }
+        }
+      ]
+    },
+    {
+      "name": "ResendNotification",
+      "version": "2014-06-18",
+      "auth": "user",
+      "doc": "Queues a notification for another delivery.",
+      "request": [
+        {
+          "name": "NotificationId",
+          "required": true,
+          "doc": "NotificationId is the record to send again.",
+          "type": {
+            "kind": "flexint",
+            "name": "openapi.FlexInt64"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "Notification",
+          "required": true,
+          "type": {
+            "kind": "object",
+            "name": "mps.NotificationInfo",
             "ref": true
           }
         }
@@ -4765,6 +4977,14 @@
           "type": {
             "kind": "string",
             "name": "string"
+          }
+        },
+        {
+          "name": "MaxConcurrency",
+          "doc": "MaxConcurrency is the new quota; 0 means no limit. Omitted keeps the current value.",
+          "type": {
+            "kind": "int",
+            "name": "int"
           }
         }
       ],
@@ -8567,6 +8787,101 @@
         }
       ]
     },
+    "mps.NotificationInfo": {
+      "kind": "object",
+      "name": "mps.NotificationInfo",
+      "fields": [
+        {
+          "name": "NotificationId",
+          "required": true,
+          "doc": "NotificationId is the record id; ResendNotification takes it.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "JobId",
+          "required": true,
+          "doc": "JobId is the job the callback is about.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "EventType",
+          "required": true,
+          "doc": "EventType is the event name, for example TranscodeComplete.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Url",
+          "required": true,
+          "doc": "Url is the callback address.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Status",
+          "required": true,
+          "doc": "Status is Pending, Success or Failed.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Attempts",
+          "required": true,
+          "doc": "Attempts is how often delivery has been tried.",
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "NextRetryTime",
+          "doc": "NextRetryTime is when the next attempt is due.",
+          "type": {
+            "kind": "time",
+            "name": "time.Time",
+            "nullable": true
+          }
+        },
+        {
+          "name": "LastError",
+          "doc": "LastError is the error of the last attempt.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CreateTime",
+          "required": true,
+          "doc": "CreateTime is when the record was created.",
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        },
+        {
+          "name": "UpdateTime",
+          "required": true,
+          "doc": "UpdateTime is when the record last changed.",
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        }
+      ]
+    },
     "mps.NotifyConfig": {
       "kind": "object",
       "name": "mps.NotifyConfig",
@@ -8838,6 +9153,15 @@
           "type": {
             "kind": "string",
             "name": "string"
+          }
+        },
+        {
+          "name": "MaxConcurrency",
+          "required": true,
+          "doc": "MaxConcurrency is how many jobs of the pipeline may be in flight (running or waiting in a queue); 0 means no limit.",
+          "type": {
+            "kind": "int",
+            "name": "int"
           }
         },
         {

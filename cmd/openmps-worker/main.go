@@ -52,8 +52,22 @@ func main() {
 	}
 	defer srv.Close()
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	// The first signal drains the worker: it stops claiming jobs and
+	// waits for the ones in flight. A second signal aborts them.
+	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
+	signals := make(chan os.Signal, 2)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-signals
+		logger.Info("MPS worker draining; send the signal again to abort the jobs in flight")
+		stop()
+		<-signals
+		logger.Warn("MPS worker aborting the jobs in flight")
+		if w := srv.Worker(); w != nil {
+			w.Abort()
+		}
+	}()
 	srv.StartWorkerOnly(ctx)
 	logger.Info("MPS worker started", "worker_id", cfg.Worker.ID, "concurrency", cfg.Worker.Concurrency)
 	<-ctx.Done()

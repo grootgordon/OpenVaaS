@@ -30,9 +30,9 @@ class MpsClient(Client):
         """Creates a media workflow (DAG of activities)."""
         return self.call("AddMediaWorkflow", {"Name": name, "Topology": topology}, **extra)
 
-    def add_pipeline(self, name=None, state=None, notify_config=None, capability_class=None, **extra):
-        """Creates a pipeline (job queue and notification policy)."""
-        return self.call("AddPipeline", {"Name": name, "State": state, "NotifyConfig": notify_config, "CapabilityClass": capability_class}, **extra)
+    def add_pipeline(self, name=None, state=None, notify_config=None, capability_class=None, max_concurrency=None, **extra):
+        """Creates a pipeline (job queue, concurrency quota and notification policy)."""
+        return self.call("AddPipeline", {"Name": name, "State": state, "NotifyConfig": notify_config, "CapabilityClass": capability_class, "MaxConcurrency": max_concurrency}, **extra)
 
     def add_snapshot_template(self, name=None, snapshot_config=None, type=None, count=None, interval=None, time=None, start_time=None, end_time=None, width=None, height=None, format=None, rows=None, cols=None, **extra):
         """Creates a snapshot template."""
@@ -106,6 +106,10 @@ class MpsClient(Client):
         """Lists workflow executions."""
         return self.call("ListMediaWorkflowExecution", {"MediaWorkflowId": media_workflow_id, "PageNo": page_no, "PageSize": page_size}, **extra)
 
+    def list_notifications(self, job_id=None, status=None, page_no=None, page_size=None, **extra):
+        """Lists the job completion notification records of the user (newest first)."""
+        return self.call("ListNotifications", {"JobId": job_id, "Status": status, "PageNo": page_no, "PageSize": page_size}, **extra)
+
     def list_pipeline(self, page_no=None, page_size=None, **extra):
         """Lists pipelines."""
         return self.call("ListPipeline", {"PageNo": page_no, "PageSize": page_size}, **extra)
@@ -154,6 +158,10 @@ class MpsClient(Client):
         """Registers a bucket in the user's own S3 compatible storage. The endpoint must be in the platform allowlist; the credentials are stored encrypted and probed (write, read, list, delete) before the bucket is accepted."""
         return self.call("RegisterBucket", {"Bucket": bucket, "Endpoint": endpoint, "Region": region, "AccessKey": access_key, "SecretKey": secret_key}, **extra)
 
+    def resend_notification(self, notification_id=None, **extra):
+        """Queues a notification for another delivery."""
+        return self.call("ResendNotification", {"NotificationId": notification_id}, **extra)
+
     def search_media_workflow(self, name=None, page_no=None, page_size=None, **extra):
         """Searches media workflows by name."""
         return self.call("SearchMediaWorkflow", {"Name": name, "PageNo": page_no, "PageSize": page_size}, **extra)
@@ -194,9 +202,9 @@ class MpsClient(Client):
         """Updates a media workflow."""
         return self.call("UpdateMediaWorkflow", {"MediaWorkflowId": media_workflow_id, "Name": name, "Topology": topology}, **extra)
 
-    def update_pipeline(self, pipeline_id=None, name=None, state=None, notify_config=None, capability_class=None, **extra):
+    def update_pipeline(self, pipeline_id=None, name=None, state=None, notify_config=None, capability_class=None, max_concurrency=None, **extra):
         """Updates a pipeline."""
-        return self.call("UpdatePipeline", {"PipelineId": pipeline_id, "Name": name, "State": state, "NotifyConfig": notify_config, "CapabilityClass": capability_class}, **extra)
+        return self.call("UpdatePipeline", {"PipelineId": pipeline_id, "Name": name, "State": state, "NotifyConfig": notify_config, "CapabilityClass": capability_class, "MaxConcurrency": max_concurrency}, **extra)
 
     def update_snapshot_template(self, snapshot_template_id=None, name=None, snapshot_config=None, type=None, count=None, interval=None, time=None, start_time=None, end_time=None, width=None, height=None, format=None, rows=None, cols=None, **extra):
         """Updates a snapshot template."""

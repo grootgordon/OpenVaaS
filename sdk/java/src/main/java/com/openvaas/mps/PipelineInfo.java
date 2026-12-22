@@ -19,6 +19,9 @@ public class PipelineInfo {
     /** CapabilityClass is the worker class that runs the pipeline's jobs. */
     public String CapabilityClass;
 
+    /** MaxConcurrency is how many jobs of the pipeline may be in flight (running or waiting in a queue); 0 means no limit. */
+    public long MaxConcurrency;
+
     /** CreateTime is when the pipeline was created. */
     public String CreateTime;
 
@@ -47,6 +50,11 @@ public class PipelineInfo {
 
     public PipelineInfo capabilityClass(String value) {
         this.CapabilityClass = value;
+        return this;
+    }
+
+    public PipelineInfo maxConcurrency(long value) {
+        this.MaxConcurrency = value;
         return this;
     }
 

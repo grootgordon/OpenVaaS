@@ -25,7 +25,7 @@ public class MpsClient extends OpenVaaSClient {
         return call("AddMediaWorkflow", request, AddMediaWorkflowResponse.class);
     }
 
-    /** Creates a pipeline (job queue and notification policy). */
+    /** Creates a pipeline (job queue, concurrency quota and notification policy). */
     public AddPipelineResponse addPipeline(AddPipelineRequest request) throws ApiException {
         return call("AddPipeline", request, AddPipelineResponse.class);
     }
@@ -120,6 +120,11 @@ public class MpsClient extends OpenVaaSClient {
         return call("ListMediaWorkflowExecution", request, ListMediaWorkflowExecutionResponse.class);
     }
 
+    /** Lists the job completion notification records of the user (newest first). */
+    public ListNotificationsResponse listNotifications(ListNotificationsRequest request) throws ApiException {
+        return call("ListNotifications", request, ListNotificationsResponse.class);
+    }
+
     /** Lists pipelines. */
     public ListPipelineResponse listPipeline(ListPipelineRequest request) throws ApiException {
         return call("ListPipeline", request, ListPipelineResponse.class);
@@ -178,6 +183,11 @@ public class MpsClient extends OpenVaaSClient {
     /** Registers a bucket in the user's own S3 compatible storage. The endpoint must be in the platform allowlist; the credentials are stored encrypted and probed (write, read, list, delete) before the bucket is accepted. */
     public RegisterBucketResponse registerBucket(RegisterBucketRequest request) throws ApiException {
         return call("RegisterBucket", request, RegisterBucketResponse.class);
+    }
+
+    /** Queues a notification for another delivery. */
+    public ResendNotificationResponse resendNotification(ResendNotificationRequest request) throws ApiException {
+        return call("ResendNotification", request, ResendNotificationResponse.class);
     }
 
     /** Searches media workflows by name. */

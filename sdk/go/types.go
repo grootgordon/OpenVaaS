@@ -342,6 +342,30 @@ type MediaWorkflow struct {
 	UpdateTime string `json:"UpdateTime"`
 }
 
+// NotificationInfo is part of the OpenMPS contract.
+type NotificationInfo struct {
+	// NotificationId is the record id; ResendNotification takes it.
+	NotificationId string `json:"NotificationId"`
+	// JobId is the job the callback is about.
+	JobId string `json:"JobId"`
+	// EventType is the event name, for example TranscodeComplete.
+	EventType string `json:"EventType"`
+	// Url is the callback address.
+	Url string `json:"Url"`
+	// Status is Pending, Success or Failed.
+	Status string `json:"Status"`
+	// Attempts is how often delivery has been tried.
+	Attempts int64 `json:"Attempts"`
+	// NextRetryTime is when the next attempt is due.
+	NextRetryTime *string `json:"NextRetryTime,omitempty"`
+	// LastError is the error of the last attempt.
+	LastError string `json:"LastError,omitempty"`
+	// CreateTime is when the record was created.
+	CreateTime string `json:"CreateTime"`
+	// UpdateTime is when the record last changed.
+	UpdateTime string `json:"UpdateTime"`
+}
+
 // NotifyConfig is part of the OpenMPS contract.
 type NotifyConfig struct {
 	// Type: Webhook | None
@@ -395,6 +419,8 @@ type PipelineInfo struct {
 	NotifyConfig NotifyConfig `json:"NotifyConfig"`
 	// CapabilityClass is the worker class that runs the pipeline's jobs.
 	CapabilityClass string `json:"CapabilityClass"`
+	// MaxConcurrency is how many jobs of the pipeline may be in flight (running or waiting in a queue); 0 means no limit.
+	MaxConcurrency int64 `json:"MaxConcurrency"`
 	// CreateTime is when the pipeline was created.
 	CreateTime string `json:"CreateTime"`
 	// UpdateTime is when the pipeline was last changed.
@@ -596,6 +622,8 @@ type AddPipelineRequest struct {
 	NotifyConfig NotifyConfig `json:"NotifyConfig,omitempty"`
 	// CapabilityClass selects the worker class that runs the jobs; the default class when omitted.
 	CapabilityClass string `json:"CapabilityClass,omitempty"`
+	// MaxConcurrency limits how many jobs are in flight (running or waiting in a queue); 0 (the default) means no limit.
+	MaxConcurrency int64 `json:"MaxConcurrency,omitempty"`
 }
 
 // AddPipelineResponse is part of the OpenMPS contract.
@@ -858,6 +886,26 @@ type ListMediaWorkflowExecutionResponse struct {
 	PageSize                   int64                `json:"PageSize"`
 }
 
+// ListNotificationsRequest is part of the OpenMPS contract.
+type ListNotificationsRequest struct {
+	// JobId filters by job.
+	JobId string `json:"JobId,omitempty"`
+	// Status filters by delivery status: Pending, Success or Failed.
+	Status string `json:"Status,omitempty"`
+	// PageNo is the page number, starting at 1.
+	PageNo int64 `json:"PageNo,omitempty"`
+	// PageSize is the page size, 1 to 100.
+	PageSize int64 `json:"PageSize,omitempty"`
+}
+
+// ListNotificationsResponse is part of the OpenMPS contract.
+type ListNotificationsResponse struct {
+	NotificationList []NotificationInfo `json:"NotificationList,omitempty"`
+	Total            int64              `json:"Total"`
+	PageNo           int64              `json:"PageNo"`
+	PageSize         int64              `json:"PageSize"`
+}
+
 // ListPipelineRequest is part of the OpenMPS contract.
 type ListPipelineRequest struct {
 	// PageNo is the page number, starting at 1.
@@ -1016,6 +1064,17 @@ type RegisterBucketRequest struct {
 // RegisterBucketResponse is part of the OpenMPS contract.
 type RegisterBucketResponse struct {
 	Bucket Bucket `json:"Bucket"`
+}
+
+// ResendNotificationRequest is part of the OpenMPS contract.
+type ResendNotificationRequest struct {
+	// NotificationId is the record to send again.
+	NotificationId int64 `json:"NotificationId"`
+}
+
+// ResendNotificationResponse is part of the OpenMPS contract.
+type ResendNotificationResponse struct {
+	Notification NotificationInfo `json:"Notification"`
 }
 
 // SearchMediaWorkflowRequest is part of the OpenMPS contract.
@@ -1229,6 +1288,8 @@ type UpdatePipelineRequest struct {
 	NotifyConfig NotifyConfig `json:"NotifyConfig,omitempty"`
 	// CapabilityClass is the new worker class.
 	CapabilityClass string `json:"CapabilityClass,omitempty"`
+	// MaxConcurrency is the new quota; 0 means no limit. Omitted keeps the current value.
+	MaxConcurrency int64 `json:"MaxConcurrency,omitempty"`
 }
 
 // UpdatePipelineResponse is part of the OpenMPS contract.

@@ -546,6 +546,9 @@ type PipelineInfo struct {
 	NotifyConfig NotifyConfig `json:"NotifyConfig"`
 	// CapabilityClass is the worker class that runs the pipeline's jobs.
 	CapabilityClass string `json:"CapabilityClass"`
+	// MaxConcurrency is how many jobs of the pipeline may be in flight
+	// (running or waiting in a queue); 0 means no limit.
+	MaxConcurrency int `json:"MaxConcurrency"`
 	// CreateTime is when the pipeline was created.
 	CreateTime time.Time `json:"CreateTime"`
 	// UpdateTime is when the pipeline was last changed.
@@ -563,6 +566,9 @@ type AddPipelineRequest struct {
 	// CapabilityClass selects the worker class that runs the jobs; the
 	// default class when omitted.
 	CapabilityClass string `json:"CapabilityClass"`
+	// MaxConcurrency limits how many jobs are in flight (running or
+	// waiting in a queue); 0 (the default) means no limit.
+	MaxConcurrency int `json:"MaxConcurrency"`
 }
 
 // AddPipelineResponse is the created pipeline.
@@ -584,6 +590,9 @@ type UpdatePipelineRequest struct {
 	NotifyConfig NotifyConfig `json:"NotifyConfig"`
 	// CapabilityClass is the new worker class.
 	CapabilityClass string `json:"CapabilityClass"`
+	// MaxConcurrency is the new quota; 0 means no limit. Omitted keeps
+	// the current value.
+	MaxConcurrency int `json:"MaxConcurrency"`
 }
 
 // UpdatePipelineResponse is the updated pipeline.
@@ -917,4 +926,61 @@ type ListMediaWorkflowExecutionResponse struct {
 	Total                      int64                `json:"Total"`
 	PageNo                     int                  `json:"PageNo"`
 	PageSize                   int                  `json:"PageSize"`
+}
+
+// ---------------------------------------------------------------- notifications
+
+// NotificationInfo is one delivery record of a job completion callback.
+type NotificationInfo struct {
+	// NotificationId is the record id; ResendNotification takes it.
+	NotificationId string `json:"NotificationId"`
+	// JobId is the job the callback is about.
+	JobId string `json:"JobId"`
+	// EventType is the event name, for example TranscodeComplete.
+	EventType string `json:"EventType"`
+	// Url is the callback address.
+	Url string `json:"Url"`
+	// Status is Pending, Success or Failed.
+	Status string `json:"Status"`
+	// Attempts is how often delivery has been tried.
+	Attempts int `json:"Attempts"`
+	// NextRetryTime is when the next attempt is due.
+	NextRetryTime *time.Time `json:"NextRetryTime,omitempty"`
+	// LastError is the error of the last attempt.
+	LastError string `json:"LastError,omitempty"`
+	// CreateTime is when the record was created.
+	CreateTime time.Time `json:"CreateTime"`
+	// UpdateTime is when the record last changed.
+	UpdateTime time.Time `json:"UpdateTime"`
+}
+
+// ListNotificationsRequest lists the notification records of the tenant.
+type ListNotificationsRequest struct {
+	// JobId filters by job.
+	JobId string `json:"JobId"`
+	// Status filters by delivery status: Pending, Success or Failed.
+	Status string `json:"Status"`
+	// PageNo is the page number, starting at 1.
+	PageNo int `json:"PageNo"`
+	// PageSize is the page size, 1 to 100.
+	PageSize int `json:"PageSize"`
+}
+
+// ListNotificationsResponse is a page of notification records.
+type ListNotificationsResponse struct {
+	NotificationList []NotificationInfo `json:"NotificationList"`
+	Total            int64              `json:"Total"`
+	PageNo           int                `json:"PageNo"`
+	PageSize         int                `json:"PageSize"`
+}
+
+// ResendNotificationRequest queues a notification for another delivery.
+type ResendNotificationRequest struct {
+	// NotificationId is the record to send again.
+	NotificationId openapi.FlexInt64 `json:"NotificationId" validate:"required"`
+}
+
+// ResendNotificationResponse is the record after it was queued again.
+type ResendNotificationResponse struct {
+	Notification NotificationInfo `json:"Notification"`
 }

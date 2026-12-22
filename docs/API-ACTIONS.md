@@ -11,7 +11,7 @@ API 版本：`2014-06-18`。请求方式：HTTP POST（表单参数）或 GET（
 |---|---|---|
 | `ActivateMediaWorkflow` | 用户 / 服务账号 / root | Activates a media workflow. |
 | `AddMediaWorkflow` | 用户 / 服务账号 / root | Creates a media workflow (DAG of activities). |
-| `AddPipeline` | 用户 / 服务账号 / root | Creates a pipeline (job queue and notification policy). |
+| `AddPipeline` | 用户 / 服务账号 / root | Creates a pipeline (job queue, concurrency quota and notification policy). |
 | `AddSnapshotTemplate` | 用户 / 服务账号 / root | Creates a snapshot template. |
 | `AddTranscodeTemplate` | 用户 / 服务账号 / root | Creates a transcode template. |
 | `AddWatermarkTemplate` | 用户 / 服务账号 / root | Creates a watermark template. |
@@ -37,6 +37,7 @@ API 版本：`2014-06-18`。请求方式：HTTP POST（表单参数）或 GET（
 | `ListJobs` | 用户 / 服务账号 / root | Lists jobs of the user (newest first). |
 | `ListMediaWorkflow` | 用户 / 服务账号 / root | Lists media workflows. |
 | `ListMediaWorkflowExecution` | 用户 / 服务账号 / root | Lists workflow executions. |
+| `ListNotifications` | 用户 / 服务账号 / root | Lists the job completion notification records of the user (newest first). |
 | `ListPipeline` | 用户 / 服务账号 / root | Lists pipelines. |
 | `ListSnapshotTemplate` | 用户 / 服务账号 / root | Lists snapshot templates. |
 | `ListTranscodeTemplate` | 用户 / 服务账号 / root | Lists transcode templates. |
@@ -50,6 +51,7 @@ API 版本：`2014-06-18`。请求方式：HTTP POST（表单参数）或 GET（
 | `QueryTranscodeTemplateList` | 用户 / 服务账号 / root | Queries transcode templates by id. |
 | `QueryWatermarkTemplateList` | 用户 / 服务账号 / root | Queries watermark templates by id. |
 | `RegisterBucket` | 用户 / 服务账号 / root | Registers a bucket in the user's own S3 compatible storage. The endpoint must be in the platform allowlist; the credentials are stored encrypted and probed (write, read, list, delete) before the bucket is accepted. |
+| `ResendNotification` | 用户 / 服务账号 / root | Queues a notification for another delivery. |
 | `SearchMediaWorkflow` | 用户 / 服务账号 / root | Searches media workflows by name. |
 | `SearchPipeline` | 用户 / 服务账号 / root | Searches pipelines by name. |
 | `SubmitAnalysisJob` | 用户 / 服务账号 / root | Submits a content analysis job (scenes, black frames, silence, loudness). |

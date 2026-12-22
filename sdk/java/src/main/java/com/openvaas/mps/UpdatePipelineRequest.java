@@ -19,6 +19,9 @@ public class UpdatePipelineRequest {
     /** CapabilityClass is the new worker class. */
     public String CapabilityClass;
 
+    /** MaxConcurrency is the new quota; 0 means no limit. Omitted keeps the current value. */
+    public long MaxConcurrency;
+
     public UpdatePipelineRequest pipelineId(long value) {
         this.PipelineId = value;
         return this;
@@ -41,6 +44,11 @@ public class UpdatePipelineRequest {
 
     public UpdatePipelineRequest capabilityClass(String value) {
         this.CapabilityClass = value;
+        return this;
+    }
+
+    public UpdatePipelineRequest maxConcurrency(long value) {
+        this.MaxConcurrency = value;
         return this;
     }
 

@@ -316,6 +316,29 @@ export interface MediaWorkflow {
   UpdateTime: string;
 }
 
+export interface NotificationInfo {
+  /** NotificationId is the record id; ResendNotification takes it. */
+  NotificationId: string;
+  /** JobId is the job the callback is about. */
+  JobId: string;
+  /** EventType is the event name, for example TranscodeComplete. */
+  EventType: string;
+  /** Url is the callback address. */
+  Url: string;
+  /** Status is Pending, Success or Failed. */
+  Status: string;
+  /** Attempts is how often delivery has been tried. */
+  Attempts: number;
+  /** NextRetryTime is when the next attempt is due. */
+  NextRetryTime?: string | null;
+  /** LastError is the error of the last attempt. */
+  LastError?: string;
+  /** CreateTime is when the record was created. */
+  CreateTime: string;
+  /** UpdateTime is when the record last changed. */
+  UpdateTime: string;
+}
+
 export interface NotifyConfig {
   /** Type: Webhook | None */
   Type?: string;
@@ -366,6 +389,8 @@ export interface PipelineInfo {
   NotifyConfig: NotifyConfig;
   /** CapabilityClass is the worker class that runs the pipeline's jobs. */
   CapabilityClass: string;
+  /** MaxConcurrency is how many jobs of the pipeline may be in flight (running or waiting in a queue); 0 means no limit. */
+  MaxConcurrency: number;
   /** CreateTime is when the pipeline was created. */
   CreateTime: string;
   /** UpdateTime is when the pipeline was last changed. */
@@ -553,6 +578,8 @@ export interface AddPipelineRequest {
   NotifyConfig?: NotifyConfig;
   /** CapabilityClass selects the worker class that runs the jobs; the default class when omitted. */
   CapabilityClass?: string;
+  /** MaxConcurrency limits how many jobs are in flight (running or waiting in a queue); 0 (the default) means no limit. */
+  MaxConcurrency?: number;
 }
 
 export interface AddPipelineResponse {
@@ -778,6 +805,24 @@ export interface ListMediaWorkflowExecutionResponse {
   PageSize: number;
 }
 
+export interface ListNotificationsRequest {
+  /** JobId filters by job. */
+  JobId?: string;
+  /** Status filters by delivery status: Pending, Success or Failed. */
+  Status?: string;
+  /** PageNo is the page number, starting at 1. */
+  PageNo?: number;
+  /** PageSize is the page size, 1 to 100. */
+  PageSize?: number;
+}
+
+export interface ListNotificationsResponse {
+  NotificationList?: NotificationInfo[];
+  Total: number;
+  PageNo: number;
+  PageSize: number;
+}
+
 export interface ListPipelineRequest {
   /** PageNo is the page number, starting at 1. */
   PageNo?: number;
@@ -912,6 +957,15 @@ export interface RegisterBucketRequest {
 
 export interface RegisterBucketResponse {
   Bucket: Bucket;
+}
+
+export interface ResendNotificationRequest {
+  /** NotificationId is the record to send again. */
+  NotificationId: number;
+}
+
+export interface ResendNotificationResponse {
+  Notification: NotificationInfo;
 }
 
 export interface SearchMediaWorkflowRequest {
@@ -1104,6 +1158,8 @@ export interface UpdatePipelineRequest {
   NotifyConfig?: NotifyConfig;
   /** CapabilityClass is the new worker class. */
   CapabilityClass?: string;
+  /** MaxConcurrency is the new quota; 0 means no limit. Omitted keeps the current value. */
+  MaxConcurrency?: number;
 }
 
 export interface UpdatePipelineResponse {
@@ -1210,6 +1266,7 @@ export interface Actions {
   ListJobs: { request: ListJobsRequest; response: ListJobsResponse };
   ListMediaWorkflow: { request: ListMediaWorkflowRequest; response: ListMediaWorkflowResponse };
   ListMediaWorkflowExecution: { request: ListMediaWorkflowExecutionRequest; response: ListMediaWorkflowExecutionResponse };
+  ListNotifications: { request: ListNotificationsRequest; response: ListNotificationsResponse };
   ListPipeline: { request: ListPipelineRequest; response: ListPipelineResponse };
   ListSnapshotTemplate: { request: ListSnapshotTemplateRequest; response: ListSnapshotTemplateResponse };
   ListTranscodeTemplate: { request: ListTranscodeTemplateRequest; response: ListTranscodeTemplateResponse };
@@ -1222,6 +1279,7 @@ export interface Actions {
   QueryTranscodeTemplateList: { request: QueryTranscodeTemplateListRequest; response: QueryTranscodeTemplateListResponse };
   QueryWatermarkTemplateList: { request: QueryWatermarkTemplateListRequest; response: QueryWatermarkTemplateListResponse };
   RegisterBucket: { request: RegisterBucketRequest; response: RegisterBucketResponse };
+  ResendNotification: { request: ResendNotificationRequest; response: ResendNotificationResponse };
   SearchMediaWorkflow: { request: SearchMediaWorkflowRequest; response: SearchMediaWorkflowResponse };
   SearchPipeline: { request: SearchPipelineRequest; response: SearchPipelineResponse };
   SubmitAnalysisJob: { request: SubmitAnalysisJobRequest; response: SubmitAnalysisJobResponse };
