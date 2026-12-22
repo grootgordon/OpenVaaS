@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenVOD 控制台</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --line: #e3e5ea; --text: #1c1e22; --muted: #6b7280;
+    --accent: #2563eb; --accent-weak: #e8effd; --danger: #c2410c; --ok: #15803d; --warn: #b45309;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115; --panel: #171a20; --line: #2a2e37; --text: #e6e7ea; --muted: #9aa1ad;
+      --accent: #6ea0ff; --accent-weak: #1d2740; --danger: #ff9d7a; --ok: #7bd88f; --warn: #f2c14e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 12px 20px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; margin: 0; font-weight: 600; }
+  header .who { margin-left: auto; color: var(--muted); display: flex; gap: 12px; align-items: center; }
+  main { max-width: 1180px; margin: 0 auto; padding: 20px; }
+  nav { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid var(--line); }
+  nav button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; color: var(--muted); cursor: pointer; font: inherit; }
+  nav button[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); }
+  section[hidden] { display: none; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .row + .row { margin-top: 12px; }
+  label { color: var(--muted); min-width: 96px; }
+  input, select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 7px 10px; font: inherit; min-width: 220px; }
+  button.act { background: var(--accent); color: #fff; border: 0; border-radius: 6px; padding: 7px 14px; cursor: pointer; font: inherit; }
+  button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; cursor: pointer; font: inherit; }
+  button.ghost:hover { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: .5; cursor: default; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; letter-spacing: .02em; }
+  td.mono, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; background: var(--accent-weak); color: var(--accent); }
+  .tag.ok { color: var(--ok); } .tag.warn { color: var(--warn); } .tag.bad { color: var(--danger); }
+  .muted { color: var(--muted); }
+  #msg { min-height: 22px; margin: 0 0 12px; white-space: pre-wrap; }
+  #msg.err { color: var(--danger); }
+  progress { width: 220px; }
+  .login { max-width: 420px; margin: 64px auto; }
+  .login input { width: 100%; margin: 6px 0 12px; }
+  .hint { color: var(--muted); font-size: 12px; margin-top: 10px; }
+  ul.tree { list-style: none; padding-left: 18px; margin: 4px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OpenVOD 控制台</h1>
+  <div class="who"><span id="whoami"></span><button class="ghost" id="logout" hidden>退出</button></div>
+</header>
+
+<main>
+  <div id="msg" role="status"></div>
+
+  <div id="login" class="panel login">
+    <h2 style="margin-top:0;font-size:15px">使用 AccessKey 登录</h2>
+    <label for="ak">AccessKeyId</label>
+    <input id="ak" autocomplete="username" placeholder="openvod-demo">
+    <label for="sk">AccessKeySecret</label>
+    <input id="sk" type="password" autocomplete="current-password" placeholder="openvod-demo-secret">
+    <button class="act" id="signin">登录</button>
+    <p class="hint">密钥只保存在当前标签页的 sessionStorage 中，请求在浏览器内用阿里云 V1 签名后直接发往本服务。
+      浏览器要求在 localhost 或 HTTPS 下才允许使用 WebCrypto。</p>
+  </div>
+
+  <div id="app" hidden>
+    <nav id="tabs">
+      <button data-tab="videos" aria-selected="true">视频</button>
+      <button data-tab="categories" aria-selected="false">分类</button>
+      <button data-tab="domains" aria-selected="false">域名</button>
+    </nav>
+
+    <section id="tab-videos">
+      <div class="panel">
+        <div class="row">
+          <label for="file">上传视频</label>
+          <input type="file" id="file" accept="video/*">
+          <input id="title" placeholder="标题（可选）">
+          <label for="group" style="min-width:auto">转码模板组</label>
+          <select id="group"></select>
+          <button class="act" id="upload">上传并转码</button>
+        </div>
+        <div class="row"><progress id="progress" value="0" max="100" hidden></progress><span class="muted" id="progressText"></span></div>
+      </div>
+      <div class="panel">
+        <div class="row" style="margin-bottom:10px"><button class="ghost" id="refresh">刷新</button><span class="muted" id="videoTotal"></span></div>
+        <table>
+          <thead><tr><th>视频</th><th>状态</th><th>时长</th><th>大小</th><th>创建时间</th><th>操作</th></tr></thead>
+          <tbody id="videos"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="tab-categories" hidden>
+      <div class="panel">
+        <div class="row">
+          <label for="catName">新增分类</label>
+          <input id="catName" placeholder="分类名称">
+          <select id="catParent"><option value="0">（根分类）</option></select>
+          <button class="act" id="addCat">添加</button>
+        </div>
+      </div>
+      <div class="panel"><div id="catTree"></div></div>
+    </section>
+
+    <section id="tab-domains" hidden>
+      <div class="panel">
+        <div class="row">
+          <label for="domainName">新增域名</label>
+          <input id="domainName" placeholder="vod.example.com">
+          <button class="act" id="addDomain">添加</button>
+        </div>
+        <p class="hint">添加后把域名 CNAME 到返回的 Cname；本地测试可写入 /etc/hosts。播放地址默认启用 URL 鉴权。</p>
+      </div>
+      <div class="panel">
+        <table>
+          <thead><tr><th>域名</th><th>CNAME</th><th>状态</th><th>源站</th><th>操作</th></tr></thead>
+          <tbody id="domains"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script>
+(function () {
+  'use strict';
+  const VERSION = '2017-03-21';
+  const $ = (id) => document.getElementById(id);
+  const msg = $('msg');
+  const state = { ak: sessionStorage.getItem('ovod.ak') || '', sk: sessionStorage.getItem('ovod.sk') || '', groups: [] };
+
+  function say(text, isErr) { msg.textContent = text || ''; msg.className = isErr ? 'err' : ''; }
+
+  // ---- Alibaba Cloud V1 signature (RFC 3986 percent encoding, HMAC-SHA1, base64)
+  function pct(s) {
+    return encodeURIComponent(String(s)).replace(/[!'()*]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase());
+  }
+  async function sign(params, secret) {
+    const canonical = Object.keys(params).sort().map((k) => pct(k) + '=' + pct(params[k])).join('&');
+    const stringToSign = 'POST&%2F&' + pct(canonical);
+    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret + '&'), { name: 'HMAC', hash: 'SHA-1' }, false, ['sign']);
+    const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(stringToSign));
+    let bin = '';
+    new Uint8Array(sig).forEach((b) => { bin += String.fromCharCode(b); });
+    return btoa(bin);
+  }
+  function nonce() {
+    return (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+  }
+  async function api(action, params) {
+    const p = Object.assign({ Action: action, Version: VERSION, Format: 'JSON', AccessKeyId: state.ak,
+      SignatureMethod: 'HMAC-SHA1', SignatureVersion: '1.0', SignatureNonce: nonce(),
+      Timestamp: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') }, params || {});
+    p.Signature = await sign(p, state.sk);
+    const body = new URLSearchParams();
+    Object.keys(p).forEach((k) => body.append(k, p[k]));
+    const res = await fetch('/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: body.toString() });
+    const data = await res.json();
+    if (!res.ok) { const err = new Error(data.Code + ': ' + data.Message); err.code = data.Code; throw err; }
+    return data;
+  }
+
+  // ---- helpers
+  const fmtBytes = (n) => { n = Number(n || 0); const u = ['B', 'KB', 'MB', 'GB']; let i = 0; while (n >= 1024 && i < 3) { n /= 1024; i++; } return n.toFixed(i ? 1 : 0) + ' ' + u[i]; };
+  const fmtTime = (s) => s ? new Date(s).toLocaleString() : '';
+  const el = (tag, props, children) => {
+    const e = document.createElement(tag);
+    Object.assign(e, props || {});
+    (children || []).forEach((c) => e.append(c));
+    return e;
+  };
+  function statusTag(status) {
+    const cls = { Normal: 'ok', Success: 'ok', success: 'ok', Transcoding: 'warn', Uploading: 'warn' }[status] || (status === 'Fail' || status === 'fail' ? 'bad' : '');
+    return el('span', { className: 'tag ' + cls, textContent: status });
+  }
+  function b64json(s) { return JSON.parse(atob(s)); }
+
+  // ---- videos
+  async function loadGroups() {
+    const data = await api('ListTranscodeTemplateGroups', { PageSize: 100 });
+    state.groups = data.TranscodeTemplateGroupList || [];
+    const sel = $('group');
+    sel.replaceChildren(...state.groups.map((g) => el('option', { value: g.TranscodeTemplateGroupId, textContent: g.Name + (g.IsDefault ? '（默认）' : '') })));
+    const def = state.groups.find((g) => g.IsDefault);
+    if (def) sel.value = def.TranscodeTemplateGroupId;
+  }
+  async function loadVideos() {
+    const data = await api('ListVideos', { PageNo: 1, PageSize: 50 });
+    $('videoTotal').textContent = '共 ' + data.Total + ' 个视频';
+    const rows = (data.VideoList || []).map((v) => el('tr', null, [
+      el('td', null, [el('div', { textContent: v.Title || '(无标题)' }), el('div', { className: 'mono muted', textContent: v.VideoId })]),
+      el('td', null, [statusTag(v.Status)]),
+      el('td', { textContent: v.Duration && v.Duration !== '0' ? Number(v.Duration).toFixed(1) + ' 秒' : '-' }),
+      el('td', { textContent: v.SourceInfo ? fmtBytes(v.SourceInfo.SourceSize) : '-' }),
+      el('td', { className: 'muted', textContent: fmtTime(v.CreationTime) }),
+      el('td', null, [
+        el('button', { className: 'ghost', textContent: '播放', onclick: () => play(v.VideoId) }), ' ',
+        el('button', { className: 'ghost', textContent: '转码', onclick: () => transcode(v.VideoId) }), ' ',
+        el('button', { className: 'ghost', textContent: '删除', onclick: () => remove(v.VideoId, v.Title) }),
+      ]),
+    ]));
+    $('videos').replaceChildren(...rows, rows.length ? '' : el('tr', null, [el('td', { colSpan: 6, className: 'muted', textContent: '还没有视频，先上传一个。' })]));
+  }
+  async function play(videoId) {
+    say('正在获取播放凭证…');
+    const data = await api('GetVideoPlayAuth', { VideoId: videoId });
+    window.open('/play?playauth=' + encodeURIComponent(data.PlayAuth), '_blank');
+    say('已在播放器中打开；未转码的视频会播放源文件。');
+  }
+  async function transcode(videoId) {
+    const groupId = $('group').value;
+    if (!groupId) return say('请先选择转码模板组', true);
+    say('已提交转码任务，稍后刷新查看。');
+    await api('SubmitTranscodeJobs', { VideoId: videoId, TemplateGroupId: groupId });
+    setTimeout(loadVideos, 1500);
+  }
+  async function remove(videoId, title) {
+    if (!confirm('删除视频「' + (title || videoId) + '」及其全部转码产物？')) return;
+    await api('DeleteVideo', { VideoId: videoId });
+    say('已删除 ' + videoId);
+    loadVideos();
+  }
+  async function upload() {
+    const file = $('file').files[0];
+    if (!file) return say('请选择要上传的文件', true);
+    const params = { FileName: file.name, FileSize: file.size };
+    if ($('title').value) params.Title = $('title').value;
+    if ($('group').value) params.TemplateGroupId = $('group').value;
+    say('正在申请上传凭证…');
+    const ticket = await api('CreateUploadVideo', params);
+    const addr = b64json(ticket.UploadAddress), auth = b64json(ticket.UploadAuth);
+    const url = addr.Endpoint + '/video/' + ticket.VideoId + '?token=' + encodeURIComponent(auth.UploadToken);
+    const bar = $('progress'), text = $('progressText');
+    bar.hidden = false; bar.value = 0; text.textContent = '0%';
+    await new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('PUT', url);
+      xhr.upload.onprogress = (e) => { if (e.lengthComputable) { bar.value = Math.round(e.loaded * 100 / e.total); text.textContent = bar.value + '%'; } };
+      xhr.onload = () => (xhr.status === 200 ? resolve() : reject(new Error('上传失败：HTTP ' + xhr.status + ' ' + xhr.responseText)));
+      xhr.onerror = () => reject(new Error('上传失败：网络错误'));
+      xhr.send(file);
+    });
+    bar.hidden = true; text.textContent = '';
+    $('file').value = ''; $('title').value = '';
+    say('上传完成：' + ticket.VideoId + '，已自动提交媒体信息与转码任务。');
+    setTimeout(loadVideos, 2000);
+  }
+
+  // ---- categories
+  async function loadCategories() {
+    const data = await api('GetCategories');
+    const flat = [];
+    const render = (cats) => {
+      const ul = el('ul', { className: 'tree' });
+      cats.forEach((c) => {
+        flat.push(c);
+        ul.append(el('li', null, [
+          el('span', { textContent: c.CategoryName + ' ' }), el('span', { className: 'mono muted', textContent: '#' + c.CategoryId }),
+          c.SubCategories && c.SubCategories.length ? render(c.SubCategories) : '',
+        ]));
+      });
+      return ul;
+    };
+    $('catTree').replaceChildren(...(data.CategoryList || []).length ? [render(data.CategoryList)] : [el('span', { className: 'muted', textContent: '还没有分类。' })]);
+    $('catParent').replaceChildren(el('option', { value: '0', textContent: '（根分类）' }),
+      ...flat.map((c) => el('option', { value: c.CategoryId, textContent: c.CategoryName })));
+  }
+  async function addCategory() {
+    const name = $('catName').value.trim();
+    if (!name) return say('请输入分类名称', true);
+    await api('AddCategory', { CategoryName: name, ParentId: $('catParent').value || '0' });
+    $('catName').value = '';
+    say('分类已添加');
+    loadCategories();
+  }
+
+  // ---- domains
+  async function loadDomains() {
+    const data = await api('ListVodDomain', { PageSize: 100 });
+    const rows = (data.DomainList || []).map((d) => el('tr', null, [
+      el('td', { textContent: d.DomainName }),
+      el('td', { className: 'mono muted', textContent: d.Cname }),
+      el('td', null, [statusTag(d.DomainStatus)]),
+      el('td', { className: 'muted', textContent: d.SourceType + (d.OriginAddress ? ' · ' + d.OriginAddress : '') }),
+      el('td', null, [el('button', { className: 'ghost', textContent: '删除', onclick: () => removeDomain(d.DomainName) })]),
+    ]));
+    $('domains').replaceChildren(...rows, rows.length ? '' : el('tr', null, [el('td', { colSpan: 5, className: 'muted', textContent: '还没有域名。' })]));
+  }
+  async function addDomain() {
+    const name = $('domainName').value.trim();
+    if (!name) return say('请输入域名', true);
+    await api('AddVodDomain', { DomainName: name });
+    $('domainName').value = '';
+    say('域名已添加：' + name);
+    loadDomains();
+  }
+  async function removeDomain(name) {
+    if (!confirm('删除域名 ' + name + '？')) return;
+    await api('DeleteVodDomain', { DomainName: name });
+    loadDomains();
+  }
+
+  // ---- shell
+  const loaders = { videos: async () => { await loadGroups(); await loadVideos(); }, categories: loadCategories, domains: loadDomains };
+  function showTab(name) {
+    document.querySelectorAll('#tabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name)));
+    ['videos', 'categories', 'domains'].forEach((t) => { $('tab-' + t).hidden = t !== name; });
+    loaders[name]().catch((e) => say(e.message, true));
+  }
+  async function enter() {
+    $('login').hidden = true; $('app').hidden = false; $('logout').hidden = false;
+    $('whoami').textContent = 'AccessKeyId: ' + state.ak;
+    showTab('videos');
+  }
+  function leave() {
+    sessionStorage.removeItem('ovod.ak'); sessionStorage.removeItem('ovod.sk');
+    state.ak = state.sk = '';
+    $('login').hidden = false; $('app').hidden = true; $('logout').hidden = true; $('whoami').textContent = '';
+    say('');
+  }
+  async function signin() {
+    if (!window.crypto || !crypto.subtle) return say('当前环境不支持 WebCrypto，请通过 localhost 或 HTTPS 访问。', true);
+    state.ak = $('ak').value.trim(); state.sk = $('sk').value;
+    if (!state.ak || !state.sk) return say('请输入 AccessKeyId 和 AccessKeySecret', true);
+    try {
+      await api('ListVideos', { PageSize: 1 });
+      sessionStorage.setItem('ovod.ak', state.ak); sessionStorage.setItem('ovod.sk', state.sk);
+      say('登录成功');
+      enter();
+    } catch (e) { say('登录失败：' + e.message, true); }
+  }
+
+  const on = (id, ev, fn) => $(id).addEventListener(ev, () => fn().catch((e) => say(e.message, true)));
+  on('signin', 'click', signin);
+  on('logout', 'click', async () => leave());
+  on('upload', 'click', upload);
+  on('refresh', 'click', loadVideos);
+  on('addCat', 'click', addCategory);
+  on('addDomain', 'click', addDomain);
+  document.querySelectorAll('#tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  $('sk').addEventListener('keydown', (e) => { if (e.key === 'Enter') signin().catch((err) => say(err.message, true)); });
+
+  if (state.ak && state.sk) enter(); else leave();
+})();
+</script>
+</body>
+</html>

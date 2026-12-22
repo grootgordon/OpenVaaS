@@ -1,0 +1,26 @@
+# openvod-edge configuration.
+# ${VAR} and ${VAR:-default} are expanded from the environment.
+server:
+  listen: ":8082"
+  tls_listen: ""          # optional, e.g. ":8443"
+  tls_cert: ""
+  tls_key: ""
+cache:
+  dir: ./data/edge/cache
+  max_bytes: 2147483648   # disk cache budget, LRU eviction
+  max_object_bytes: 1073741824  # larger objects are streamed through, not cached
+  default_ttl: 86400
+  fill_timeout: 30m       # time budget of one origin fetch that fills the cache
+storage:
+  default: local
+  stores:
+    local:
+      type: fs
+      root: ./data/objects
+control_plane:
+  endpoint: http://127.0.0.1:8080
+  internal_token: openvod-internal-token
+  sync_interval: 10s
+  usage_interval: 60s
+log:
+  access_log: ""          # file path; empty = stdout

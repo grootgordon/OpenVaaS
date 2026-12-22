@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenVOD 播放器</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0e0f12; color: #e8e8ea; font: 14px/1.5 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; }
+  .meta { color: #9a9aa2; margin-bottom: 16px; }
+  video { width: 100%; background: #000; border-radius: 8px; aspect-ratio: 16 / 9; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
+  button { background: #1f2127; color: inherit; border: 1px solid #34363d; border-radius: 6px; padding: 6px 12px; cursor: pointer; font: inherit; }
+  button[aria-pressed="true"] { border-color: #5b8cff; color: #9db8ff; }
+  pre { background: #16181d; border: 1px solid #262830; border-radius: 8px; padding: 12px; overflow: auto; font-size: 12px; color: #b8b8c0; }
+  .err { color: #ff8a80; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title">加载中…</h1>
+  <div class="meta" id="meta"></div>
+  <video id="video" controls playsinline poster=""></video>
+  <div class="bar" id="renditions"></div>
+  <div class="err" id="error"></div>
+  <pre id="raw"></pre>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+<script>
+(function () {
+  const q = new URLSearchParams(location.search);
+  const el = (id) => document.getElementById(id);
+  const video = el('video');
+  let hls = null;
+
+  function fail(msg) { el('error').textContent = msg; el('title').textContent = '播放失败'; }
+
+  function play(url) {
+    if (hls) { hls.destroy(); hls = null; }
+    const isHls = /\.m3u8(\?|$)/i.test(url);
+    if (isHls && window.Hls && Hls.isSupported()) {
+      hls = new Hls({ enableWorker: true });
+      hls.loadSource(url);
+      hls.attachMedia(video);
+      hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) fail('HLS 错误: ' + data.type + ' ' + (data.details || '')); });
+    } else {
+      video.src = url;
+    }
+    video.play().catch(() => {});
+  }
+
+  async function main() {
+    const playauth = q.get('playauth');
+    if (!playauth) return fail('缺少 playauth 参数。请通过 GetVideoPlayAuth 获取后访问 /play?playauth=...');
+    const res = await fetch('/api/playinfo?playauth=' + encodeURIComponent(playauth));
+    const data = await res.json();
+    el('raw').textContent = JSON.stringify(data, null, 2);
+    if (!res.ok) return fail((data.Code || 'Error') + ': ' + (data.Message || res.statusText));
+    const base = data.VideoBase || {};
+    el('title').textContent = base.Title || base.VideoId || '';
+    el('meta').textContent = [base.VideoId, base.Status, base.Duration ? base.Duration + ' 秒' : ''].filter(Boolean).join(' · ');
+    if (base.CoverURL) video.poster = base.CoverURL;
+    const list = data.PlayInfoList || [];
+    if (!list.length) return fail('该视频暂无可播放的流（可能仍在转码）。');
+    const bar = el('renditions');
+    list.forEach((info, i) => {
+      const b = document.createElement('button');
+      const label = [info.Definition, info.Format, info.Width && info.Height ? info.Width + 'x' + info.Height : ''].filter(Boolean).join(' / ');
+      b.textContent = label || ('流 ' + (i + 1));
+      b.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
+      b.onclick = () => {
+        [...bar.children].forEach((c) => c.setAttribute('aria-pressed', 'false'));
+        b.setAttribute('aria-pressed', 'true');
+        play(info.MasterPlayURL || info.PlayURL);
+      };
+      bar.appendChild(b);
+    });
+    play(list[0].MasterPlayURL || list[0].PlayURL);
+  }
+  main().catch((e) => fail(String(e)));
+})();
+</script>
+</body>
+</html>

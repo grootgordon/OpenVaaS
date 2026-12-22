@@ -1,0 +1,189 @@
+# OpenVOD
+
+从 0 到 1 构建的点播视频云：对标阿里云 **MPS（媒体处理）** + **VOD（视频点播）**，含 CDN 边缘节点与多租户。
+一套代码同时提供三个独立服务和一条"一条命令跑起来"的快速上手路径。
+
+```
+上传 ──▶ openvod-vod ──(签名 OpenAPI)──▶ openvod-mps ──▶ FFmpeg Worker ──▶ 对象存储
+            │  媒资 / 转码编排 / 播放 / CDN 控制面 / 租户                 │
+            └─────────────── 回调 + 定时对账 ◀──────────────────────────┘
+播放 ──▶ openvod-edge（缓存 · URL 鉴权 · Referer · HLS 改写 · 回源）──▶ 对象存储
+```
+
+| 服务 | 二进制 | 职责 |
+|---|---|---|
+| MPS 媒体处理 | `openvod-mps`、`openvod-mps-worker` | 独立的媒体处理服务：模板、作业、流水线、工作流、FFmpeg 执行、通知。只依赖 FFmpeg + 对象存储 + 自己的库 |
+| VOD 视频点播 | `openvod-vod` | 媒资（视频/图片/辅助文件/分类）、上传网关、转码编排、截图、播放鉴权、CDN 域名控制面、多租户、Console |
+| CDN 边缘 | `openvod-edge` | 按 Host 路由的缓存代理：URL 鉴权（A/B/C）、Referer、缓存规则、Range、HLS 播放列表改写、刷新/预热、用量上报 |
+| 一体化 | `openvod` | 单进程启动以上全部组件（开发/演示用） |
+| CLI | `ovod` | 阿里云 V1 签名的命令行客户端：调用任意动作、上传、等转码、取播放地址 |
+
+设计文档见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 文档见 [docs/API-MPS.md](docs/API-MPS.md)、[docs/API-VOD.md](docs/API-VOD.md)、[docs/API-ACTIONS.md](docs/API-ACTIONS.md)（112 个动作的索引）。
+
+---
+
+## 快速开始
+
+**依赖**：Go 1.26+、FFmpeg 5+（含 libx264 / libx265 / aac）。不需要数据库服务、不需要容器。
+
+```bash
+make build                      # 编译全部二进制到 ./bin
+./bin/openvod serve --data ./data
+```
+
+启动后：
+
+| 入口 | 地址 |
+|---|---|
+| VOD OpenAPI / 上传网关 / 播放器页 | http://127.0.0.1:8080/ |
+| MPS OpenAPI | http://127.0.0.1:8090/ |
+| CDN 边缘节点（按 Host 路由） | http://127.0.0.1:8082/ |
+| 演示租户 AccessKey | `openvod-demo` / `openvod-demo-secret` |
+| 平台管理员 AccessKey | `openvod-root` / `openvod-root-secret` |
+
+演示租户（UserId 1001）已自动开通：对象桶 `ovod-1001`、默认播放域名 `play-1001.openvod.local`、
+默认转码模板组 `standard`（LD/SD/HD 三档 HLS）。
+
+### 上传 → 转码 → 播放
+
+```bash
+export OPENVOD_ACCESS_KEY_ID=openvod-demo
+export OPENVOD_ACCESS_KEY_SECRET=openvod-demo-secret
+
+# 1. 上传并自动转码（TemplateGroupId=1 是默认模板组）
+./bin/ovod upload ./movie.mp4 --Title "我的视频" --TemplateGroupId 1
+# → {"VideoId":"5655...","Size":95625,"Upload":{"Status":"Completed"},...}
+
+# 2. 等待转码完成
+./bin/ovod wait 5655...
+
+# 3. 取播放地址（带 URL 鉴权签名）
+./bin/ovod play 5655...
+# → PlayURL: http://play-1001.openvod.local:8082/video/5655.../hls_LD/index.m3u8?auth_key=...
+
+# 4. 播放器页（浏览器打开）
+./bin/ovod play 5655... --auth      # 打印 /play?playauth=... 地址
+```
+
+播放域名需要解析到本机，二选一：
+
+```bash
+# 方式一：/etc/hosts
+echo "127.0.0.1 play-1001.openvod.local" | sudo tee -a /etc/hosts
+
+# 方式二：curl --resolve
+curl --resolve play-1001.openvod.local:8082:127.0.0.1 \
+  "http://play-1001.openvod.local:8082/video/<videoId>/hls.m3u8?auth_key=..."
+```
+
+不带 `auth_key` 的请求会被边缘节点拒绝（403）；带签名的请求可以取到主播放列表、变体播放列表和分片，
+播放列表里的子 URI 会被边缘节点自动改写为带签名的地址。
+
+### 调用任意 OpenAPI 动作
+
+```bash
+./bin/ovod ListVideos --PageSize 10
+./bin/ovod GetPlayInfo --VideoId <id> --Formats '["hls"]'
+./bin/ovod SubmitSnapshotJob --VideoId <id> --Count 3 --CoverSnapshot true
+./bin/ovod --json '{"Outputs":[{"OutputObject":"out/a.m3u8","TemplateId":"1"}]}' SubmitJobs ...
+```
+
+每个服务根路径 `GET /api/actions` 也会列出自己注册的全部动作。
+
+---
+
+## 目录结构
+
+```
+cmd/                      各服务入口
+  openvod/                一体化进程（快速上手）
+  openvod-mps/            MPS 控制面（可内嵌 worker）
+  openvod-mps-worker/     MPS 独立转码 worker
+  openvod-vod/            VOD 控制面
+  openvod-edge/           CDN 边缘节点
+  ovod/                   CLI
+  openvod-apidoc/         生成 API 动作索引
+pkg/                      共享基础包
+  openapi/                阿里云风格 RPC 框架：签名、参数绑定、错误、分页、客户端
+  storage/                对象存储抽象：本地 FS / S3（MinIO、Ceph、OSS、AWS）
+  ffmpeg/                 模板类型、FFmpeg 参数构建、执行与进度、ffprobe、媒体分析
+  hlsutil/  secret/  webhook/  identity/  db/  httpx/  config/  idgen/
+internal/
+  mps/                    MPS 领域：模板、作业状态机、租约调度、流水线、工作流、通知
+  vod/                    VOD 领域：媒资、上传、转码编排、播放、CDN 控制面、回调、租户
+  edge/                   边缘：缓存、鉴权、回源、HLS 改写、任务同步
+  e2e/                    三服务联调的端到端测试
+config/                   单机配置文件样例（mps.yaml / vod.yaml / edge.yaml）
+deploy/                   Dockerfile、docker-compose 与容器配置
+scripts/demo.sh           端到端演示脚本
+docs/                     架构与 API 文档
+```
+
+## 配置
+
+每个服务一个 YAML 文件，`${VAR}` / `${VAR:-default}` 会从环境变量展开。完整样例见 `config/`。
+
+| 关注点 | 配置项 | 说明 |
+|---|---|---|
+| 对象存储 | `storage.stores.<name>` | `type: fs`（`root`）或 `type: s3`（`endpoint`、`access_key`、`secret_key`、`use_ssl`、`region`） |
+| 数据库 | `database.path` | SQLite 文件；SQL 保持可移植，可换 MySQL/PostgreSQL |
+| 密钥加密 | `security.master_key` | Base64 的 32 字节主密钥，用于加密 AK Secret、播放密钥、回调密钥；为空时明文存储（仅开发） |
+| 转码并发 | `worker.concurrency` | 单个 worker 进程同时执行的作业数 |
+| 回调 | `mps.callback_url` / `mps.callback_secret` | MPS 把作业结果推给 VOD 的地址与签名密钥 |
+| 边缘同步 | `control_plane.endpoint` / `internal_token` | 边缘节点拉取域名配置、上报用量的控制面地址与令牌 |
+| 配额 | `quota.storage_bytes` / `quota.transcode_seconds` | 每租户存储与每月转码时长上限，0 为不限 |
+
+生产环境务必设置 `security.master_key`、修改所有演示 AccessKey、关闭 `upload.allow_private_urls`。
+
+## 测试
+
+```bash
+make test                               # 全部测试（集成测试需要 ffmpeg）
+go test ./pkg/...                       # 基础包单元测试
+OPENVOD_TEST_S3=1 go test ./internal/.. # 对象存储切换为 S3 协议（进程内 gofakes3）再跑一遍集成测试
+OPENVOD_TEST_VERBOSE=1 go test ./internal/vod -run TestVODEndToEnd -v
+```
+
+| 层次 | 覆盖内容 |
+|---|---|
+| 单元 | 签名（含阿里云文档向量）、参数绑定、FFmpeg 参数构建、m3u8 解析改写、存储后端一致性（FS + S3）、密钥加密、回调签名、身份存储、迁移、指标输出 |
+| MPS 集成（真实 FFmpeg） | 多码率 HLS + MP4、水印、AES-128 加密、截图/雪碧图、媒体信息、内容分析、幂等、取消、暂停流水线、租户隔离、服务账号委派、签名 Webhook、工作流 DAG |
+| VOD 集成（内嵌真实 MPS） | 租户开通、单次/分片上传、媒体信息、转码、播放鉴权、PlayAuth、截图与封面、分类、CDN 域名与配置、刷新预热、边缘同步接口、用量、回调、URL 拉取、图片、租户隔离、删除 |
+| 端到端 | 上传 → 转码 → 播放地址 → 经边缘节点取 HLS（MISS/HIT、Range、鉴权、刷新、预热、用量上报） |
+
+## 部署
+
+```bash
+# 容器快速上手：一个容器跑全部组件（本地文件系统存储，不依赖外部服务）
+docker compose -f deploy/docker-compose.yaml --profile quickstart up --build
+
+# 正式形态：mps / mps-worker / vod / edge 四个容器 + 外部 S3 兼容对象存储
+cp deploy/.env.example deploy/.env        # 填写密钥与 S3 端点
+docker compose -f deploy/docker-compose.yaml up --build
+```
+
+`deploy/config/*.yaml` 是面向 S3 的容器配置，`config/*.yaml` 是单机文件系统配置。
+镜像由 `deploy/Dockerfile` 构建（多阶段，运行时镜像自带 FFmpeg）。
+
+生产建议：MPS 控制面与 worker 分离部署（worker 无状态，靠数据库租约互斥，可水平扩容）；
+对象存储使用 S3 兼容服务；数据库换 MySQL/PostgreSQL；多实例部署时把签名防重放的 Nonce 存储换成 Redis。
+详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 第 10 节"演进路线"。
+
+## 与阿里云的对应关系
+
+| OpenVOD | 阿里云 |
+|---|---|
+| `openvod-mps` | MPS（媒体处理），API 版本 `2014-06-18`，动作名与模板 JSON 结构对齐 |
+| `openvod-vod` | VOD（视频点播），API 版本 `2017-03-21`，动作名与参数风格对齐 |
+| 用户 / AccessKey 管理动作 | RAM（`CreateUser`、`CreateAccessKey`…），API 版本 `2015-05-01` |
+| 请求签名 | V1 签名（HMAC-SHA1），与阿里云 SDK 兼容 |
+| URL 鉴权 | CDN 的 A / B / C 三种方式 |
+
+## 已知限制
+
+- AI 能力（ASR、OCR、审核、智能封面）、私有 DRM、直播、计费出账尚未实现，预留了扩展点。
+- 数据库目前是 SQLite；SQL 刻意保持可移植，但 MySQL/PostgreSQL 驱动尚未接入。
+- S3 后端通过 S3 协议模拟服务（gofakes3）验证，尚未在 MinIO / Ceph / 云厂商对象存储上实测。
+- `deploy/` 下的镜像与 compose 编排未在本机实测（构建机没有可用的容器运行时）；配置文件的 YAML 与环境变量展开已校验。
+- MinIO 官方镜像已从公共仓库下架，compose 不再内置对象存储，正式形态需要自备 S3 兼容服务。
+- 边缘节点的 HTTPS 需要自行提供证书。

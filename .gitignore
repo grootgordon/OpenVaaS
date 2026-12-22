@@ -1,0 +1,20 @@
+# Build output
+/bin/
+/openvod
+/ovod
+/openvod-*
+
+# Runtime data (databases, objects, cache, work files)
+/data/
+*.db
+*.db-wal
+*.db-shm
+
+# Local overrides
+.env
+*.local.yaml
+
+# Editor and OS files
+*.swp
+.*.swp
+.DS_Store

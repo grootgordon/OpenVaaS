@@ -1,0 +1,74 @@
+# openvod-vod configuration for a single machine with the local filesystem
+# object store. ${VAR} and ${VAR:-default} are expanded from the environment.
+
+server:
+  listen: ":8080"
+  # Base URL clients use to reach this service (upload gateway, console,
+  # player page). It must be reachable from the client, not just locally.
+  public_endpoint: "${OPENVOD_PUBLIC_ENDPOINT:-http://127.0.0.1:8080}"
+
+database:
+  path: ./data/vod/vod.db
+
+storage:
+  default: local
+  stores:
+    local:
+      type: fs
+      root: ./data/objects
+  # One bucket per tenant (ovod-<user id>) instead of a shared bucket.
+  per_tenant_bucket: true
+  bucket_prefix: ovod-
+  shared_bucket: openvod
+
+security:
+  master_key: "${OPENVOD_MASTER_KEY:-}"
+  root_access_key_id: "${OPENVOD_ROOT_AK:-openvod-root}"
+  root_access_key_secret: "${OPENVOD_ROOT_SK:-openvod-root-secret}"
+  # Shared token for the internal APIs (MPS callbacks, edge configuration).
+  internal_token: "${OPENVOD_INTERNAL_TOKEN:-openvod-internal-token}"
+
+mps:
+  endpoint: "${OPENVOD_MPS_ENDPOINT:-http://127.0.0.1:8090}"
+  access_key_id: "${OPENVOD_MPS_SERVICE_AK:-openvod-mps-service}"
+  access_key_secret: "${OPENVOD_MPS_SERVICE_SK:-openvod-mps-service-secret}"
+  # Where MPS posts job events; defaults to <public_endpoint>/internal/mps/callback.
+  callback_url: ""
+  callback_secret: "${OPENVOD_MPS_CALLBACK_SECRET:-openvod-mps-callback-secret}"
+  timeout: 30s
+
+bootstrap:
+  demo_tenant:
+    enabled: true
+    id: 1001
+    name: demo
+    access_key_id: "${OPENVOD_DEMO_AK:-openvod-demo}"
+    access_key_secret: "${OPENVOD_DEMO_SK:-openvod-demo-secret}"
+
+cdn:
+  # Every tenant gets a default playback domain <domain_prefix><user id>.<cname_suffix>.
+  cname_suffix: "${OPENVOD_CNAME_SUFFIX:-openvod.local}"
+  domain_prefix: play-
+
+upload:
+  token_ttl: 6h
+  max_size: 5368709120      # 5 GiB
+  # URL pull uploads from loopback / private addresses. Development only.
+  allow_private_urls: true
+
+quota:
+  storage_bytes: 0          # 0 = unlimited
+  transcode_seconds: 0      # per month, 0 = unlimited
+
+play:
+  default_auth_timeout: 1h
+
+callback:
+  timeout: 10s
+  max_attempts: 5
+
+worker:
+  url_upload_concurrency: 2
+  reconcile_interval: 30s
+  usage_interval: 5m
+  callback_interval: 1s

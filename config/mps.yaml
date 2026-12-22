@@ -1,0 +1,54 @@
+# openvod-mps configuration for a single machine with the local filesystem
+# object store. ${VAR} and ${VAR:-default} are expanded from the environment.
+
+server:
+  listen: ":8090"
+
+database:
+  path: ./data/mps/mps.db
+
+storage:
+  default: local
+  stores:
+    local:
+      type: fs
+      root: ./data/objects
+
+ffmpeg:
+  binary: ffmpeg
+  probe_binary: ffprobe
+  work_dir: ./data/mps/work
+
+security:
+  # Base64 encoded 32 byte key used to encrypt secrets at rest. Empty means
+  # plaintext storage, which is only acceptable in development.
+  master_key: "${OPENVOD_MASTER_KEY:-}"
+  root_access_key_id: "${OPENVOD_ROOT_AK:-openvod-root}"
+  root_access_key_secret: "${OPENVOD_ROOT_SK:-openvod-root-secret}"
+
+bootstrap:
+  # Trusted service account used by VOD to submit jobs on behalf of tenants.
+  service_account:
+    id: 2
+    name: vod-service
+    access_key_id: "${OPENVOD_MPS_SERVICE_AK:-openvod-mps-service}"
+    access_key_secret: "${OPENVOD_MPS_SERVICE_SK:-openvod-mps-service-secret}"
+  demo_tenant:
+    enabled: true
+    id: 1001
+    name: demo
+    access_key_id: "${OPENVOD_DEMO_AK:-openvod-demo}"
+    access_key_secret: "${OPENVOD_DEMO_SK:-openvod-demo-secret}"
+
+worker:
+  enabled: true        # run an embedded worker in the control plane process
+  id: worker-1
+  concurrency: 2
+  poll_interval: 500ms
+  lease_duration: 30s
+  max_attempts: 3
+
+callback:
+  timeout: 10s
+  max_attempts: 5
+  interval: 1s

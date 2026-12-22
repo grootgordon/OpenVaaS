@@ -1,0 +1,47 @@
+# openvod-mps in containers, backed by an S3 compatible object store.
+# ${VAR} and ${VAR:-default} are expanded from the environment.
+
+server:
+  listen: ":8090"
+
+database:
+  path: /var/lib/openvod/mps.db
+
+storage:
+  default: s3
+  stores:
+    s3:
+      type: s3
+      endpoint: "${S3_ENDPOINT}"
+      region: "${S3_REGION:-us-east-1}"
+      access_key: "${S3_ACCESS_KEY}"
+      secret_key: "${S3_SECRET_KEY}"
+      use_ssl: ${S3_USE_SSL:-false}
+      path_style: true
+
+ffmpeg:
+  binary: ffmpeg
+  probe_binary: ffprobe
+  work_dir: /var/lib/openvod/work
+
+security:
+  master_key: "${OPENVOD_MASTER_KEY}"
+  root_access_key_id: "${OPENVOD_ROOT_AK}"
+  root_access_key_secret: "${OPENVOD_ROOT_SK}"
+
+bootstrap:
+  service_account:
+    id: 2
+    name: vod-service
+    access_key_id: "${OPENVOD_MPS_SERVICE_AK}"
+    access_key_secret: "${OPENVOD_MPS_SERVICE_SK}"
+
+worker:
+  enabled: false       # the mps-worker container runs the workers
+  lease_duration: 30s
+  max_attempts: 3
+
+callback:
+  timeout: 10s
+  max_attempts: 5
+  interval: 1s

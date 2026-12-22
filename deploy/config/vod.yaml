@@ -1,0 +1,67 @@
+# openvod-vod in containers, backed by an S3 compatible object store.
+
+server:
+  listen: ":8080"
+  public_endpoint: "${OPENVOD_PUBLIC_ENDPOINT}"
+
+database:
+  path: /var/lib/openvod/vod.db
+
+storage:
+  default: s3
+  stores:
+    s3:
+      type: s3
+      endpoint: "${S3_ENDPOINT}"
+      region: "${S3_REGION:-us-east-1}"
+      access_key: "${S3_ACCESS_KEY}"
+      secret_key: "${S3_SECRET_KEY}"
+      use_ssl: ${S3_USE_SSL:-false}
+      path_style: true
+  per_tenant_bucket: true
+  bucket_prefix: ovod-
+
+security:
+  master_key: "${OPENVOD_MASTER_KEY}"
+  root_access_key_id: "${OPENVOD_ROOT_AK}"
+  root_access_key_secret: "${OPENVOD_ROOT_SK}"
+  internal_token: "${OPENVOD_INTERNAL_TOKEN}"
+
+mps:
+  endpoint: http://mps:8090
+  access_key_id: "${OPENVOD_MPS_SERVICE_AK}"
+  access_key_secret: "${OPENVOD_MPS_SERVICE_SK}"
+  callback_url: http://vod:8080/internal/mps/callback
+  callback_secret: "${OPENVOD_MPS_CALLBACK_SECRET}"
+  timeout: 30s
+
+bootstrap:
+  demo_tenant:
+    enabled: true
+    id: 1001
+    name: demo
+    access_key_id: "${OPENVOD_DEMO_AK}"
+    access_key_secret: "${OPENVOD_DEMO_SK}"
+
+cdn:
+  cname_suffix: "${OPENVOD_CNAME_SUFFIX}"
+  domain_prefix: play-
+  playback_port: ${OPENVOD_PLAYBACK_PORT:-0}
+
+upload:
+  token_ttl: 6h
+  max_size: 5368709120
+  allow_private_urls: false
+
+play:
+  default_auth_timeout: 1h
+
+callback:
+  timeout: 10s
+  max_attempts: 5
+
+worker:
+  url_upload_concurrency: 2
+  reconcile_interval: 30s
+  usage_interval: 5m
+  callback_interval: 1s

@@ -1,0 +1,126 @@
+# OpenVOD on containers.
+#
+#   docker compose -f deploy/docker-compose.yaml --profile quickstart up --build
+#       One container running MPS + worker + VOD + edge with the local
+#       filesystem object store. No external dependency besides FFmpeg.
+#
+#   S3_ENDPOINT=minio.example:9000 S3_ACCESS_KEY=... S3_SECRET_KEY=... \
+#     docker compose -f deploy/docker-compose.yaml up --build
+#       The four services as separate containers against an existing
+#       S3 compatible object store (MinIO, Ceph RGW, Alibaba Cloud OSS, ...).
+#
+# Copy deploy/.env.example to deploy/.env and fill in the secrets first.
+# The image is built from deploy/Dockerfile (context: repository root).
+
+name: openvod
+
+x-openvod-env: &openvod-env
+  # Object store (S3 compatible)
+  S3_ENDPOINT: "${S3_ENDPOINT:?set S3_ENDPOINT, for example minio.example:9000}"
+  S3_REGION: "${S3_REGION:-us-east-1}"
+  S3_ACCESS_KEY: "${S3_ACCESS_KEY:?set S3_ACCESS_KEY}"
+  S3_SECRET_KEY: "${S3_SECRET_KEY:?set S3_SECRET_KEY}"
+  S3_USE_SSL: "${S3_USE_SSL:-false}"
+  # Secrets
+  OPENVOD_MASTER_KEY: "${OPENVOD_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
+  OPENVOD_ROOT_AK: "${OPENVOD_ROOT_AK:-openvod-root}"
+  OPENVOD_ROOT_SK: "${OPENVOD_ROOT_SK:?set OPENVOD_ROOT_SK}"
+  OPENVOD_MPS_SERVICE_AK: "${OPENVOD_MPS_SERVICE_AK:-openvod-mps-service}"
+  OPENVOD_MPS_SERVICE_SK: "${OPENVOD_MPS_SERVICE_SK:?set OPENVOD_MPS_SERVICE_SK}"
+  OPENVOD_DEMO_AK: "${OPENVOD_DEMO_AK:-openvod-demo}"
+  OPENVOD_DEMO_SK: "${OPENVOD_DEMO_SK:?set OPENVOD_DEMO_SK}"
+  OPENVOD_INTERNAL_TOKEN: "${OPENVOD_INTERNAL_TOKEN:?set OPENVOD_INTERNAL_TOKEN}"
+  OPENVOD_MPS_CALLBACK_SECRET: "${OPENVOD_MPS_CALLBACK_SECRET:?set OPENVOD_MPS_CALLBACK_SECRET}"
+
+services:
+  # ---------------------------------------------------------------- quickstart
+  openvod:
+    profiles: ["quickstart"]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ["openvod", "serve", "--data", "/var/lib/openvod"]
+    ports:
+      - "8080:8080"   # VOD OpenAPI, upload gateway, console, player
+      - "8082:8082"   # CDN edge (routes by Host)
+      - "8090:8090"   # MPS OpenAPI
+    volumes:
+      - openvod-data:/var/lib/openvod
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------- S3 backed
+  mps:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ["openvod-mps", "-config", "/etc/openvod/mps.yaml"]
+    environment: *openvod-env
+    volumes:
+      - ./config/mps.yaml:/etc/openvod/mps.yaml:ro
+      - mps-data:/var/lib/openvod
+    ports:
+      - "8090:8090"
+    restart: unless-stopped
+
+  mps-worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ["openvod-mps-worker", "-config", "/etc/openvod/mps.yaml", "-concurrency", "2"]
+    environment: *openvod-env
+    volumes:
+      - ./config/mps.yaml:/etc/openvod/mps.yaml:ro
+      - mps-data:/var/lib/openvod          # shares the job database with mps
+    depends_on: [mps]
+    restart: unless-stopped
+
+  vod:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ["openvod-vod", "-config", "/etc/openvod/vod.yaml"]
+    environment:
+      S3_ENDPOINT: "${S3_ENDPOINT:?set S3_ENDPOINT, for example minio.example:9000}"
+      S3_REGION: "${S3_REGION:-us-east-1}"
+      S3_ACCESS_KEY: "${S3_ACCESS_KEY:?set S3_ACCESS_KEY}"
+      S3_SECRET_KEY: "${S3_SECRET_KEY:?set S3_SECRET_KEY}"
+      S3_USE_SSL: "${S3_USE_SSL:-false}"
+      OPENVOD_MASTER_KEY: "${OPENVOD_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
+      OPENVOD_ROOT_AK: "${OPENVOD_ROOT_AK:-openvod-root}"
+      OPENVOD_ROOT_SK: "${OPENVOD_ROOT_SK:?set OPENVOD_ROOT_SK}"
+      OPENVOD_MPS_SERVICE_AK: "${OPENVOD_MPS_SERVICE_AK:-openvod-mps-service}"
+      OPENVOD_MPS_SERVICE_SK: "${OPENVOD_MPS_SERVICE_SK:?set OPENVOD_MPS_SERVICE_SK}"
+      OPENVOD_DEMO_AK: "${OPENVOD_DEMO_AK:-openvod-demo}"
+      OPENVOD_DEMO_SK: "${OPENVOD_DEMO_SK:?set OPENVOD_DEMO_SK}"
+      OPENVOD_INTERNAL_TOKEN: "${OPENVOD_INTERNAL_TOKEN:?set OPENVOD_INTERNAL_TOKEN}"
+      OPENVOD_MPS_CALLBACK_SECRET: "${OPENVOD_MPS_CALLBACK_SECRET:?set OPENVOD_MPS_CALLBACK_SECRET}"
+      OPENVOD_PUBLIC_ENDPOINT: "${OPENVOD_PUBLIC_ENDPOINT:-http://localhost:8080}"
+      OPENVOD_CNAME_SUFFIX: "${OPENVOD_CNAME_SUFFIX:-openvod.local}"
+      OPENVOD_PLAYBACK_PORT: "${OPENVOD_PLAYBACK_PORT:-8082}"
+    volumes:
+      - ./config/vod.yaml:/etc/openvod/vod.yaml:ro
+      - vod-data:/var/lib/openvod
+    ports:
+      - "8080:8080"
+    depends_on: [mps]
+    restart: unless-stopped
+
+  edge:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    command: ["openvod-edge", "-config", "/etc/openvod/edge.yaml"]
+    environment: *openvod-env
+    volumes:
+      - ./config/edge.yaml:/etc/openvod/edge.yaml:ro
+      - edge-cache:/var/lib/openvod
+    ports:
+      - "8082:8080"
+    depends_on: [vod]
+    restart: unless-stopped
+
+volumes:
+  openvod-data:
+  mps-data:
+  vod-data:
+  edge-cache:
