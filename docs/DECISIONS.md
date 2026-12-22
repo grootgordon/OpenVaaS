@@ -221,17 +221,19 @@ SET NX；Redis 不可达时退回进程内 Nonce——接口不中断，但防�
 - 硬件编码器通过 `Video.Codec` 直接写编码器名（如 `h264_videotoolbox`）传给 ffmpeg，参数构建器对
   未知编码器透传码率、像素格式和 GOP。软件与硬件的数字分开列；硬件的 CPU 时间只含 CPU 侧。
 
-## D-27 D1 的容器证据缺口是环境限制（M3，M3.4 更新）
+## D-27 D1 用真实 MySQL / Redis / MinIO 上的宿主进程验证收口，本机不跑容器（M3，用户决定）
 
-本机没有可用的容器运行时（podman 的 vfkit 在 macOS 12.7.6 上报 `unsupported macOS version`，qemu 未装）。
-compose 拓扑只做了结构校验（YAML 解析与断言、部署配置的严格加载测试）。
+- 本机没有可用的容器运行时：podman 5.7.1 在 macOS 12.7.6 上只支持 applehv，vfkit 起不来，5.x 没有 qemu
+  类型；磁盘也只剩 4.7 GiB。2026-12-22 用户决定：本机不跑容器（机器配置低），D1 以真实 MySQL / Redis /
+  MinIO 上的证据收口。
+- D1 的证据：四个测试轨道（默认、MinIO、Redis、MySQL 8.0.30）各 18 包全绿，加 `scripts/verify-topology.sh`——
+  用同一份 `deploy/config/*.yaml` 和 compose 的同名环境变量（含默认值），以宿主进程把整套拓扑跑在真实
+  MySQL / Redis / MinIO 上（上传 → 转码 → 回调 → 边缘播放，结果见进度文件 M3.4）。它不覆盖镜像、
+  healthcheck 与 compose 本身。
+- compose 容器内的端到端记录列为遗留项 L-1：`deploy/docker-compose.yaml` 与 `deploy/Dockerfile` 只有结构校验。
+  有合适的机器时一条命令补上：`docker compose -f deploy/docker-compose.yaml up --build`。
 
-作为替代，`scripts/verify-topology.sh` 用同一份 `deploy/config/*.yaml` 和 compose 的同名环境变量（含默认值），
-以宿主进程把整套拓扑跑在真实 MySQL / Redis / MinIO 上（结果见进度文件 M3.4）。它不覆盖镜像、healthcheck
-与 compose 本身，所以不算 D1 的证据。拿到能跑容器的机器后一条命令补上：
-`docker compose -f deploy/docker-compose.yaml up --build`。
-
-MySQL 一侧不再有缺口（D-28 / D-29 / D-30）。
+MySQL 一侧：D-28 / D-29 / D-30。
 
 ## D-28 MySQL 连接固定带 clientFoundRows（M3.4）
 
@@ -262,14 +264,14 @@ MySQL 一侧不再有缺口（D-28 / D-29 / D-30）。
 
 ## 待用户确认
 
-1. **能跑容器的机器**（D-27）：D1 只差 compose 容器内的端到端记录。MySQL 一侧已在真实 8.0.30 上跑通
-   （D-29）；如果生产用的是 5.7，也欢迎提供一个 5.7 实例重跑 `make test-mysql`。
-2. **云厂商对象存储的凭证**（M0.4）：选业务方实际会用的那一家，按 [S3-COMPAT.md](S3-COMPAT.md) 第 5 节
+1. **云厂商对象存储的凭证**（M0.4）：选业务方实际会用的那一家，按 [S3-COMPAT.md](S3-COMPAT.md) 第 5 节
    的清单逐项复核后回填；不影响当前交付。
-3. **生产 Redis 集群的注入方式**（7.8.1）：环境变量名（建议 `OPENVAAS_REDIS_ADDR` /
+2. **生产 Redis 集群的注入方式**（7.8.1）：环境变量名（建议 `OPENVAAS_REDIS_ADDR` /
    `OPENVAAS_REDIS_PASSWORD` / `OPENVAAS_REDIS_TLS`）与负责人；控制面和 worker 两边都要注入。
    目前的默认值就是这三个名字。
-4. **容器标签的键名与取值**（7.8.2）：平台用哪个标签区分 CPU 版与 GPU 版、GPU 规格怎么写；
+3. **容器标签的键名与取值**（7.8.2）：平台用哪个标签区分 CPU 版与 GPU 版、GPU 规格怎么写；
    填进 `worker.capability`（`label_key` / `label_env` / `gpu_values` / `gpu_prefixes` / `class_template`）。
-5. **扩缩容的阈值与持续时间**（7.8.3）：建议按 [OPERATIONS.md](OPERATIONS.md) 2.7 的口径
+4. **扩缩容的阈值与持续时间**（7.8.3）：建议按 [OPERATIONS.md](OPERATIONS.md) 2.7 的口径
    （槽位利用率 > 85% 扩、< 30% 缩）起步，按业务量调整。
+5. **生产用的 MySQL 版本**（D-29）：验证用的是 8.0.30；脚本与 compose 按 5.7 写。上线前在目标版本上
+   重跑 `make test-mysql`。

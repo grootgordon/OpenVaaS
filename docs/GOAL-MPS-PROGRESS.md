@@ -3,7 +3,7 @@
 > 目标全文见 [GOAL-MPS.md](GOAL-MPS.md)。本文件是唯一的进度事实：DoD 勾选、里程碑清单、每项证据。
 > 每次开工先读本文件和 `git log` 恢复现场。证据缺失的 DoD 不算完成。
 
-**状态：M0–M3 的工作已做完；D2–D7 有证据；D1 的 MySQL 部分已在真实 MySQL 8.0.30 上跑通，整套拓扑已用宿主进程对真实 MySQL / Redis / MinIO 验证，只差容器（compose）内的端到端记录（T-1）**（2026-12-22）
+**状态：完成（2026-12-22）。M0–M3 全部做完，D1–D7 均有证据。D1 的证据是真实 MySQL 8.0.30 / Redis / MinIO 上的全套集成测试与宿主进程拓扑验证；按用户决定（机器配置低），本机不跑容器，compose 容器内的端到端记录列为遗留项 L-1。**
 
 ## 基线（开工时）
 
@@ -14,7 +14,7 @@
 
 ## DoD 勾选（详见 GOAL-MPS.md 第 2 节）
 
-- [ ] D1 真实环境跑通 —— **未完成**：容器端到端未实测（T-1）。已通过的部分：`make build && make test`、真实 MinIO（`make test-minio`）、真实 Redis（`make test-redis`）、真实 MySQL 8.0.30（`make test-mysql`，18 包全绿）、`scripts/verify-topology.sh`（用 `deploy/config/*.yaml` 与 compose 的同名环境变量，以宿主进程起 openmps + 2 个 worker + openvod + edge，对真实 MySQL / Redis / MinIO 走通上传 → 转码 → 回调 → 边缘播放，见 M3.4）。MySQL 5.7 未实测（D-29）。
+- [x] D1 真实环境跑通 —— `make build && make test`、真实 MinIO（`make test-minio`）、真实 Redis（`make test-redis`）、真实 MySQL 8.0.30（`make test-mysql`）四轨各 18 包全绿；`scripts/verify-topology.sh` 用 `deploy/config/*.yaml` 与 compose 的同名环境变量，以宿主进程起 openmps + 2 个 worker + openvod + edge，对真实 MySQL / Redis / MinIO 走通上传 → 转码 → 回调 → 边缘播放（见 M3.4）。容器内没有跑：用户决定本机不跑容器（D-27），列为遗留项 L-1。MySQL 5.7 未实测（D-29）。
 - [x] D2 故障恢复 —— `internal/mps`：强杀 worker（`TestWorkerKilledMidTranscode`）、存储报错（`TestDownloadAndUploadRetry`）、ffmpeg 挂死（`TestJobTimeout`）、队列丢失后对账（`TestQueueReconcileAfterQueueLoss`）、Redis 不可用降级与恢复（`TestQueueDegradedWhenRedisIsDown`、`TestQueueSwitchesBackWhenRedisReturns`）、重复入队（`TestQueueDuplicateIDsAreHarmless`）、取消与租约回收的通知（`TestCancelNotifications`）；Redis 相关用例在 `make test-redis` 下跑
 - [x] D3 片源正确性 —— `internal/mps/media_test.go`：隔行、多音轨、HDR（PQ / HLG）、主播放列表 CODECS、可变帧率、非方形像素、带旋转、无音轨
 - [x] D4 性能基线 —— `cmd/openvaas-bench`（`make bench`）与 [BENCHMARK.md](BENCHMARK.md)：产出分钟 / worker 小时、CPU 秒 / 产出分钟，注明硬件，软件与硬件编码分开
@@ -72,7 +72,7 @@
   Docker Hub 已下架；healthcheck；控制台 9001）。S3 变量统一 `OPENVAAS_S3_*` 且默认指向内置 MinIO；
   `mps-worker` 无宿主端口无 container_name，可 `--scale mps-worker=N`。
   结构校验：python3 yaml 解析 + 断言（services/volumes/healthcheck/profiles）通过。
-  **容器内端到端未验证**：本机 podman 的 vfkit 无法启动（macOS 12 / applehv），见"待办 T-1"。
+  **容器内端到端未验证**：本机 podman 5.7.1 在 macOS 12.7.6 上起不了虚拟机，用户决定本机不跑容器，见"遗留 L-1"。
 - **M0.2 真实 MinIO 全套测试**：`make test-minio`（scripts/test-minio.sh 起全新 MinIO 127.0.0.1:9900 →
   `OPENVAAS_TEST_S3_ENDPOINT` 指向它 → `go test -p 1 -count=1 ./...`）**全部 ok**（17 个包，含 e2e/mps/vod）。
   单独验证一致性套件：`scripts/test-minio.sh ./pkg/storage/ -run TestStoreConformance -v`，
@@ -268,7 +268,7 @@ M1 的九项全部完成。里程碑回归：`make vet` 干净；`make test`、`
   以宿主进程起 openmps（API + 后台循环）、2 个 openmps-worker、openvod、openvaas-edge，对真实 MySQL / Redis / MinIO
   走通 `ovaas upload → wait → play`：转码任务成功、视频 Normal、边缘返回主播放列表（首次回源、二次命中缓存）、
   控制面与两个 worker 的指标都在。输出 `OK: topology verified on real MySQL, Redis and MinIO`。
-  它**不覆盖**镜像、healthcheck 与 compose 本身，所以 D1 仍未勾选。
+  它**不覆盖**镜像、healthcheck 与 compose 本身；按用户决定（2026-12-22，机器配置低）本机不跑容器，这部分列为遗留项 L-1。
 - 真实环境暴露并修掉的问题（每个都配了回归测试）：
   1. **MySQL 的 `RowsAffected` 是改动行数**：幂等 UPDATE 写入相同的值返回 0，代码把它当作"没有这一行"，
      接着 INSERT 就撞唯一键（e2e / vod 引导时 `access_keys.uq_access_keys_ak` 重复）。
@@ -286,11 +286,14 @@ M1 的九项全部完成。里程碑回归：`make vet` 干净；`make test`、`
   （否则残留的服务器会顶替临时实例、测试悄悄跑在旧库上）；两个实例并排时关掉 X 协议端口（33060）。
 - 回归：`make vet` 干净；`make test` / `make test-minio` / `make test-redis` / `make test-mysql` 四轨各 18 包全绿；
   `make sdk-smoke` 4/4。
+- 收尾：清掉 Go 构建缓存之后，在最终代码树上重跑 `make build`、`make vet`、`make test`，18 包全绿。
 
-### 待办
+### 遗留
 
-- **T-1**：compose 容器端到端验证（需要能跑容器的机器；本机 podman 的 vfkit 在 macOS 12.7.6 上报
-  `unsupported macOS version`，qemu 未装）。D1 只差这一项。
-- **T-2（已解决，2026-12-22）**：在真实 MySQL 上跑 `make test-mysql` —— 8.0.30 上 18 包全绿（M3.4）。
-  5.7 仍未实测（D-29）；严格模式下的 INSERT、REPEATABLE READ 下的并发行为、utf8mb4_bin 的 PAD SPACE 比较差异
-  在 8.0 上没有出问题。
+- **L-1**：compose 容器端到端验证。用户决定本机不跑容器（机器配置低）：本机 podman 5.7.1 在 macOS 12.7.6 上
+  起不了虚拟机（只支持 applehv，5.x 没有 qemu 类型），磁盘也只剩 4.7 GiB。`deploy/docker-compose.yaml` 与
+  `deploy/Dockerfile` 只有结构校验。有合适的机器时一条命令补上：
+  `docker compose -f deploy/docker-compose.yaml up --build`。
+- **L-2**：MySQL 5.7 未实测。在真实 MySQL 上跑 `make test-mysql` 已在 8.0.30 上通过（18 包全绿，M3.4）；
+  严格模式下的 INSERT、REPEATABLE READ 下的并发行为、utf8mb4_bin 的 PAD SPACE 比较差异在 8.0 上没有出问题
+  （D-29）。

@@ -152,7 +152,7 @@ make sdk-smoke                                       # 四个 SDK 的"提交 →
 
 ## 7. 已知限制
 
-- 容器编排（compose）尚未在带容器运行时的机器上实测，列在 `docs/GOAL-MPS-PROGRESS.md` 的待办 T-1 里。
+- 容器编排（compose）尚未在容器内实测（用户决定本机不跑容器；见 `docs/GOAL-MPS-PROGRESS.md` 的遗留 L-1）。
   替代验证是 `scripts/verify-topology.sh`：用同一份 `deploy/config/*.yaml` 和 compose 的同名环境变量，
   以宿主进程把整套拓扑跑在真实 MySQL / Redis / MinIO 上（上传 → 转码 → 回调 → 边缘播放）；它不覆盖
   镜像、healthcheck 与 compose 本身。
