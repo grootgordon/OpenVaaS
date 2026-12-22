@@ -29,6 +29,8 @@ type Audio struct {
 	Bitrate    string `json:"Bitrate,omitempty"`
 	SampleRate string `json:"SampleRate,omitempty"`
 	Channels   string `json:"Channels,omitempty"`
+	// Tracks: all (default; every audio track of the source is kept) | first (only the first track).
+	Tracks string `json:"Tracks,omitempty"`
 	// Remove: drop the audio stream.
 	Remove bool `json:"Remove,omitempty"`
 }
@@ -197,6 +199,10 @@ type Video struct {
 	Bframes string `json:"Bframes,omitempty"`
 	// Rotate: auto | 90 | 180 | 270
 	Rotate string `json:"Rotate,omitempty"`
+	// Deinterlace: auto (default; deinterlace when the source is interlaced) | on | off.
+	Deinterlace string `json:"Deinterlace,omitempty"`
+	// HDR: empty for an SDR output (an HDR source is tone mapped to BT.709) | HDR10 | HLG (keep the source's HDR and its tags; needs a 10-bit capable encoder).
+	HDR string `json:"HDR,omitempty"`
 	// Remove: drop the video stream (audio only output).
 	Remove bool `json:"Remove,omitempty"`
 }

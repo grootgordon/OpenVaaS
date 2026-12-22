@@ -25,6 +25,8 @@ export interface Audio {
   Bitrate?: string;
   SampleRate?: string;
   Channels?: string;
+  /** Tracks: all (default; every audio track of the source is kept) | first (only the first track). */
+  Tracks?: string;
   /** Remove: drop the audio stream. */
   Remove?: boolean;
 }
@@ -179,6 +181,10 @@ export interface Video {
   Bframes?: string;
   /** Rotate: auto | 90 | 180 | 270 */
   Rotate?: string;
+  /** Deinterlace: auto (default; deinterlace when the source is interlaced) | on | off. */
+  Deinterlace?: string;
+  /** HDR: empty for an SDR output (an HDR source is tone mapped to BT.709) | HDR10 | HLG (keep the source's HDR and its tags; needs a 10-bit capable encoder). */
+  HDR?: string;
   /** Remove: drop the video stream (audio only output). */
   Remove?: boolean;
 }

@@ -481,8 +481,10 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 			res.Files = files
 			res.Format = ffmpeg.NormalizeFormat(tpl.Container.Format)
 			res.VariantObject = storage.JoinKey(p.job.OutputLocation, resultKey)
+			codecs := ""
 			if pr, err := p.w.runner.Probe(ctx, localOut); err == nil {
 				fillOutputMetrics(&res, pr)
+				codecs = ffmpeg.CodecsAttribute(pr)
 			}
 			if isHLS {
 				// ffprobe reports the bitrate of the playlist itself for
@@ -515,7 +517,7 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 				if bandwidth < 1 {
 					bandwidth = 1
 				}
-				v := hlsutil.Variant{URI: relSlash(filepath.Dir(filepath.Join(p.outRoot, filepath.FromSlash(g.object))), localOut), Bandwidth: bandwidth}
+				v := hlsutil.Variant{URI: relSlash(filepath.Dir(filepath.Join(p.outRoot, filepath.FromSlash(g.object))), localOut), Bandwidth: bandwidth, Codecs: codecs}
 				if res.Width > 0 && res.Height > 0 {
 					v.Resolution = fmt.Sprintf("%dx%d", res.Width, res.Height)
 				}

@@ -17,6 +17,9 @@ public class Audio {
 
     public String Channels;
 
+    /** Tracks: all (default; every audio track of the source is kept) | first (only the first track). */
+    public String Tracks;
+
     /** Remove: drop the audio stream. */
     public boolean Remove;
 
@@ -42,6 +45,11 @@ public class Audio {
 
     public Audio channels(String value) {
         this.Channels = value;
+        return this;
+    }
+
+    public Audio tracks(String value) {
+        this.Tracks = value;
         return this;
     }
 

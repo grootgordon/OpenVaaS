@@ -55,7 +55,7 @@ func TestBuildTranscodeArgsHLS(t *testing.T) {
 		t.Errorf("unexpected head/tail: %v ... %v", args[:2], args[len(args)-2:])
 	}
 	for _, seq := range [][]string{
-		{"-progress", "pipe:1"}, {"-i", "/in/a.mp4"}, {"-map", "0:v:0"}, {"-map", "0:a:0?"},
+		{"-progress", "pipe:1"}, {"-i", "/in/a.mp4"}, {"-map", "0:v:0"}, {"-map", "0:a?"},
 		{"-c:v", "libx264"}, {"-profile:v", "high"}, {"-preset", "fast"}, {"-b:v", "800k"},
 		{"-g", "50"}, {"-keyint_min", "50"}, {"-sc_threshold", "0"}, {"-r", "25"}, {"-pix_fmt", "yuv420p"},
 		{"-c:a", "aac"}, {"-b:a", "64k"}, {"-ar", "44100"}, {"-ac", "2"},
@@ -421,5 +421,186 @@ func TestSnapshotTemplateValidation(t *testing.T) {
 		if err := bad.Validate(); err == nil {
 			t.Errorf("%s: expected an error", name)
 		}
+	}
+}
+
+// source builds a probe result for the argument builder.
+func source(v ProbeStream) *ProbeResult {
+	v.CodecType = "video"
+	if v.CodecName == "" {
+		v.CodecName = "h264"
+	}
+	return &ProbeResult{Streams: []ProbeStream{v}}
+}
+
+func hasSeq(args []string, seq ...string) bool { return argsContain(args, seq...) }
+
+func TestDeinterlaceAndRotation(t *testing.T) {
+	tpl := TranscodeTemplate{
+		Container: Container{Format: "mp4"},
+		Video:     Video{Codec: "H.264", Width: 640, Height: 360},
+		Audio:     Audio{Remove: true},
+	}
+	interlaced := source(ProbeStream{Width: 1920, Height: 1080, FieldOrder: "tt", RFrameRate: "25/1", AvgFrameRate: "25/1"})
+	progressive := source(ProbeStream{Width: 1920, Height: 1080, FieldOrder: "progressive", RFrameRate: "25/1", AvgFrameRate: "25/1"})
+
+	// auto: only an interlaced source is deinterlaced.
+	args, err := BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: interlaced})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vf := valueOf(args, "-vf"); !strings.HasPrefix(vf, "yadif,") {
+		t.Errorf("interlaced source: %q", vf)
+	}
+	args, _ = BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: progressive})
+	if vf := valueOf(args, "-vf"); strings.Contains(vf, "yadif") {
+		t.Errorf("progressive source must not be deinterlaced: %q", vf)
+	}
+	// on / off override the detection.
+	tpl.Video.Deinterlace = "on"
+	args, _ = BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: progressive})
+	if vf := valueOf(args, "-vf"); !strings.HasPrefix(vf, "yadif,") {
+		t.Errorf("Deinterlace=on: %q", vf)
+	}
+	tpl.Video.Deinterlace = "off"
+	args, _ = BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: interlaced})
+	if vf := valueOf(args, "-vf"); strings.Contains(vf, "yadif") {
+		t.Errorf("Deinterlace=off: %q", vf)
+	}
+	// Rotation still comes before scaling, after deinterlacing.
+	tpl.Video.Deinterlace, tpl.Video.Rotate = "auto", "90"
+	args, _ = BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: interlaced})
+	if vf := valueOf(args, "-vf"); !strings.HasPrefix(vf, "yadif,transpose=1,scale=") {
+		t.Errorf("order of filters: %q", vf)
+	}
+	// Copy cannot filter: the stream is passed through untouched, even
+	// when the source is interlaced.
+	tpl = TranscodeTemplate{Container: Container{Format: "mp4"}, Video: Video{Codec: "Copy"}, Audio: Audio{Remove: true}}
+	args, err = BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: interlaced})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hasSeq(args, "-vf") || !hasSeq(args, "-c:v", "copy") {
+		t.Errorf("copy must not filter: %v", args)
+	}
+	// Scaling together with Copy is refused rather than silently dropped.
+	tpl.Video.Width = 640
+	if _, err := BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: interlaced}); err == nil {
+		t.Error("Copy with a scale filter must be refused")
+	}
+}
+
+func TestAudioTracks(t *testing.T) {
+	tpl := TranscodeTemplate{Container: Container{Format: "mp4"}, Video: Video{Codec: "H.264"}, Audio: Audio{Codec: "AAC"}}
+	args, err := BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasSeq(args, "-map", "0:a?") || hasSeq(args, "-map", "0:a:0?") {
+		t.Errorf("default keeps every audio track: %v", args)
+	}
+	tpl.Audio.Tracks = "first"
+	args, _ = BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out"})
+	if !hasSeq(args, "-map", "0:a:0?") || hasSeq(args, "-map", "0:a?") {
+		t.Errorf("Tracks=first: %v", args)
+	}
+	if _, err := BuildTranscodeArgs(TranscodeTemplate{Container: Container{Format: "mp4"}, Audio: Audio{Tracks: "second"}}, BuildOptions{Input: "in", Output: "out"}); err == nil {
+		t.Error("an unknown Tracks value must be rejected")
+	}
+}
+
+func TestHDR(t *testing.T) {
+	pq := source(ProbeStream{Width: 3840, Height: 2160, ColorSpace: "bt2020nc", ColorTransfer: "smpte2084", ColorPrimaries: "bt2020", PixFmt: "yuv420p10le"})
+	hlg := source(ProbeStream{Width: 3840, Height: 2160, ColorSpace: "bt2020nc", ColorTransfer: "arib-std-b67", ColorPrimaries: "bt2020", PixFmt: "yuv420p10le"})
+	sdr := source(ProbeStream{Width: 1920, Height: 1080, ColorSpace: "bt709", ColorTransfer: "bt709", ColorPrimaries: "bt709", PixFmt: "yuv420p"})
+	tpl := TranscodeTemplate{Container: Container{Format: "mp4"}, Video: Video{Codec: "H.265", Width: 1920, Height: 1080}, Audio: Audio{Remove: true}}
+
+	// HDR source, SDR template: tone map and tag BT.709.
+	args, err := BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: pq})
+	if err != nil {
+		t.Fatal(err)
+	}
+	vf := valueOf(args, "-vf")
+	for _, want := range []string{"zscale=t=linear", "tonemap=", "format=yuv420p"} {
+		if !strings.Contains(vf, want) {
+			t.Errorf("tone mapping chain lacks %q: %q", want, vf)
+		}
+	}
+	if strings.Contains(vf, "in_color_matrix") {
+		t.Errorf("the scale must not convert the matrix again: %q", vf)
+	}
+	if !hasSeq(args, "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709") {
+		t.Errorf("SDR tags: %v", args)
+	}
+	if hasSeq(args, "-pix_fmt", "yuv420p10le") {
+		t.Error("an SDR output must not be 10 bit")
+	}
+
+	// HDR source, HDR template: keep the tags, 10 bit.
+	tpl.Video.HDR = "HDR10"
+	args, err = BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: pq})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if vf := valueOf(args, "-vf"); strings.Contains(vf, "tonemap") || strings.Contains(vf, "zscale") {
+		t.Errorf("HDR to HDR must not convert: %q", vf)
+	}
+	if !hasSeq(args, "-pix_fmt", "yuv420p10le") || !hasSeq(args, "-colorspace", "bt2020nc") ||
+		!hasSeq(args, "-color_primaries", "bt2020") || !hasSeq(args, "-color_trc", "smpte2084") {
+		t.Errorf("HDR10 tags: %v", args)
+	}
+	tpl.Video.HDR = "HLG"
+	args, _ = BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: hlg})
+	if !hasSeq(args, "-color_trc", "arib-std-b67") {
+		t.Errorf("HLG tags: %v", args)
+	}
+
+	// An SDR source cannot become HDR.
+	if _, err := BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: sdr}); err == nil {
+		t.Error("HDR output from an SDR source must be refused")
+	}
+	// An SDR source with an SDR template is untouched by all of this.
+	tpl.Video.HDR = ""
+	args, _ = BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: sdr})
+	if vf := valueOf(args, "-vf"); strings.Contains(vf, "zscale") || strings.Contains(vf, "tonemap") {
+		t.Errorf("SDR to SDR: %q", vf)
+	}
+}
+
+func TestVariableFrameRate(t *testing.T) {
+	tpl := TranscodeTemplate{Container: Container{Format: "mp4"}, Video: Video{Codec: "H.264"}, Audio: Audio{Remove: true}}
+	vfr := source(ProbeStream{RFrameRate: "30/1", AvgFrameRate: "24/1"})
+	cfr := source(ProbeStream{RFrameRate: "25/1", AvgFrameRate: "25/1"})
+
+	args, _ := BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: vfr})
+	if !hasSeq(args, "-fps_mode", "vfr") {
+		t.Errorf("a VFR source without a target rate keeps its timing: %v", args)
+	}
+	args, _ = BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: cfr})
+	if hasSeq(args, "-fps_mode") {
+		t.Errorf("a constant rate source needs no fps_mode: %v", args)
+	}
+	tpl.Video.Fps = "25"
+	args, _ = BuildTranscodeArgs(tpl, BuildOptions{Input: "in", Output: "out", Source: vfr})
+	if !hasSeq(args, "-r", "25") || hasSeq(args, "-fps_mode") {
+		t.Errorf("an explicit rate wins: %v", args)
+	}
+}
+
+func TestCodecsAttribute(t *testing.T) {
+	pr := &ProbeResult{Streams: []ProbeStream{
+		{CodecType: "video", CodecName: "h264", Profile: "High", Level: 31},
+		{CodecType: "audio", CodecName: "aac", Profile: "LC"},
+		{CodecType: "audio", CodecName: "ac3"},
+	}}
+	if got := CodecsAttribute(pr); got != "avc1.64001f,mp4a.40.2,ac-3" {
+		t.Errorf("CodecsAttribute = %q", got)
+	}
+	pr.Streams[0] = ProbeStream{CodecType: "video", CodecName: "hevc", Level: 120}
+	if got := CodecsAttribute(pr); got != "hvc1.1.6.L120.B0,mp4a.40.2,ac-3" {
+		t.Errorf("HEVC CodecsAttribute = %q", got)
+	}
+	if got := CodecsAttribute(nil); got != "" {
+		t.Errorf("nil probe = %q", got)
 	}
 }

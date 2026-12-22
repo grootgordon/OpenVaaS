@@ -874,6 +874,22 @@
                 }
               },
               {
+                "name": "Deinterlace",
+                "doc": "Deinterlace: auto (default; deinterlace when the source is interlaced) | on | off.",
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "HDR",
+                "doc": "HDR: empty for an SDR output (an HDR source is tone mapped to BT.709) | HDR10 | HLG (keep the source's HDR and its tags; needs a 10-bit capable encoder).",
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
                 "name": "Remove",
                 "doc": "Remove: drop the video stream (audio only output).",
                 "type": {
@@ -924,6 +940,14 @@
               },
               {
                 "name": "Channels",
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Tracks",
+                "doc": "Tracks: all (default; every audio track of the source is kept) | first (only the first track).",
                 "type": {
                   "kind": "string",
                   "name": "string"
@@ -5507,6 +5531,14 @@
           }
         },
         {
+          "name": "Tracks",
+          "doc": "Tracks: all (default; every audio track of the source is kept) | first (only the first track).",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
           "name": "Remove",
           "doc": "Remove: drop the audio stream.",
           "type": {
@@ -6921,6 +6953,22 @@
         {
           "name": "Rotate",
           "doc": "Rotate: auto | 90 | 180 | 270",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Deinterlace",
+          "doc": "Deinterlace: auto (default; deinterlace when the source is interlaced) | on | off.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "HDR",
+          "doc": "HDR: empty for an SDR output (an HDR source is tone mapped to BT.709) | HDR10 | HLG (keep the source's HDR and its tags; needs a 10-bit capable encoder).",
           "type": {
             "kind": "string",
             "name": "string"

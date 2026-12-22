@@ -46,7 +46,7 @@
 ### M2 引擎加固
 
 - [x] M2.1 9.1 稳定性"必须"项
-- [ ] M2.2 9.2 画质"必须"项
+- [x] M2.2 9.2 画质"必须"项
 - [ ] M2.3 9.4 可观测"必须"项
 
 ### M3 交付验收
@@ -230,6 +230,16 @@ M1 的九项全部完成。里程碑回归：`make vet` 干净；`make test`、`
 - 测试：取消通知、幂等竞争、通知并发（变异验证）、通知查询与重发、排空、中止、
   传输重试（变异验证）、磁盘检查、残留目录清理、坏片源不重试、管道配额、租户公平（变异验证）。
 - 证据：`make vet` 干净；`make test` / `make test-minio` / `make test-redis` 三轨全绿（见提交记录）。
+
+### M2.2 画质（9.2"必须"项，2026-12-22）
+
+- 去隔行（`Video.Deinterlace` auto/on/off，yadif）；多音轨（`Audio.Tracks` all/first，默认全部）；
+  HDR（SDR 模板色调映射到 BT.709，`Video.HDR` 为 HDR10 / HLG 时保留标记并输出 10 bit，SDR 源拒绝）；
+  主播放列表每变体写 `CODECS`；可变帧率源在未指定帧率时保持时长与帧数（`-fps_mode vfr`）。
+- **D3 回归集**：`internal/mps/media_test.go` 8 个用例（隔行、多音轨、HDR PQ/HLG、主播放列表 CODECS、
+  可变帧率、非方形像素、带旋转、无音轨），片源由 ffmpeg 合成，经真实作业后用 ffprobe 断言；
+  去隔行用梳齿度量并做了变异验证。契约与四语言 SDK 已重新生成。
+- 证据：`pkg/ffmpeg` 与 `internal/mps` 测试全绿；三轨回归见提交记录。
 
 ### 待办
 

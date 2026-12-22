@@ -585,12 +585,15 @@ Creates a transcode template.
 | `Video.Minrate` | string | 否 |  |
 | `Video.Bframes` | string | 否 |  |
 | `Video.Rotate` | string | 否 | Rotate: auto \| 90 \| 180 \| 270 |
+| `Video.Deinterlace` | string | 否 | Deinterlace: auto (default; deinterlace when the source is interlaced) \| on \| off. |
+| `Video.HDR` | string | 否 | HDR: empty for an SDR output (an HDR source is tone mapped to BT.709) \| HDR10 \| HLG (keep the source's HDR and its tags; needs a 10-bit capable encoder). |
 | `Video.Remove` | boolean | 否 | Remove: drop the video stream (audio only output). |
 | `Audio.Codec` | string | 否 | Codec: AAC \| MP3 \| AC3 \| Opus \| Copy \| None |
 | `Audio.Profile` | string | 否 | Profile: aac_low \| aac_he \| ... |
 | `Audio.Bitrate` | string | 否 | kbps |
 | `Audio.SampleRate` | string | 否 |  |
 | `Audio.Channels` | string | 否 |  |
+| `Audio.Tracks` | string | 否 | Tracks: all (default; every audio track of the source is kept) \| first (only the first track). |
 | `Audio.Remove` | boolean | 否 | Remove: drop the audio stream. |
 | `TransConfig.AdjDarMethod` | string | 否 | AdjDarMethod: pad (default) \| crop \| stretch \| none |
 | `TransConfig.Duration` | string | 否 | Duration: output duration limit in seconds. |
@@ -855,12 +858,15 @@ Updates a transcode template.
 | `Video.Minrate` | string | 否 |  |
 | `Video.Bframes` | string | 否 |  |
 | `Video.Rotate` | string | 否 | Rotate: auto \| 90 \| 180 \| 270 |
+| `Video.Deinterlace` | string | 否 | Deinterlace: auto (default; deinterlace when the source is interlaced) \| on \| off. |
+| `Video.HDR` | string | 否 | HDR: empty for an SDR output (an HDR source is tone mapped to BT.709) \| HDR10 \| HLG (keep the source's HDR and its tags; needs a 10-bit capable encoder). |
 | `Video.Remove` | boolean | 否 | Remove: drop the video stream (audio only output). |
 | `Audio.Codec` | string | 否 | Codec: AAC \| MP3 \| AC3 \| Opus \| Copy \| None |
 | `Audio.Profile` | string | 否 | Profile: aac_low \| aac_he \| ... |
 | `Audio.Bitrate` | string | 否 | kbps |
 | `Audio.SampleRate` | string | 否 |  |
 | `Audio.Channels` | string | 否 |  |
+| `Audio.Tracks` | string | 否 | Tracks: all (default; every audio track of the source is kept) \| first (only the first track). |
 | `Audio.Remove` | boolean | 否 | Remove: drop the audio stream. |
 | `TransConfig.AdjDarMethod` | string | 否 | AdjDarMethod: pad (default) \| crop \| stretch \| none |
 | `TransConfig.Duration` | string | 否 | Duration: output duration limit in seconds. |
@@ -1118,6 +1124,7 @@ Updates a media workflow.
 | `Bitrate` | string | 否 | kbps |
 | `SampleRate` | string | 否 |  |
 | `Channels` | string | 否 |  |
+| `Tracks` | string | 否 | Tracks: all (default; every audio track of the source is kept) \| first (only the first track). |
 | `Remove` | boolean | 否 | Remove: drop the audio stream. |
 
 ### AudioStream
@@ -1267,6 +1274,8 @@ Updates a media workflow.
 | `Minrate` | string | 否 |  |
 | `Bframes` | string | 否 |  |
 | `Rotate` | string | 否 | Rotate: auto \| 90 \| 180 \| 270 |
+| `Deinterlace` | string | 否 | Deinterlace: auto (default; deinterlace when the source is interlaced) \| on \| off. |
+| `HDR` | string | 否 | HDR: empty for an SDR output (an HDR source is tone mapped to BT.709) \| HDR10 \| HLG (keep the source's HDR and its tags; needs a 10-bit capable encoder). |
 | `Remove` | boolean | 否 | Remove: drop the video stream (audio only output). |
 
 ### VideoStream

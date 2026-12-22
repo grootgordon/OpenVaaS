@@ -4,13 +4,25 @@
 package ffmpeg
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
+
+// NewID returns a short random identifier (used for unique names).
+func NewID() string {
+	var b [6]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return strconv.FormatInt(time.Now().UnixNano(), 36)
+	}
+	return hex.EncodeToString(b[:])
+}
 
 // TranscodeTemplate describes a transcode preset. The JSON shape follows the
 // Alibaba Cloud MPS transcode template (Container.Format, Video.*, Audio.*,
@@ -59,6 +71,13 @@ type Video struct {
 	Bframes string `json:"Bframes,omitempty"`
 	// Rotate: auto | 90 | 180 | 270
 	Rotate string `json:"Rotate,omitempty"`
+	// Deinterlace: auto (default; deinterlace when the source is
+	// interlaced) | on | off.
+	Deinterlace string `json:"Deinterlace,omitempty"`
+	// HDR: empty for an SDR output (an HDR source is tone mapped to
+	// BT.709) | HDR10 | HLG (keep the source's HDR and its tags; needs a
+	// 10-bit capable encoder).
+	HDR string `json:"HDR,omitempty"`
 	// Remove: drop the video stream (audio only output).
 	Remove bool `json:"Remove,omitempty"`
 }
@@ -71,6 +90,9 @@ type Audio struct {
 	Bitrate    string `json:"Bitrate,omitempty"` // kbps
 	SampleRate string `json:"SampleRate,omitempty"`
 	Channels   string `json:"Channels,omitempty"`
+	// Tracks: all (default; every audio track of the source is kept) |
+	// first (only the first track).
+	Tracks string `json:"Tracks,omitempty"`
 	// Remove: drop the audio stream.
 	Remove bool `json:"Remove,omitempty"`
 }
@@ -190,6 +212,21 @@ func (t TranscodeTemplate) Validate() error {
 	}
 	if t.Video.Fps != "" && !isRate(t.Video.Fps) {
 		return fmt.Errorf("Video.Fps %q is not a valid frame rate", t.Video.Fps)
+	}
+	switch strings.ToLower(strings.TrimSpace(t.Video.Deinterlace)) {
+	case "", "auto", "on", "off":
+	default:
+		return fmt.Errorf("Video.Deinterlace %q must be auto, on or off", t.Video.Deinterlace)
+	}
+	switch strings.ToUpper(strings.TrimSpace(t.Video.HDR)) {
+	case "", "SDR", "HDR10", "HLG":
+	default:
+		return fmt.Errorf("Video.HDR %q must be HDR10 or HLG", t.Video.HDR)
+	}
+	switch strings.ToLower(strings.TrimSpace(t.Audio.Tracks)) {
+	case "", "all", "first":
+	default:
+		return fmt.Errorf("Audio.Tracks %q must be all or first", t.Audio.Tracks)
 	}
 	if t.MuxConfig != nil {
 		if d := t.MuxConfig.SegmentDuration; d != "" {

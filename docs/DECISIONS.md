@@ -179,6 +179,23 @@ SET NX；Redis 不可达时退回进程内 Nonce——接口不中断，但防�
   新增 `ListNotifications` 与 `ResendNotification`。
 - **幂等键**：并发的相同 `ClientRequestId` 输掉插入竞争的一方回读胜出者的作业，不再返回 500。
 
+## D-24 画质：去隔行、多音轨、HDR、可变帧率与 CODECS（M2.2）
+
+- **去隔行**：`Video.Deinterlace` 为 `auto`（默认，源是隔行才处理）/ `on` / `off`，滤镜用 yadif，
+  放在滤镜链最前面。`Video.Codec=Copy` 时不做任何滤镜。
+- **多音轨**：`Audio.Tracks` 为 `all`（默认）/ `first`。默认从"只留第一条"改为"保留全部音轨"，
+  模板可以指定只留第一条。
+- **HDR**：`Video.HDR` 为空（SDR 输出：HDR 源经 zscale + tonemap 色调映射到 BT.709）、
+  `HDR10` 或 `HLG`（保留源的 HDR 与标记，10 bit）。SDR 源不能转 HDR（直接拒绝，不做假标记）；
+  HDR 输出要求编码器支持 10 bit（libx265 总是支持，libx264 取决于构建）。
+- **可变帧率**：模板没指定 `Fps` 且源的平均帧率与标称帧率不同（可变帧率）时加 `-fps_mode vfr`，
+  时长和帧数不变；指定了 `Fps` 就是恒定帧率。
+- **CODECS**：主播放列表的每个变体写 RFC 6381 的 `CODECS`（H.264 / H.265 / AAC / AC-3 …）。
+- **D3 回归集**：`internal/mps/media_test.go` 用 ffmpeg 合成隔行、可变帧率、HDR（PQ / HLG）、
+  多音轨、非方形像素、带旋转、无音轨七类片源，经真实作业转码后用 ffprobe 断言。
+  去隔行的断言是梳齿度量（相邻行差 ÷ 隔行差：源 > 1.1，输出 < 0.9）——只看 `field_order`
+  会被"重新编码后标记丢了但梳齿还在"骗过（变异验证过）。
+
 ## 待用户确认
 
 1. **MySQL 实例或可跑容器的机器**（D-07）：需要一个 MySQL 5.7 实例（或容器运行时）来跑

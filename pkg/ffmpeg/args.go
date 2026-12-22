@@ -2,6 +2,7 @@ package ffmpeg
 
 import (
 	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -82,9 +83,13 @@ func BuildTranscodeArgs(t TranscodeTemplate, o BuildOptions) ([]string, error) {
 	}
 
 	videoCopy := hasVideo && isCopyCodec(t.Video.Codec)
+	hdrOut := normalizeHDR(t.Video.HDR)
 	var maps []string
 	if hasVideo {
-		chain, colorArgs := buildVideoChain(t, o.Source)
+		chain, colorArgs, err := buildVideoChain(t, o.Source, videoCopy)
+		if err != nil {
+			return nil, err
+		}
 		if videoCopy && (chain != "" || len(imageWatermarks) > 0) {
 			return nil, fmt.Errorf("filters and watermarks cannot be applied when Video.Codec is Copy")
 		}
@@ -99,12 +104,25 @@ func BuildTranscodeArgs(t TranscodeTemplate, o BuildOptions) ([]string, error) {
 			maps = append(maps, outLabel)
 		}
 		args = append(args, videoCodecArgs(t, format)...)
+		if hdrOut != "" && !videoCopy {
+			// HDR needs 10 bits; this overrides the template's pixel format.
+			args = append(args, "-pix_fmt", "yuv420p10le")
+		}
 		args = append(args, colorArgs...)
+		if !videoCopy && t.Video.Fps == "" && isVariableFrameRate(o.Source) {
+			// Without a target frame rate a variable frame rate source
+			// keeps its timing: no frames dropped or duplicated.
+			args = append(args, "-fps_mode", "vfr")
+		}
 	} else {
 		args = append(args, "-vn")
 	}
 	if hasAudio {
-		maps = append(maps, "0:a:0?")
+		if strings.EqualFold(strings.TrimSpace(t.Audio.Tracks), "first") {
+			maps = append(maps, "0:a:0?")
+		} else {
+			maps = append(maps, "0:a?") // every audio track
+		}
 		args = append(args, audioCodecArgs(t, format)...)
 	} else {
 		args = append(args, "-an")
@@ -229,11 +247,92 @@ func parseTime(s string) (float64, bool, error) {
 	return total, true, nil
 }
 
-// buildVideoChain returns the linear video filter chain (rotation, scaling,
-// text watermarks) and the color tagging arguments.
-func buildVideoChain(t TranscodeTemplate, src *ProbeResult) (string, []string) {
+// normalizeHDR returns the HDR flavour a template asks for: "", "HDR10" or
+// "HLG".
+func normalizeHDR(v string) string {
+	switch strings.ToUpper(strings.TrimSpace(v)) {
+	case "HDR10":
+		return "HDR10"
+	case "HLG":
+		return "HLG"
+	}
+	return ""
+}
+
+// hdrTransfer returns the HDR flavour of a source ("HDR10" for PQ,
+// "HLG" for HLG), or "" for SDR.
+func hdrTransfer(src *ProbeResult) string {
+	if src == nil {
+		return ""
+	}
+	v := src.Video()
+	if v == nil {
+		return ""
+	}
+	switch strings.ToLower(strings.TrimSpace(v.ColorTransfer)) {
+	case "smpte2084":
+		return "HDR10"
+	case "arib-std-b67":
+		return "HLG"
+	}
+	return ""
+}
+
+// isInterlaced reports whether the source's video is interlaced.
+func isInterlaced(src *ProbeResult) bool {
+	if src == nil {
+		return false
+	}
+	v := src.Video()
+	if v == nil {
+		return false
+	}
+	switch strings.ToLower(strings.TrimSpace(v.FieldOrder)) {
+	case "tt", "bb", "tb", "bt", "interleaved":
+		return true
+	}
+	return false
+}
+
+// isVariableFrameRate reports whether the source's average frame rate
+// differs from its nominal one.
+func isVariableFrameRate(src *ProbeResult) bool {
+	if src == nil {
+		return false
+	}
+	v := src.Video()
+	if v == nil {
+		return false
+	}
+	return v.AvgFrameRate != "" && v.RFrameRate != "" && v.AvgFrameRate != v.RFrameRate
+}
+
+// buildVideoChain returns the linear video filter chain (deinterlacing,
+// HDR tone mapping, rotation, scaling, text watermarks) and the color
+// tagging arguments.
+func buildVideoChain(t TranscodeTemplate, src *ProbeResult, videoCopy bool) (string, []string, error) {
 	v := t.Video
+	hdrOut := normalizeHDR(v.HDR)
+	hdrIn := hdrTransfer(src)
+	if hdrOut != "" && hdrIn == "" && !videoCopy {
+		return "", nil, fmt.Errorf("Video.HDR %s needs an HDR source", hdrOut)
+	}
+
 	var parts []string
+	// Deinterlacing comes first, while the fields are still there.
+	if !videoCopy && !isCopyCodec(v.Codec) {
+		switch strings.ToLower(strings.TrimSpace(v.Deinterlace)) {
+		case "on":
+			parts = append(parts, "yadif")
+		case "off":
+		default: // auto
+			if isInterlaced(src) {
+				parts = append(parts, "yadif")
+			}
+		}
+	}
+
+	// Rotation, before anything that depends on the frame geometry.
 	switch strings.TrimSpace(v.Rotate) {
 	case "90":
 		parts = append(parts, "transpose=1")
@@ -242,7 +341,35 @@ func buildVideoChain(t TranscodeTemplate, src *ProbeResult) (string, []string) {
 	case "270":
 		parts = append(parts, "transpose=2")
 	}
-	scale, colorArgs := buildScale(t, src)
+
+	var colorArgs []string
+	keepMatrix := true
+	switch {
+	case hdrOut != "":
+		// HDR in, HDR out: no conversion, keep the tags.
+		colorArgs = []string{"-colorspace", "bt2020nc", "-color_primaries", "bt2020", "-color_range", "tv"}
+		if hdrOut == "HDR10" {
+			colorArgs = append(colorArgs, "-color_trc", "smpte2084")
+		} else {
+			colorArgs = append(colorArgs, "-color_trc", "arib-std-b67")
+		}
+		keepMatrix = false
+	case hdrIn != "":
+		// HDR in, SDR out: tone map to BT.709.
+		parts = append(parts, "zscale=t=linear:npl=100", "format=gbrpf32le", "zscale=p=bt709",
+			"tonemap=tonemap=hable:desat=0", "zscale=t=bt709:m=bt709:r=tv", "format=yuv420p")
+		colorArgs = []string{"-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-color_range", "tv"}
+		keepMatrix = false
+	}
+
+	scale, scaleColor := buildScale(t, src)
+	if !keepMatrix {
+		// The chain above already converted the colors: scale must not
+		// convert them a second time.
+		scale = stripScaleMatrix(scale)
+	} else {
+		colorArgs = scaleColor
+	}
 	if scale != "" {
 		parts = append(parts, scale)
 	}
@@ -254,7 +381,17 @@ func buildVideoChain(t TranscodeTemplate, src *ProbeResult) (string, []string) {
 			parts = append(parts, drawtextFilter(w))
 		}
 	}
-	return strings.Join(parts, ","), colorArgs
+	return strings.Join(parts, ","), colorArgs, nil
+}
+
+// scaleMatrixOption matches the in/out color matrix options of a scale
+// filter (they end at the next option or at the end of the filter).
+var scaleMatrixOption = regexp.MustCompile(`:(?:in|out)_color_matrix=[^:,]*`)
+
+// stripScaleMatrix removes the in/out color matrix options from a scale
+// filter.
+func stripScaleMatrix(scale string) string {
+	return scaleMatrixOption.ReplaceAllString(scale, "")
 }
 
 func buildScale(t TranscodeTemplate, src *ProbeResult) (string, []string) {

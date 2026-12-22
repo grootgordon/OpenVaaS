@@ -50,6 +50,12 @@ public class Video {
     /** Rotate: auto | 90 | 180 | 270 */
     public String Rotate;
 
+    /** Deinterlace: auto (default; deinterlace when the source is interlaced) | on | off. */
+    public String Deinterlace;
+
+    /** HDR: empty for an SDR output (an HDR source is tone mapped to BT.709) | HDR10 | HLG (keep the source's HDR and its tags; needs a 10-bit capable encoder). */
+    public String HDR;
+
     /** Remove: drop the video stream (audio only output). */
     public boolean Remove;
 
@@ -140,6 +146,16 @@ public class Video {
 
     public Video rotate(String value) {
         this.Rotate = value;
+        return this;
+    }
+
+    public Video deinterlace(String value) {
+        this.Deinterlace = value;
+        return this;
+    }
+
+    public Video hdr(String value) {
+        this.HDR = value;
         return this;
     }
 
