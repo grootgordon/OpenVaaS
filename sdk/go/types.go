@@ -283,7 +283,7 @@ type Bucket struct {
 	Bucket string `json:"Bucket"`
 	UserId int64  `json:"UserId,omitempty"`
 	Kind   string `json:"Kind"`
-	// Endpoint, Region and AccessKeyID describe the tenant's own storage. The secret is never returned.
+	// Endpoint, Region and AccessKeyID describe the user's own storage. The secret is never returned.
 	Endpoint    string `json:"Endpoint,omitempty"`
 	Region      string `json:"Region,omitempty"`
 	AccessKeyId string `json:"AccessKeyId,omitempty"`
@@ -419,7 +419,7 @@ type Output struct {
 type PipelineInfo struct {
 	// PipelineId is the pipeline id.
 	PipelineId string `json:"PipelineId"`
-	// Name is the pipeline name; a tenant's default pipeline is "default".
+	// Name is the pipeline name. The user's default pipeline is "default".
 	Name string `json:"Name"`
 	// State is Active or Paused. Jobs of a paused pipeline wait.
 	State string `json:"State"`
@@ -631,7 +631,7 @@ type ActivateMediaWorkflowResponse struct {
 
 // AddMediaWorkflowRequest is part of the OpenMPS contract.
 type AddMediaWorkflowRequest struct {
-	// Name is the workflow name; it is unique within the tenant.
+	// Name is the workflow name. It is unique within the user's account.
 	Name string `json:"Name"`
 	// Topology is the DAG: activities and their dependencies.
 	Topology Topology `json:"Topology"`
@@ -644,7 +644,7 @@ type AddMediaWorkflowResponse struct {
 
 // AddPipelineRequest is part of the OpenMPS contract.
 type AddPipelineRequest struct {
-	// Name is the pipeline name; it is unique within the tenant.
+	// Name is the pipeline name. It is unique within the user's account.
 	Name string `json:"Name"`
 	// State is Active (default) or Paused.
 	State string `json:"State,omitempty"`
@@ -739,19 +739,6 @@ type CancelJobRequest struct {
 type CancelJobResponse struct {
 	JobId string `json:"JobId"`
 	State string `json:"State"`
-}
-
-// CreateBucketRequest is part of the OpenMPS contract.
-type CreateBucketRequest struct {
-	// Bucket is the bucket name; it is unique within the tenant.
-	Bucket string `json:"Bucket"`
-	// Store is the platform storage instance; the default instance when omitted.
-	Store string `json:"Store,omitempty"`
-}
-
-// CreateBucketResponse is part of the OpenMPS contract.
-type CreateBucketResponse struct {
-	Bucket Bucket `json:"Bucket"`
 }
 
 // DeactivateMediaWorkflowRequest is part of the OpenMPS contract.
@@ -1093,15 +1080,15 @@ type QueryWatermarkTemplateListResponse struct {
 
 // RegisterBucketRequest is part of the OpenMPS contract.
 type RegisterBucketRequest struct {
-	// Bucket is the bucket name; it is unique within the tenant.
+	// Bucket is the bucket name. It is unique within the user's account.
 	Bucket string `json:"Bucket"`
 	// Endpoint is the S3 compatible endpoint (host or host:port). It must be in the platform's allowlist.
 	Endpoint string `json:"Endpoint"`
 	// Region is the storage region; the endpoint's default when omitted.
 	Region string `json:"Region,omitempty"`
-	// AccessKey is the access key id of the tenant's storage.
+	// AccessKey is the access key id of the user's storage.
 	AccessKey string `json:"AccessKey"`
-	// SecretKey is the secret of the tenant's storage. It is stored encrypted and never returned.
+	// SecretKey is the secret of the user's storage. It is stored encrypted and never returned.
 	SecretKey string `json:"SecretKey"`
 }
 
@@ -1163,7 +1150,7 @@ type SubmitAnalysisJobRequest struct {
 	Input Input `json:"Input"`
 	// AnalysisConfig selects the analyses (scenes, black frames, silence, loudness).
 	AnalysisConfig AnalysisConfig `json:"AnalysisConfig,omitempty"`
-	// PipelineID selects the pipeline; the tenant's default when omitted.
+	// PipelineID selects the pipeline. When omitted, it uses the user's default.
 	PipelineId int64 `json:"PipelineId,omitempty"`
 	// UserData is returned unchanged in the job and in notifications.
 	UserData string `json:"UserData,omitempty"`
@@ -1180,7 +1167,7 @@ type SubmitAnalysisJobResponse struct {
 
 // SubmitJobsRequest is part of the OpenMPS contract.
 type SubmitJobsRequest struct {
-	// Input is the source object in a bucket registered by the tenant.
+	// Input is the source object in a bucket registered by the user.
 	Input Input `json:"Input"`
 	// Outputs are the renditions to produce. Outputs that share one `OutputObject` ending in `.m3u8` form a multi-bitrate HLS group.
 	Outputs []Output `json:"Outputs"`
@@ -1188,7 +1175,7 @@ type SubmitJobsRequest struct {
 	OutputBucket string `json:"OutputBucket,omitempty"`
 	// OutputLocation is a key prefix inside the output bucket.
 	OutputLocation string `json:"OutputLocation,omitempty"`
-	// PipelineID selects the pipeline (queue and notification policy); the tenant's default pipeline when omitted.
+	// PipelineID selects the pipeline (queue and notification policy); the user's default pipeline when omitted.
 	PipelineId int64 `json:"PipelineId,omitempty"`
 	// UserData is returned unchanged in the job and in notifications.
 	UserData string `json:"UserData,omitempty"`
@@ -1207,7 +1194,7 @@ type SubmitJobsResponse struct {
 type SubmitMediaInfoJobRequest struct {
 	// Input is the source object.
 	Input Input `json:"Input"`
-	// PipelineID selects the pipeline; the tenant's default when omitted.
+	// PipelineID selects the pipeline. When omitted, it uses the user's default.
 	PipelineId int64 `json:"PipelineId,omitempty"`
 	// UserData is returned unchanged in the job and in notifications.
 	UserData string `json:"UserData,omitempty"`
@@ -1250,7 +1237,7 @@ type SubmitSnapshotJobRequest struct {
 	OutputBucket string `json:"OutputBucket,omitempty"`
 	// OutputLocation is a key prefix inside the output bucket.
 	OutputLocation string `json:"OutputLocation,omitempty"`
-	// PipelineID selects the pipeline; the tenant's default when omitted.
+	// PipelineID selects the pipeline. When omitted, it uses the user's default.
 	PipelineId int64 `json:"PipelineId,omitempty"`
 	// UserData is returned unchanged in the job and in notifications.
 	UserData string `json:"UserData,omitempty"`
@@ -1275,7 +1262,7 @@ type SubmitTranscodeJobRequest struct {
 	OutputBucket string `json:"OutputBucket,omitempty"`
 	// OutputLocation is a key prefix inside the output bucket.
 	OutputLocation string `json:"OutputLocation,omitempty"`
-	// PipelineID selects the pipeline; the tenant's default when omitted.
+	// PipelineID selects the pipeline. When omitted, it uses the user's default.
 	PipelineId int64 `json:"PipelineId,omitempty"`
 	// UserData is returned unchanged in the job and in notifications.
 	UserData string `json:"UserData,omitempty"`

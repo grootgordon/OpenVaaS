@@ -11,8 +11,8 @@ import (
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
-// buildContract reflects over the typed MPS actions.
-func buildContract(t *testing.T) (*contract.Document, string) {
+// contractRegistry registers the typed MPS actions for the contract tests.
+func contractRegistry(t *testing.T) (*openapi.Server, *contract.Docs, string) {
 	t.Helper()
 	root, err := contract.ModuleRoot(".")
 	if err != nil {
@@ -29,7 +29,7 @@ func buildContract(t *testing.T) (*contract.Document, string) {
 			t.Errorf("action %s is not typed", a.Name)
 		}
 	}
-	return contract.Build(srv, docs), root
+	return srv, docs, root
 }
 
 // TestContractSnapshot guards the MPS contract: the typed actions must
@@ -37,7 +37,8 @@ func buildContract(t *testing.T) (*contract.Document, string) {
 // action, a parameter or a response field fails until the snapshot is
 // regenerated with `go run ./cmd/openvaas-apidoc -write`.
 func TestContractSnapshot(t *testing.T) {
-	doc, root := buildContract(t)
+	srv, docs, root := contractRegistry(t)
+	doc := contract.Build(srv, docs)
 	got, err := contract.Snapshot(doc)
 	if err != nil {
 		t.Fatal(err)
@@ -64,11 +65,18 @@ func TestContractSnapshot(t *testing.T) {
 // TestGeneratedArtifacts makes sure the generated interface layers and
 // documents in the repository are exactly what the generator produces.
 func TestGeneratedArtifacts(t *testing.T) {
-	doc, root := buildContract(t)
+	srv, docs, root := contractRegistry(t)
+	doc := contract.BuildPublic(srv, docs)
+	openAPI, err := contract.OpenAPI(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := map[string][]byte{
-		"sdk/typescript/src/types.ts": contract.TypeScript(doc),
-		"sdk/typescript/src/mps.ts":   contract.TypeScriptSDK(doc),
-		"sdk/python/openvaas/mps.py":  contract.PythonSDK(doc),
+		"docs/API-MPS-REFERENCE.md":     contract.Markdown(doc),
+		"docs/openapi/mps.openapi.json": openAPI,
+		"sdk/typescript/src/types.ts":   contract.TypeScript(doc),
+		"sdk/typescript/src/mps.ts":     contract.TypeScriptSDK(doc),
+		"sdk/python/openvaas/mps.py":    contract.PythonSDK(doc),
 	}
 	goTypes, goActions, err := contract.GoSDK(doc)
 	if err != nil {

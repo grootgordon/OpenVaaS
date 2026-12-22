@@ -137,10 +137,11 @@ HLS 播放列表 URI 改写与 `auth_path` 作用域校验；刷新 / 预热任�
 
 ## 5. 核心数据模型
 
+账号与密钥存放在共享身份库中，`tenants.id` 对应对外的 `UserId`，每个账号可以有多条 `access_keys`。两个产品各自保存业务数据，通过 `tenant_id` 记录归属。
+
 ### 5.1 MPS
 
 ```
-mps_tenants ──< mps_access_keys
 mps_buckets                 (name → store, owner tenant)
 mps_templates_transcode / _snapshot / _watermark
 mps_pipelines               (队列开关 + 通知配置)
@@ -154,7 +155,6 @@ mps_notifications           (回调重试队列)
 ### 5.2 VOD
 
 ```
-vod_tenants ──< vod_access_keys
 vod_tenant_settings         (桶、MPS 流水线、配额、播放密钥、回调配置)
 vod_categories              (树, 最多 3 级)
 vod_videos ──< vod_streams            (每个转码产物一条)
@@ -246,6 +246,13 @@ VOD                     MPS                     Worker                对象存�
 ---
 
 ## 8. 多租户与安全
+
+普通请求只使用签名身份。网关忽略用户试图指定的其他账号，不允许通过业务参数切换资源归属。更换或禁用某把密钥不会改变原有作业和媒资的归属。
+
+- **平台管理员**用 `UserId` 选择资源所属用户，查询全部审计记录时可省略。旧版资源调用和审计筛选仍兼容 `TenantId`，两个字段同时提供时必须一致。管理员管理用户密钥只接受 `UserId`。
+- **内部委派**由 VOD 的 `MPSClient.ForUser(userID)` 在签名前统一写入 `TenantId`。目标必须是已启用的普通用户。服务账号无权代管密钥。VOD 专用账号用于登记平台桶（`CreateBucket`）、管理流水线与转码模板、提交作业及批量查询结果。作业回调与对账仍使用 `Job.UserId`。
+- **独立部署**时，MPS 可以使用自己的身份库。VOD 与 MPS 联用时，两者的 `identity.database` 应指向同一数据库，并使用一致的 `security.master_key`。使用 SQLite 时确认两个进程打开同一个文件，建议使用绝对路径。
+- **旧库切换**前先暂停写入并备份。核对两套库中的用户 ID、角色、状态、密钥归属和加密主密钥。若同一个 ID 在两套库代表不同用户，先解决冲突并核对关联业务数据。将原有账号和密钥按原归属迁入共享库后再修改配置，并验证两端的资源可见性。启动引导只创建配置里的账号，不合并旧数据。
 
 | 面 | 做法 |
 |---|---|

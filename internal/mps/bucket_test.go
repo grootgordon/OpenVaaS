@@ -29,6 +29,13 @@ func (e *testEnv) serviceClient() *openapi.Client {
 	return openapi.NewClient(e.ts.URL, "openmps-service", "openmps-service-secret", APIVersion)
 }
 
+func (e *testEnv) newServiceClient(t *testing.T) *openapi.Client {
+	t.Helper()
+	created := e.do(t, e.root, "CreateUser", map[string]any{"UserName": "delegate-service", "Role": "service"})
+	key := created["AccessKey"].(map[string]any)
+	return openapi.NewClient(e.ts.URL, key["AccessKeyId"].(string), key["AccessKeySecret"].(string), APIVersion)
+}
+
 // putObject writes a small object into a bucket of the test store.
 func (e *testEnv) putObject(t *testing.T, bucket, key, body string) {
 	t.Helper()
@@ -137,7 +144,7 @@ func TestPlatformBucketPermissions(t *testing.T) {
 		t.Errorf("duplicate registration = %v", err)
 	}
 	// The same name for another tenant is a different bucket.
-	e.do(t, e.root, "CreateBucket", map[string]any{"TenantId": e.tenant, "Bucket": "mine"})
+	e.do(t, e.root, "CreateBucket", map[string]any{"UserId": e.tenant, "Bucket": "mine"})
 
 	// A regular tenant can neither disable nor unregister a platform bucket.
 	if err := e.doErr(t, other, "DisableBucket", map[string]any{"Bucket": "mine"}); !openapi.IsCode(err, "Forbidden") {
@@ -148,7 +155,7 @@ func TestPlatformBucketPermissions(t *testing.T) {
 	}
 	// A service account unregisters the other tenant's platform bucket;
 	// the first tenant's bucket of the same name stays.
-	e.do(t, svc, "DeleteBucket", map[string]any{"TenantId": otherID, "Bucket": "mine"})
+	e.do(t, e.newServiceClient(t), "DeleteBucket", map[string]any{"TenantId": otherID, "Bucket": "mine"})
 	if buckets := e.do(t, other, "ListBuckets", nil)["BucketList"].([]any); len(buckets) != 0 {
 		t.Errorf("other tenant buckets = %v", buckets)
 	}
@@ -293,7 +300,7 @@ func TestRegisterBucket(t *testing.T) {
 	}
 	// A service account acting for the tenant is bound by the same probe.
 	if !e.fakeS3 {
-		if err := e.doErr(t, e.serviceClient(), "UpdateBucketCredentials", map[string]any{
+		if err := e.doErr(t, e.newServiceClient(t), "UpdateBucketCredentials", map[string]any{
 			"TenantId": e.tenant, "Bucket": "own-media", "AccessKey": "x", "SecretKey": "y",
 		}); !openapi.IsCode(err, "InvalidBucket.NotAccessible") {
 			t.Errorf("service account with credentials that cannot be probed = %v", err)

@@ -1,0 +1,1114 @@
+{
+  "components": {
+    "schemas": {
+      "Error": {
+        "properties": {
+          "Code": {
+            "type": "string"
+          },
+          "Message": {
+            "type": "string"
+          },
+          "RequestId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "RequestId",
+          "Code",
+          "Message"
+        ],
+        "type": "object"
+      },
+      "PlayInfo": {
+        "properties": {
+          "Bitrate": {
+            "type": "string"
+          },
+          "Codec": {
+            "type": "string"
+          },
+          "CreationTime": {
+            "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "Definition": {
+            "type": "string"
+          },
+          "Duration": {
+            "type": "string"
+          },
+          "Encrypt": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "Format": {
+            "type": "string"
+          },
+          "Fps": {
+            "type": "string"
+          },
+          "Height": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "MasterPlayURL": {
+            "type": "string"
+          },
+          "PlayURL": {
+            "type": "string"
+          },
+          "Size": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "StreamType": {
+            "type": "string"
+          },
+          "Width": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "Bitrate",
+          "Codec",
+          "CreationTime",
+          "Definition",
+          "Duration",
+          "Encrypt",
+          "Format",
+          "Fps",
+          "Height",
+          "PlayURL",
+          "Size",
+          "StreamType",
+          "Width"
+        ],
+        "type": "object"
+      },
+      "SourceInfo": {
+        "properties": {
+          "SourceBitrate": {
+            "type": "string"
+          },
+          "SourceCover": {
+            "type": "string"
+          },
+          "SourceDuration": {
+            "type": "string"
+          },
+          "SourceFPS": {
+            "type": "string"
+          },
+          "SourceFormat": {
+            "type": "string"
+          },
+          "SourceHeight": {
+            "type": "string"
+          },
+          "SourceLocation": {
+            "type": "string"
+          },
+          "SourceSize": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "SourceStreamInfo": {
+            "items": {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "SourceType": {
+            "type": "string"
+          },
+          "SourceWidth": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "SourceBitrate",
+          "SourceCover",
+          "SourceDuration",
+          "SourceFPS",
+          "SourceFormat",
+          "SourceHeight",
+          "SourceLocation",
+          "SourceSize",
+          "SourceType",
+          "SourceWidth"
+        ],
+        "type": "object"
+      },
+      "VideoBase": {
+        "properties": {
+          "CategoryId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "CoverURL": {
+            "type": "string"
+          },
+          "CreationTime": {
+            "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "Duration": {
+            "type": "string"
+          },
+          "MediaType": {
+            "type": "string"
+          },
+          "Status": {
+            "type": "string"
+          },
+          "Tags": {
+            "type": "string"
+          },
+          "Title": {
+            "type": "string"
+          },
+          "VideoId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "CategoryId",
+          "CoverURL",
+          "CreationTime",
+          "Duration",
+          "MediaType",
+          "Status",
+          "Tags",
+          "Title",
+          "VideoId"
+        ],
+        "type": "object"
+      },
+      "VideoDTO": {
+        "properties": {
+          "CategoryId": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "CategoryName": {
+            "type": "string"
+          },
+          "CoverURL": {
+            "type": "string"
+          },
+          "CreationTime": {
+            "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "Description": {
+            "type": "string"
+          },
+          "Duration": {
+            "type": "string"
+          },
+          "MediaType": {
+            "type": "string"
+          },
+          "ModificationTime": {
+            "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+            "format": "date-time",
+            "type": "string"
+          },
+          "SourceInfo": {
+            "nullable": true,
+            "properties": {
+              "SourceBitrate": {
+                "type": "string"
+              },
+              "SourceCover": {
+                "type": "string"
+              },
+              "SourceDuration": {
+                "type": "string"
+              },
+              "SourceFPS": {
+                "type": "string"
+              },
+              "SourceFormat": {
+                "type": "string"
+              },
+              "SourceHeight": {
+                "type": "string"
+              },
+              "SourceLocation": {
+                "type": "string"
+              },
+              "SourceSize": {
+                "format": "int64",
+                "type": "integer"
+              },
+              "SourceStreamInfo": {
+                "items": {
+                  "additionalProperties": {},
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "SourceType": {
+                "type": "string"
+              },
+              "SourceWidth": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "SourceBitrate",
+              "SourceCover",
+              "SourceDuration",
+              "SourceFPS",
+              "SourceFormat",
+              "SourceHeight",
+              "SourceLocation",
+              "SourceSize",
+              "SourceType",
+              "SourceWidth"
+            ],
+            "type": "object"
+          },
+          "Status": {
+            "type": "string"
+          },
+          "Tags": {
+            "type": "string"
+          },
+          "Title": {
+            "type": "string"
+          },
+          "VideoId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "CategoryId",
+          "CoverURL",
+          "CreationTime",
+          "Description",
+          "Duration",
+          "MediaType",
+          "ModificationTime",
+          "Status",
+          "Tags",
+          "Title",
+          "VideoId"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "openvaas": {
+        "description": "Alibaba Cloud style V1 signature: HMAC-SHA1 over the sorted, percent-encoded parameters with the access key secret.",
+        "in": "query",
+        "name": "Signature",
+        "type": "apiKey"
+      }
+    }
+  },
+  "info": {
+    "description": "Generated from the Go contract types by `go run ./cmd/openvaas-apidoc -write`. Do not edit by hand.",
+    "title": "VOD OpenAPI",
+    "version": "2017-03-21"
+  },
+  "openapi": "3.0.3",
+  "paths": {
+    "/CreateUploadVideo": {
+      "post": {
+        "operationId": "CreateUploadVideo",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "CategoryId": {
+                    "oneOf": [
+                      {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "CoverURL": {
+                    "type": "string"
+                  },
+                  "Description": {
+                    "type": "string"
+                  },
+                  "FileName": {
+                    "description": "Source file name with a supported extension, for example movie.mp4.",
+                    "type": "string"
+                  },
+                  "FileSize": {
+                    "description": "Expected upload size in bytes.",
+                    "oneOf": [
+                      {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Tags": {
+                    "description": "Comma-separated tags.",
+                    "type": "string"
+                  },
+                  "TemplateGroupId": {
+                    "description": "Optional template group for automatic transcoding after upload.",
+                    "oneOf": [
+                      {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "Title": {
+                    "description": "Defaults to the source file name without its extension.",
+                    "type": "string"
+                  },
+                  "UserData": {
+                    "type": "string"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  },
+                  "WorkflowId": {
+                    "oneOf": [
+                      {
+                        "format": "int64",
+                        "type": "integer"
+                      },
+                      {
+                        "type": "string"
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp",
+                  "FileName"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    },
+                    "UploadAddress": {
+                      "description": "Base64-encoded JSON containing the upload gateway address and object path.",
+                      "type": "string"
+                    },
+                    "UploadAuth": {
+                      "description": "Base64-encoded JSON containing the temporary upload token and expiry.",
+                      "type": "string"
+                    },
+                    "VideoId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "VideoId",
+                    "UploadAddress",
+                    "UploadAuth"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Registers a video and returns an upload credential.",
+        "tags": [
+          "Uploads"
+        ],
+        "x-openvaas-action": "CreateUploadVideo",
+        "x-openvaas-auth": "user",
+        "x-openvaas-version": "2017-03-21"
+      }
+    },
+    "/GetPlayInfo": {
+      "post": {
+        "operationId": "GetPlayInfo",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "AuthTimeout": {
+                    "description": "Playback URL lifetime in seconds.",
+                    "format": "int64",
+                    "type": "integer"
+                  },
+                  "Definition": {
+                    "description": "Filter by rendition definition.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Formats": {
+                    "description": "Filter by container formats such as hls and mp4. Sent as flattened form fields (Formats.1.Field) or as a JSON string.",
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "PlayDomain": {
+                    "description": "Defaults to an enabled playback domain of this account.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  },
+                  "VideoId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp",
+                  "VideoId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "PlayInfoList": {
+                      "description": "Sent as flattened form fields (PlayInfoList.1.Field) or as a JSON string.",
+                      "items": {
+                        "properties": {
+                          "Bitrate": {
+                            "type": "string"
+                          },
+                          "Codec": {
+                            "type": "string"
+                          },
+                          "CreationTime": {
+                            "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+                            "format": "date-time",
+                            "type": "string"
+                          },
+                          "Definition": {
+                            "type": "string"
+                          },
+                          "Duration": {
+                            "type": "string"
+                          },
+                          "Encrypt": {
+                            "format": "int64",
+                            "type": "integer"
+                          },
+                          "Format": {
+                            "type": "string"
+                          },
+                          "Fps": {
+                            "type": "string"
+                          },
+                          "Height": {
+                            "format": "int64",
+                            "type": "integer"
+                          },
+                          "MasterPlayURL": {
+                            "type": "string"
+                          },
+                          "PlayURL": {
+                            "type": "string"
+                          },
+                          "Size": {
+                            "format": "int64",
+                            "type": "integer"
+                          },
+                          "StreamType": {
+                            "type": "string"
+                          },
+                          "Width": {
+                            "format": "int64",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "Bitrate",
+                          "Codec",
+                          "CreationTime",
+                          "Definition",
+                          "Duration",
+                          "Encrypt",
+                          "Format",
+                          "Fps",
+                          "Height",
+                          "PlayURL",
+                          "Size",
+                          "StreamType",
+                          "Width"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    },
+                    "Total": {
+                      "format": "int64",
+                      "type": "integer"
+                    },
+                    "VideoBase": {
+                      "description": "Sent as flattened form fields (VideoBase.Field) or as a JSON string.",
+                      "properties": {
+                        "CategoryId": {
+                          "format": "int64",
+                          "type": "integer"
+                        },
+                        "CoverURL": {
+                          "type": "string"
+                        },
+                        "CreationTime": {
+                          "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "Duration": {
+                          "type": "string"
+                        },
+                        "MediaType": {
+                          "type": "string"
+                        },
+                        "Status": {
+                          "type": "string"
+                        },
+                        "Tags": {
+                          "type": "string"
+                        },
+                        "Title": {
+                          "type": "string"
+                        },
+                        "VideoId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "CategoryId",
+                        "CoverURL",
+                        "CreationTime",
+                        "Duration",
+                        "MediaType",
+                        "Status",
+                        "Tags",
+                        "Title",
+                        "VideoId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "VideoBase",
+                    "Total"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Returns the playable renditions of a video.",
+        "tags": [
+          "Videos"
+        ],
+        "x-openvaas-action": "GetPlayInfo",
+        "x-openvaas-auth": "user",
+        "x-openvaas-version": "2017-03-21"
+      }
+    },
+    "/GetVideoInfo": {
+      "post": {
+        "operationId": "GetVideoInfo",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  },
+                  "VideoId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp",
+                  "VideoId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    },
+                    "Video": {
+                      "description": "Sent as flattened form fields (Video.Field) or as a JSON string.",
+                      "properties": {
+                        "CategoryId": {
+                          "format": "int64",
+                          "type": "integer"
+                        },
+                        "CategoryName": {
+                          "type": "string"
+                        },
+                        "CoverURL": {
+                          "type": "string"
+                        },
+                        "CreationTime": {
+                          "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "Description": {
+                          "type": "string"
+                        },
+                        "Duration": {
+                          "type": "string"
+                        },
+                        "MediaType": {
+                          "type": "string"
+                        },
+                        "ModificationTime": {
+                          "description": "yyyy-MM-ddTHH:mm:ssZ (UTC).",
+                          "format": "date-time",
+                          "type": "string"
+                        },
+                        "SourceInfo": {
+                          "nullable": true,
+                          "properties": {
+                            "SourceBitrate": {
+                              "type": "string"
+                            },
+                            "SourceCover": {
+                              "type": "string"
+                            },
+                            "SourceDuration": {
+                              "type": "string"
+                            },
+                            "SourceFPS": {
+                              "type": "string"
+                            },
+                            "SourceFormat": {
+                              "type": "string"
+                            },
+                            "SourceHeight": {
+                              "type": "string"
+                            },
+                            "SourceLocation": {
+                              "type": "string"
+                            },
+                            "SourceSize": {
+                              "format": "int64",
+                              "type": "integer"
+                            },
+                            "SourceStreamInfo": {
+                              "items": {
+                                "additionalProperties": {},
+                                "type": "object"
+                              },
+                              "type": "array"
+                            },
+                            "SourceType": {
+                              "type": "string"
+                            },
+                            "SourceWidth": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "SourceBitrate",
+                            "SourceCover",
+                            "SourceDuration",
+                            "SourceFPS",
+                            "SourceFormat",
+                            "SourceHeight",
+                            "SourceLocation",
+                            "SourceSize",
+                            "SourceType",
+                            "SourceWidth"
+                          ],
+                          "type": "object"
+                        },
+                        "Status": {
+                          "type": "string"
+                        },
+                        "Tags": {
+                          "type": "string"
+                        },
+                        "Title": {
+                          "type": "string"
+                        },
+                        "VideoId": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "CategoryId",
+                        "CoverURL",
+                        "CreationTime",
+                        "Description",
+                        "Duration",
+                        "MediaType",
+                        "ModificationTime",
+                        "Status",
+                        "Tags",
+                        "Title",
+                        "VideoId"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "Video"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Queries a video.",
+        "tags": [
+          "Videos"
+        ],
+        "x-openvaas-action": "GetVideoInfo",
+        "x-openvaas-auth": "user",
+        "x-openvaas-version": "2017-03-21"
+      }
+    },
+    "/RefreshUploadVideo": {
+      "post": {
+        "operationId": "RefreshUploadVideo",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "properties": {
+                  "AccessKeyId": {
+                    "description": "The caller's access key id.",
+                    "type": "string"
+                  },
+                  "Action": {
+                    "description": "The action name.",
+                    "type": "string"
+                  },
+                  "Format": {
+                    "description": "JSON.",
+                    "type": "string"
+                  },
+                  "Signature": {
+                    "description": "The V1 signature of the request.",
+                    "type": "string"
+                  },
+                  "SignatureMethod": {
+                    "description": "HMAC-SHA1.",
+                    "type": "string"
+                  },
+                  "SignatureNonce": {
+                    "description": "A random string, unique within 15 minutes.",
+                    "type": "string"
+                  },
+                  "SignatureVersion": {
+                    "description": "1.0.",
+                    "type": "string"
+                  },
+                  "Timestamp": {
+                    "description": "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated.",
+                    "type": "string"
+                  },
+                  "Version": {
+                    "description": "The API version.",
+                    "type": "string"
+                  },
+                  "VideoId": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "Action",
+                  "AccessKeyId",
+                  "Signature",
+                  "SignatureNonce",
+                  "Timestamp",
+                  "VideoId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "RequestId": {
+                      "description": "The request id, also sent as the X-Request-Id header.",
+                      "type": "string"
+                    },
+                    "UploadAddress": {
+                      "description": "Base64-encoded JSON containing the upload gateway address and object path.",
+                      "type": "string"
+                    },
+                    "UploadAuth": {
+                      "description": "Base64-encoded JSON containing the temporary upload token and expiry.",
+                      "type": "string"
+                    },
+                    "VideoId": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "VideoId",
+                    "UploadAddress",
+                    "UploadAuth"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The action's result."
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "An error: the standard error envelope with the HTTP status set accordingly (429 carries Retry-After)."
+          }
+        },
+        "security": [
+          {
+            "openvaas": []
+          }
+        ],
+        "summary": "Issues a new upload credential for a pending video.",
+        "tags": [
+          "Uploads"
+        ],
+        "x-openvaas-action": "RefreshUploadVideo",
+        "x-openvaas-auth": "user",
+        "x-openvaas-version": "2017-03-21"
+      }
+    }
+  },
+  "security": [
+    {
+      "openvaas": []
+    }
+  ],
+  "servers": [
+    {
+      "description": "The service endpoint; every action is POST / with the Action form field.",
+      "url": "https://vod.example.com"
+    }
+  ]
+}

@@ -50,10 +50,6 @@ class MpsClient(Client):
         """Cancels a job."""
         return self.call("CancelJob", {"JobId": job_id}, **extra)
 
-    def create_bucket(self, bucket=None, store=None, **extra):
-        """Registers a platform bucket for a user. Only the platform administrator and service accounts may call this."""
-        return self.call("CreateBucket", {"Bucket": bucket, "Store": store}, **extra)
-
     def deactivate_media_workflow(self, media_workflow_id=None, **extra):
         """Deactivates a media workflow."""
         return self.call("DeactivateMediaWorkflow", {"MediaWorkflowId": media_workflow_id}, **extra)
@@ -225,4 +221,3 @@ class MpsClient(Client):
     def validate_bucket(self, bucket=None, **extra):
         """Runs the compatibility probe of a bucket again and records the result."""
         return self.call("ValidateBucket", {"Bucket": bucket}, **extra)
-

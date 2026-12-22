@@ -1,0 +1,1151 @@
+{
+  "service": "VOD",
+  "version": "2017-03-21",
+  "actions": [
+    {
+      "name": "CreateUploadVideo",
+      "version": "2017-03-21",
+      "auth": "user",
+      "doc": "Registers a video and returns an upload credential.",
+      "request": [
+        {
+          "name": "Title",
+          "doc": "Defaults to the source file name without its extension.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "FileName",
+          "required": true,
+          "doc": "Source file name with a supported extension, for example movie.mp4.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "FileSize",
+          "doc": "Expected upload size in bytes.",
+          "type": {
+            "kind": "flexint",
+            "name": "openapi.FlexInt64"
+          }
+        },
+        {
+          "name": "Description",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Tags",
+          "doc": "Comma-separated tags.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CoverURL",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CategoryId",
+          "type": {
+            "kind": "flexint",
+            "name": "openapi.FlexInt64"
+          }
+        },
+        {
+          "name": "TemplateGroupId",
+          "doc": "Optional template group for automatic transcoding after upload.",
+          "type": {
+            "kind": "flexint",
+            "name": "openapi.FlexInt64"
+          }
+        },
+        {
+          "name": "WorkflowId",
+          "type": {
+            "kind": "flexint",
+            "name": "openapi.FlexInt64"
+          }
+        },
+        {
+          "name": "UserData",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "VideoId",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "UploadAddress",
+          "required": true,
+          "doc": "Base64-encoded JSON containing the upload gateway address and object path.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "UploadAuth",
+          "required": true,
+          "doc": "Base64-encoded JSON containing the temporary upload token and expiry.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "GetPlayInfo",
+      "version": "2017-03-21",
+      "auth": "user",
+      "doc": "Returns the playable renditions of a video.",
+      "request": [
+        {
+          "name": "VideoId",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Formats",
+          "doc": "Filter by container formats such as hls and mp4.",
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "string",
+              "name": "string"
+            }
+          }
+        },
+        {
+          "name": "Definition",
+          "doc": "Filter by rendition definition.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "PlayDomain",
+          "doc": "Defaults to an enabled playback domain of this account.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "AuthTimeout",
+          "doc": "Playback URL lifetime in seconds.",
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "VideoBase",
+          "required": true,
+          "type": {
+            "kind": "object",
+            "name": "vod.VideoBase",
+            "fields": [
+              {
+                "name": "VideoId",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Title",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Duration",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Status",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "CoverURL",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "CreationTime",
+                "required": true,
+                "type": {
+                  "kind": "time",
+                  "name": "time.Time"
+                }
+              },
+              {
+                "name": "MediaType",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "CategoryId",
+                "required": true,
+                "type": {
+                  "kind": "int",
+                  "name": "int64"
+                }
+              },
+              {
+                "name": "Tags",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              }
+            ]
+          }
+        },
+        {
+          "name": "PlayInfoList",
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "object",
+              "name": "vod.PlayInfo",
+              "fields": [
+                {
+                  "name": "PlayURL",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Format",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Definition",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Height",
+                  "required": true,
+                  "type": {
+                    "kind": "int",
+                    "name": "int"
+                  }
+                },
+                {
+                  "name": "Width",
+                  "required": true,
+                  "type": {
+                    "kind": "int",
+                    "name": "int"
+                  }
+                },
+                {
+                  "name": "Bitrate",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Duration",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Size",
+                  "required": true,
+                  "type": {
+                    "kind": "int",
+                    "name": "int64"
+                  }
+                },
+                {
+                  "name": "StreamType",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Encrypt",
+                  "required": true,
+                  "type": {
+                    "kind": "int",
+                    "name": "int"
+                  }
+                },
+                {
+                  "name": "Fps",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "Codec",
+                  "required": true,
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "MasterPlayURL",
+                  "type": {
+                    "kind": "string",
+                    "name": "string"
+                  }
+                },
+                {
+                  "name": "CreationTime",
+                  "required": true,
+                  "type": {
+                    "kind": "time",
+                    "name": "time.Time"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Total",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        }
+      ]
+    },
+    {
+      "name": "GetVideoInfo",
+      "version": "2017-03-21",
+      "auth": "user",
+      "doc": "Queries a video.",
+      "request": [
+        {
+          "name": "VideoId",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "Video",
+          "required": true,
+          "type": {
+            "kind": "object",
+            "name": "vod.VideoDTO",
+            "fields": [
+              {
+                "name": "VideoId",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Title",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Description",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "CategoryId",
+                "required": true,
+                "type": {
+                  "kind": "int",
+                  "name": "int64"
+                }
+              },
+              {
+                "name": "CategoryName",
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Tags",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Status",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "CreationTime",
+                "required": true,
+                "type": {
+                  "kind": "time",
+                  "name": "time.Time"
+                }
+              },
+              {
+                "name": "ModificationTime",
+                "required": true,
+                "type": {
+                  "kind": "time",
+                  "name": "time.Time"
+                }
+              },
+              {
+                "name": "CoverURL",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "Duration",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "MediaType",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "SourceInfo",
+                "type": {
+                  "kind": "object",
+                  "name": "vod.SourceInfo",
+                  "fields": [
+                    {
+                      "name": "SourceType",
+                      "required": true,
+                      "type": {
+                        "kind": "string",
+                        "name": "string"
+                      }
+                    },
+                    {
+                      "name": "SourceLocation",
+                      "required": true,
+                      "type": {
+                        "kind": "string",
+                        "name": "string"
+                      }
+                    },
+                    {
+                      "name": "SourceCover",
+                      "required": true,
+                      "type": {
+                        "kind": "string",
+                        "name": "string"
+                      }
+                    },
+                    {
+                      "name": "SourceDuration",
+                      "required": true,
+                      "type": {
+                        "kind": "string",
+                        "name": "string"
+                      }
+                    },
+                    {
+                      "name": "SourceSize",
+                      "required": true,
+                      "type": {
+                        "kind": "int",
+                        "name": "int64"
+                      }
+                    },
+                    {
+                      "name": "SourceFormat",
+                      "required": true,
+                      "type": {
+                        "kind": "string",
+                        "name": "string"
+                      }
+                    },
+                    {
+                      "name": "SourceBitrate",
+                      "required": true,
+                      "type": {
+                        "kind": "string",
+                        "name": "string"
+                      }
+                    },
+                    {
+                      "name": "SourceWidth",
+                      "required": true,
+                      "type": {
+                        "kind": "string",
+                        "name": "string"
+                      }
+                    },
+                    {
+                      "name": "SourceHeight",
+                      "required": true,
+                      "type": {
+                        "kind": "string",
+                        "name": "string"
+                      }
+                    },
+                    {
+                      "name": "SourceFPS",
+                      "required": true,
+                      "type": {
+                        "kind": "string",
+                        "name": "string"
+                      }
+                    },
+                    {
+                      "name": "SourceStreamInfo",
+                      "type": {
+                        "kind": "array",
+                        "item": {
+                          "kind": "map",
+                          "item": {
+                            "kind": "any"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "nullable": true
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "RefreshUploadVideo",
+      "version": "2017-03-21",
+      "auth": "user",
+      "doc": "Issues a new upload credential for a pending video.",
+      "request": [
+        {
+          "name": "VideoId",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ],
+      "response": [
+        {
+          "name": "VideoId",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "UploadAddress",
+          "required": true,
+          "doc": "Base64-encoded JSON containing the upload gateway address and object path.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "UploadAuth",
+          "required": true,
+          "doc": "Base64-encoded JSON containing the temporary upload token and expiry.",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ]
+    }
+  ],
+  "types": {
+    "vod.PlayInfo": {
+      "kind": "object",
+      "name": "vod.PlayInfo",
+      "fields": [
+        {
+          "name": "PlayURL",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Format",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Definition",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Height",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "Width",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "Bitrate",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Duration",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Size",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "StreamType",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Encrypt",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int"
+          }
+        },
+        {
+          "name": "Fps",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Codec",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "MasterPlayURL",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CreationTime",
+          "required": true,
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        }
+      ]
+    },
+    "vod.SourceInfo": {
+      "kind": "object",
+      "name": "vod.SourceInfo",
+      "fields": [
+        {
+          "name": "SourceType",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "SourceLocation",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "SourceCover",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "SourceDuration",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "SourceSize",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "SourceFormat",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "SourceBitrate",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "SourceWidth",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "SourceHeight",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "SourceFPS",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "SourceStreamInfo",
+          "type": {
+            "kind": "array",
+            "item": {
+              "kind": "map",
+              "item": {
+                "kind": "any"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "vod.VideoBase": {
+      "kind": "object",
+      "name": "vod.VideoBase",
+      "fields": [
+        {
+          "name": "VideoId",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Title",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Duration",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Status",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CoverURL",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CreationTime",
+          "required": true,
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        },
+        {
+          "name": "MediaType",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CategoryId",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "Tags",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        }
+      ]
+    },
+    "vod.VideoDTO": {
+      "kind": "object",
+      "name": "vod.VideoDTO",
+      "fields": [
+        {
+          "name": "VideoId",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Title",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Description",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CategoryId",
+          "required": true,
+          "type": {
+            "kind": "int",
+            "name": "int64"
+          }
+        },
+        {
+          "name": "CategoryName",
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Tags",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Status",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "CreationTime",
+          "required": true,
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        },
+        {
+          "name": "ModificationTime",
+          "required": true,
+          "type": {
+            "kind": "time",
+            "name": "time.Time"
+          }
+        },
+        {
+          "name": "CoverURL",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "Duration",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "MediaType",
+          "required": true,
+          "type": {
+            "kind": "string",
+            "name": "string"
+          }
+        },
+        {
+          "name": "SourceInfo",
+          "type": {
+            "kind": "object",
+            "name": "vod.SourceInfo",
+            "fields": [
+              {
+                "name": "SourceType",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "SourceLocation",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "SourceCover",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "SourceDuration",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "SourceSize",
+                "required": true,
+                "type": {
+                  "kind": "int",
+                  "name": "int64"
+                }
+              },
+              {
+                "name": "SourceFormat",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "SourceBitrate",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "SourceWidth",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "SourceHeight",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "SourceFPS",
+                "required": true,
+                "type": {
+                  "kind": "string",
+                  "name": "string"
+                }
+              },
+              {
+                "name": "SourceStreamInfo",
+                "type": {
+                  "kind": "array",
+                  "item": {
+                    "kind": "map",
+                    "item": {
+                      "kind": "any"
+                    }
+                  }
+                }
+              }
+            ],
+            "nullable": true
+          }
+        }
+      ]
+    }
+  }
+}

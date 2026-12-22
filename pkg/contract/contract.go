@@ -101,11 +101,23 @@ var (
 // Build reflects over the typed actions of a server. docs may be nil, in
 // which case fields carry no description.
 func Build(srv *openapi.Server, docs *Docs) *Document {
+	return build(srv, docs, false)
+}
+
+// BuildPublic reflects only typed actions available to regular users.
+func BuildPublic(srv *openapi.Server, docs *Docs) *Document {
+	return build(srv, docs, true)
+}
+
+func build(srv *openapi.Server, docs *Docs, publicOnly bool) *Document {
 	doc := &Document{Service: srv.Service, Version: srv.Version, Types: map[string]Type{}}
 	w := &walker{docs: docs, types: doc.Types}
 	for _, a := range srv.Actions() {
 		if a.Request == nil || a.Response == nil {
 			continue // untyped action (not part of the contract yet)
+		}
+		if publicOnly && a.Auth != openapi.AuthUser {
+			continue
 		}
 		action := Action{Name: a.Name, Version: a.Version, Auth: a.Auth.String(), Doc: a.Doc}
 		w.request = true

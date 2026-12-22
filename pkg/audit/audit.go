@@ -312,26 +312,15 @@ func (s *SQLSink) DeleteBefore(ctx context.Context, t time.Time) (int64, error) 
 
 // ---------------------------------------------------------------- action
 
-// RegisterActions adds DescribeOperationLogs. A tenant sees its own calls;
-// root sees every tenant's (optionally narrowed with TenantId).
+// RegisterActions adds DescribeOperationLogs. Root can filter by UserId,
+// with TenantId accepted for compatibility.
 func RegisterActions(srv *openapi.Server, sink *SQLSink) {
 	srv.Register("DescribeOperationLogs", openapi.AuthUser,
 		"Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked).",
 		func(ctx context.Context, req *openapi.Request) (any, error) {
 			// "Action" is a common parameter (the action being called), so
 			// the filter has its own name.
-			f := Filter{Action: req.String("ActionName")}
-			if req.Principal.Role == openapi.RoleRoot {
-				if v := req.String("TenantId"); v != "" {
-					id, err := req.Int64("TenantId")
-					if err != nil {
-						return nil, err
-					}
-					f.TenantID = id
-				}
-			} else {
-				f.TenantID = req.Principal.TenantID
-			}
+			f := Filter{TenantID: req.TenantID(), Action: req.String("ActionName")}
 			switch strings.ToLower(req.String("Status")) {
 			case "", "all":
 			case "fail":
@@ -367,4 +356,5 @@ func RegisterActions(srv *openapi.Server, sink *SQLSink) {
 			}
 			return map[string]any{"OperationLogs": entries, "Total": total, "PageNo": pageNo, "PageSize": pageSize}, nil
 		})
+	srv.SetUserScope("DescribeOperationLogs", openapi.UserScopeAudit)
 }

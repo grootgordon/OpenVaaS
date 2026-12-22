@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from openvaas import MpsClient, verify_callback  # noqa: E402
+from openvaas import MpsClient, VodClient, verify_callback  # noqa: E402
 
 SECRET = "smoke-secret"
 callbacks = queue.Queue()
@@ -40,6 +40,11 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     client = MpsClient()
+    if os.environ.get("OPENVAAS_VOD_ENDPOINT"):
+        vod = VodClient()
+        video_id = vod.create_upload_video(file_name="python.mp4")["VideoId"]
+        if not video_id or vod.get_video_info(video_id=video_id)["Video"]["VideoId"] != video_id:
+            raise SystemExit("FAIL: VOD video ID mismatch")
     bucket = os.environ.get("OPENVAAS_SMOKE_BUCKET", "mps-1001")
     obj = os.environ.get("OPENVAAS_SMOKE_OBJECT", "input/sample.mp4")
 

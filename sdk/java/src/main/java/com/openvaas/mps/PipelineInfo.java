@@ -7,7 +7,7 @@ public class PipelineInfo {
     /** PipelineId is the pipeline id. */
     public String PipelineId;
 
-    /** Name is the pipeline name; a tenant's default pipeline is "default". */
+    /** Name is the pipeline name. The user's default pipeline is "default". */
     public String Name;
 
     /** State is Active or Paused. Jobs of a paused pipeline wait. */

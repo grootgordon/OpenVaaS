@@ -4,7 +4,7 @@ package com.openvaas.mps;
 
 /** Part of the OpenMPS contract. */
 public class AddMediaWorkflowRequest {
-    /** Name is the workflow name; it is unique within the tenant. */
+    /** Name is the workflow name. It is unique within the user's account. */
     public String Name;
 
     /** Topology is the DAG: activities and their dependencies. */

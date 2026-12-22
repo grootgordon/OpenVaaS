@@ -4,7 +4,7 @@ package com.openvaas.mps;
 
 /** Part of the OpenMPS contract. */
 public class AddPipelineRequest {
-    /** Name is the pipeline name; it is unique within the tenant. */
+    /** Name is the pipeline name. It is unique within the user's account. */
     public String Name;
 
     /** State is Active (default) or Paused. */

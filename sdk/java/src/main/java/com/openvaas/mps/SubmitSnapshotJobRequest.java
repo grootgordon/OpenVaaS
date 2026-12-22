@@ -16,7 +16,7 @@ public class SubmitSnapshotJobRequest {
     /** OutputLocation is a key prefix inside the output bucket. */
     public String OutputLocation;
 
-    /** PipelineID selects the pipeline; the tenant's default when omitted. */
+    /** PipelineID selects the pipeline. When omitted, it uses the user's default. */
     public long PipelineId;
 
     /** UserData is returned unchanged in the job and in notifications. */

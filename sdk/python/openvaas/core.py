@@ -3,7 +3,7 @@ errors, parameter flattening and callback verification.
 
 Credentials and the endpoint come from the constructor or from the
 environment: OPENVAAS_ACCESS_KEY_ID, OPENVAAS_ACCESS_KEY_SECRET,
-OPENVAAS_MPS_ENDPOINT.
+OPENVAAS_MPS_ENDPOINT, OPENVAAS_VOD_ENDPOINT.
 """
 
 import base64
@@ -80,18 +80,22 @@ def flatten(params, indexed=()):
     return out
 
 
-class Client:
-    """Base client. The generated MpsClient adds one method per action."""
+class RpcClient:
+    """Shared transport for the service clients."""
+
+    ENDPOINT_ENV = "OPENVAAS_MPS_ENDPOINT"
+    ENDPOINT = DEFAULT_ENDPOINT
+    VERSION = DEFAULT_VERSION
 
     #: action name -> parameters sent as Name.1, Name.2, ...
     INDEXED = {}
 
     def __init__(self, access_key_id=None, access_key_secret=None, endpoint=None,
-                 version=DEFAULT_VERSION, timeout=30, max_retries=3):
+                 version=None, timeout=30, max_retries=3):
         self.access_key_id = access_key_id or os.environ.get("OPENVAAS_ACCESS_KEY_ID", "")
         self.access_key_secret = access_key_secret or os.environ.get("OPENVAAS_ACCESS_KEY_SECRET", "")
-        self.endpoint = (endpoint or os.environ.get("OPENVAAS_MPS_ENDPOINT") or DEFAULT_ENDPOINT).rstrip("/")
-        self.version = version
+        self.endpoint = (endpoint or os.environ.get(self.ENDPOINT_ENV) or self.ENDPOINT).rstrip("/")
+        self.version = version or self.VERSION
         self.timeout = timeout
         self.max_retries = max_retries
 
@@ -105,14 +109,13 @@ class Client:
             "AccessKeyId": self.access_key_id,
             "SignatureMethod": "HMAC-SHA1",
             "SignatureVersion": "1.0",
-            "SignatureNonce": uuid.uuid4().hex,
-            "Timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         })
-        values["Signature"] = sign("POST", values, self.access_key_secret)
-        body = urllib.parse.urlencode(values).encode()
-
         attempt = 0
         while True:
+            values["SignatureNonce"] = uuid.uuid4().hex
+            values["Timestamp"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+            values["Signature"] = sign("POST", values, self.access_key_secret)
+            body = urllib.parse.urlencode(values).encode()
             request = urllib.request.Request(self.endpoint + "/", data=body, method="POST")
             request.add_header("Content-Type", "application/x-www-form-urlencoded")
             request.add_header("Accept", "application/json")
@@ -138,6 +141,10 @@ class Client:
             wait = error.retry_after if error.retry_after > 0 else 0.2 * (2 ** attempt)
             time.sleep(wait)
             attempt += 1
+
+
+class Client(RpcClient):
+    """MPS base client, including the job polling helper."""
 
     def wait_job(self, job_id, interval=2.0, timeout=1800.0):
         """Poll QueryJob until the job reaches a terminal state."""

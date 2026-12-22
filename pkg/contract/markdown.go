@@ -13,11 +13,15 @@ func Markdown(doc *Document) []byte {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s 接口参考（生成）\n\n", doc.Service)
 	b.WriteString("> 本文件由 `go run ./cmd/openvaas-apidoc -write` 从 Go 契约类型生成，请勿手改。\n")
-	b.WriteString("> 接入流程与示例见 [API-MPS.md](API-MPS.md)。\n\n")
+	fmt.Fprintf(&b, "> 完整接入流程与示例见 [API-%[1]s.md](API-%[1]s.md)。\n\n", doc.Service)
 	fmt.Fprintf(&b, "- 服务：%s，版本 `%s`\n", doc.Service, doc.Version)
-	b.WriteString("- 协议：HTTP POST（表单参数）或 GET（查询串），V1 签名；对象与数组参数可写成扁平字段（`Input.Bucket`、`Outputs.1.OutputObject`）或 JSON 字符串\n")
-	b.WriteString("- 时间：`yyyy-MM-ddTHH:mm:ssZ`（UTC）；资源 ID 是字符串，`PipelineId` 与模板 ID 入参同时接受数字\n")
-	b.WriteString("- 公共参数：`Action`、`Version`、`AccessKeyId`、`Signature`、`SignatureNonce`、`Timestamp` 等；服务账号与 root 另传 `TenantId`\n\n")
+	if doc.Service == "VOD" {
+		b.WriteString("- 本页列出已生成 SDK 的点播接口。支持 HTTP POST 表单或 GET 查询串，使用 V1 签名。\n")
+	} else {
+		b.WriteString("- 协议：HTTP POST（表单参数）或 GET（查询串），V1 签名；对象与数组参数可写成扁平字段（`Input.Bucket`、`Outputs.1.OutputObject`）或 JSON 字符串\n")
+		b.WriteString("- 时间：`yyyy-MM-ddTHH:mm:ssZ`（UTC）；资源 ID 是字符串，`PipelineId` 与模板 ID 入参同时接受数字\n")
+	}
+	b.WriteString("- 公共参数包括 `Action`、`Version`、`AccessKeyId`、`Signature`、`SignatureNonce` 和 `Timestamp`。使用用户访问密钥签名，请求在该用户账号下执行。\n\n")
 
 	byTag := map[string][]Action{}
 	for _, a := range doc.Actions {
@@ -41,14 +45,14 @@ func Markdown(doc *Document) []byte {
 			} else {
 				b.WriteString("| 参数 | 类型 | 必填 | 说明 |\n|---|---|---|---|\n")
 				for _, r := range doc.Rows(a.Request) {
-					fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", r.Name, doc.Describe(r.Type, 0), yesNo(r.Required), cell(r.Doc, r.Wire))
+					fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", r.Name, cell(doc.Describe(r.Type, 0), ""), yesNo(r.Required), cell(r.Doc, r.Wire))
 				}
 				b.WriteString("\n")
 			}
 			b.WriteString("| 返回字段 | 类型 | 说明 |\n|---|---|---|\n")
 			fmt.Fprintf(&b, "| `RequestId` | string | 请求 ID，同时在 `X-Request-Id` 响应头里 |\n")
 			for _, f := range a.Response {
-				fmt.Fprintf(&b, "| `%s` | %s | %s |\n", f.Name, doc.Describe(f.Type, 0), cell(f.Doc, ""))
+				fmt.Fprintf(&b, "| `%s` | %s | %s |\n", f.Name, cell(doc.Describe(f.Type, 0), ""), cell(f.Doc, ""))
 			}
 			b.WriteString("\n")
 		}
@@ -64,11 +68,11 @@ func Markdown(doc *Document) []byte {
 		}
 		b.WriteString("| 字段 | 类型 | 必填 | 说明 |\n|---|---|---|---|\n")
 		for _, f := range t.Fields {
-			fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", f.Name, doc.Describe(f.Type, 0), yesNo(f.Required), cell(f.Doc, ""))
+			fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", f.Name, cell(doc.Describe(f.Type, 0), ""), yesNo(f.Required), cell(f.Doc, ""))
 		}
 		b.WriteString("\n")
 	}
-	return []byte(b.String())
+	return []byte(strings.TrimSuffix(b.String(), "\n"))
 }
 
 func authText(level string) string {
@@ -76,11 +80,11 @@ func authText(level string) string {
 	case "none":
 		return "无需签名"
 	case "user":
-		return "用户 / 服务账号 / root"
+		return "用户"
 	case "service":
-		return "服务账号 / root"
+		return "服务账号 / 平台管理员"
 	case "root":
-		return "root"
+		return "平台管理员"
 	}
 	return level
 }

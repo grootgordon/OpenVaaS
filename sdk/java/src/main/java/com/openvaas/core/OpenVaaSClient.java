@@ -65,7 +65,7 @@ public class OpenVaaSClient {
         this.http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     }
 
-    private static String envOr(String name, String fallback) {
+    protected static String envOr(String name, String fallback) {
         String v = System.getenv(name);
         return v == null || v.isEmpty() ? fallback : v;
     }

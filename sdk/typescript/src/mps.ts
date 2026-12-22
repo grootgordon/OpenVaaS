@@ -50,11 +50,6 @@ export class MpsClient extends CoreClient {
     return this.call<T.CancelJobResponse>("CancelJob", req as unknown as Record<string, unknown>, INDEXED.CancelJob);
   }
 
-  /** Registers a platform bucket for a user. Only the platform administrator and service accounts may call this. */
-  async createBucket(req: T.CreateBucketRequest): Promise<T.CreateBucketResponse> {
-    return this.call<T.CreateBucketResponse>("CreateBucket", req as unknown as Record<string, unknown>, INDEXED.CreateBucket);
-  }
-
   /** Deactivates a media workflow. */
   async deactivateMediaWorkflow(req: T.DeactivateMediaWorkflowRequest): Promise<T.DeactivateMediaWorkflowResponse> {
     return this.call<T.DeactivateMediaWorkflowResponse>("DeactivateMediaWorkflow", req as unknown as Record<string, unknown>, INDEXED.DeactivateMediaWorkflow);

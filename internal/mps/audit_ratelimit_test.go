@@ -23,7 +23,7 @@ func TestRateLimitThrottling(t *testing.T) {
 	e := newTunedMPS(t, func(c *Config) {
 		c.RateLimit.User = ratelimit.Limit{QPS: 1, Burst: 2}
 	})
-	svc := e.serviceClient()
+	svc := e.newServiceClient(t)
 
 	// Two calls pass, the third is throttled with 429 and a Retry-After.
 	e.do(t, e.client, "ListBuckets", nil)
@@ -167,10 +167,17 @@ func TestOperationLogs(t *testing.T) {
 	if total := rootAll["Total"].(float64); total < 4 {
 		t.Errorf("root Total = %v", total)
 	}
-	rootOne := e.do(t, e.root, "DescribeOperationLogs", map[string]any{"TenantId": e.tenant, "PageSize": 100})
-	for _, l := range rootOne["OperationLogs"].([]any) {
-		if l.(map[string]any)["UserId"].(float64) != float64(e.tenant) {
-			t.Errorf("root with TenantId sees %v", l)
+	for _, param := range []string{"UserId", "TenantId"} {
+		rootOne := e.do(t, e.root, "DescribeOperationLogs", map[string]any{param: e.tenant, "PageSize": 100})
+		for _, l := range rootOne["OperationLogs"].([]any) {
+			if l.(map[string]any)["UserId"].(float64) != float64(e.tenant) {
+				t.Errorf("root with %s sees %v", param, l)
+			}
+		}
+	}
+	for _, params := range []map[string]any{{"UserId": ""}, {"TenantId": 0}, {"UserId": e.tenant, "TenantId": otherID}} {
+		if err := e.doErr(t, e.root, "DescribeOperationLogs", params); !openapi.IsCode(err, "InvalidParameter") {
+			t.Errorf("invalid audit filter %v = %v", params, err)
 		}
 	}
 	// A regular tenant cannot ask for another tenant's logs: TenantId is

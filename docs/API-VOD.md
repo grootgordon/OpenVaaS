@@ -1,9 +1,11 @@
 # OpenVOD OpenAPI（openvod）
 
-OpenVOD 是点播控制面：媒资、上传、转码编排（通过 MPS 的 OpenAPI）、截图、播放鉴权、CDN 域名控制面、多租户。
+OpenVOD 是点播控制面：媒资、上传、转码编排（通过 MPS 的 OpenAPI）、截图、播放鉴权、CDN 域名控制面。
 API 版本 `2017-03-21`，动作命名与参数风格对齐阿里云 VOD。全部动作见 [API-ACTIONS.md](API-ACTIONS.md)。
 
-签名、参数风格、错误格式与 [MPS](API-MPS.md#协议与签名) 完全相同（阿里云 V1 签名）。服务账号与 root 必须传 `TenantId`。
+签名、参数风格、错误格式与 [MPS](API-MPS.md#协议与签名) 完全相同（阿里云 V1 签名）。使用与 MPS 相同的账号 AK/SK 签名，业务请求无需用户 ID。VOD 在服务端完成后续的 MPS 调用。
+
+[四种语言的 SDK](SDK.md) 已提供 [上传、视频查询与播放方法](API-VOD-REFERENCE.md)，其余动作可按本文直接调用。
 
 - [上传](#上传)
 - [媒资](#媒资)
@@ -143,7 +145,7 @@ VOD 的转码模板组会同步映射为 MPS 的转码模板（`MpsTemplateId`�
 `Video` / `Audio` 字段与 [MPS 转码模板](API-MPS.md#转码模板) 相同。`EncryptConfig.EncryptType: HLS` 表示
 HLS AES-128 标准加密（每个视频生成独立密钥，密钥文件随播放列表存放在同一目录，通过 CDN 鉴权访问）。
 
-每个租户开通时自动创建默认模板组 `standard`（LD 640×360 / SD 1280×720 / HD 1920×1080 三档 HLS）。
+每个账号开通时自动创建默认模板组 `standard`（LD 640×360 / SD 1280×720 / HD 1920×1080 三档 HLS）。
 
 ### 水印
 
@@ -210,13 +212,13 @@ HLS AES-128 标准加密（每个视频生成独立密钥，密钥文件随播�
 
 - 多码率 HLS：每个档位一条记录，`PlayURL` 指向变体播放列表，`MasterPlayURL` 指向主播放列表（播放器做自适应码率）。
 - 尚未转码且源文件可直接播放（mp4 / mov / webm / flv / m3u8 / mkv）时，返回一条 `Definition: Source` 的记录。
-- `PlayDomain` 不传时使用租户的第一个可用域名（优先自动开通的 `play-<uid>.<cname_suffix>`）。
+- `PlayDomain` 不传时使用账号的第一个可用域名（优先自动开通的 `play-<uid>.<cname_suffix>`）。
 - `AuthTimeout` 控制签名有效期，默认 3600 秒。
 
 ### PlayAuth 与播放器
 
 `PlayAuth` 解码后是 `{"VideoMeta":{…},"PlayDomainList":[…],"PlayKey":"<ts>-<rand>-<uid>-<md5>","VideoId":"…"}`，
-用租户播放密钥签名，默认 1 小时、最长 24 小时。播放器无需 AccessKey 即可换取播放信息：
+用账号播放密钥签名，默认 1 小时、最长 24 小时。播放器无需 AccessKey 即可换取播放信息：
 
 ```
 GET /api/playinfo?playauth=<PlayAuth>
@@ -234,7 +236,7 @@ GET /api/playinfo?playauth=<PlayAuth>
 | b | `md5(path + ts + rand + uid + key)` |
 | c | 同 a，`ts` 为十六进制 |
 
-`path` 为 URL 路径（不含查询串），`key` 为租户播放密钥（或 `url_auth` 里自定义的 `key`），`uid` 为租户 ID。
+`path` 为 URL 路径（不含查询串），`key` 为账号播放密钥（或 `url_auth` 里自定义的 `key`），`uid` 为账号 ID。
 `ts + Timeout` 之后过期。
 
 **HLS 作用域**：边缘节点返回 `.m3u8` 时会改写其中每个相对 URI（分片、变体播放列表、`#EXT-X-KEY` 的 URI），
@@ -291,7 +293,7 @@ X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云
 | `DescribeVodDomainUsageData` | `DomainName`、`StartTime`、`EndTime` |
 
 域名添加后得到 `Cname`（`<域名>.<cname_suffix>`），把域名 CNAME 到该地址（或在本地写入 hosts）即可由边缘节点按 Host 路由。
-`oss` 源站回源到租户的对象桶，`self` 回源到 `OriginAddress`。
+`oss` 源站回源到账号的对象桶，`self` 回源到 `OriginAddress`。
 
 `Functions` 的格式：
 
@@ -302,7 +304,7 @@ X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云
 | functionName | argValue | 说明 |
 |---|---|---|
 | `cache_expired` | `[{"type":"suffix","content":"ts","ttl":2592000},{"type":"path","content":"/video/","ttl":3600},{"type":"all","content":"","ttl":86400}]` | 按后缀 / 路径前缀 / 默认，首条命中生效；`ttl` 为 0 不缓存 |
-| `url_auth` | `{"type":"a","key":"","ttl":3600}` | `key` 为空时使用租户播放密钥 |
+| `url_auth` | `{"type":"a","key":"","ttl":3600}` | `key` 为空时使用账号播放密钥 |
 | `referer_white_list` / `referer_black_list` | `{"allow_empty":"true","refer_list":["*.example.com"]}` | 支持 `*` 通配 |
 | `ignore_query_string` | `on` / `off` | 缓存键是否忽略查询串 |
 | `cors` | `on` / `off` | 浏览器跨域播放 |
@@ -322,7 +324,7 @@ X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云
 
 | 动作 | 参数 | 说明 |
 |---|---|---|
-| `DescribeVodPlayerAccessKey` | | 返回租户播放密钥（URL 鉴权与 PlayAuth 使用） |
+| `DescribeVodPlayerAccessKey` | | 返回账号播放密钥（URL 鉴权与 PlayAuth 使用） |
 | `SetVodPlayerAccessKey` | `AccessKey`（16–128 字符） | 轮换播放密钥 |
 | `DescribeVodUsageData` | `StartTime`、`EndTime` | 按天返回 `StorageBytes`、`TranscodeSeconds`、`CDNTrafficBytes`、`CDNRequests` |
 
@@ -347,7 +349,7 @@ X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云
 ## 用户与访问密钥
 
 与 [MPS](API-MPS.md#用户与访问密钥) 相同（`CreateUser`、`GetUser`、`ListUsers`、`UpdateUser`、`DeleteUser`、
-`CreateAccessKey`、`ListAccessKeys`、`UpdateAccessKey`、`DeleteAccessKey`）。VOD 在 `CreateUser` 时自动为新租户开通：
+`CreateAccessKey`、`ListAccessKeys`、`UpdateAccessKey`、`DeleteAccessKey`）。VOD 在 `CreateUser` 时自动为新账号开通：
 对象桶、MPS 回调流水线、默认播放域名、默认转码模板组。
 
 ---
@@ -364,7 +366,7 @@ X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云
 | 截图 / 雪碧图 | `video/<videoId>/snapshot/<jobId>-00001.jpg` / `video/<videoId>/snapshot/sprite-<jobId>.jpg` |
 | 图片 / 辅助文件 | `image/<imageId>.<ext>` / `attached/<fileId>.<ext>` |
 
-每个租户一个桶（`ovod-<userId>`），桶内路径即 CDN 路径。
+每个账号一个桶（`ovod-<userId>`），桶内路径即 CDN 路径。
 
 ---
 
@@ -374,7 +376,7 @@ X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云
 
 | Code | HTTP | 含义 |
 |---|---|---|
-| `InvalidVideo.NotFound` / `InvalidImageId.NotFound` / `InvalidFileId.NotFound` | 404 | 媒资不存在或不属于当前租户 |
+| `InvalidVideo.NotFound` / `InvalidImageId.NotFound` / `InvalidFileId.NotFound` | 404 | 媒资不存在或不属于当前账号 |
 | `InvalidVideo.Status` | 409 | 视频尚未上传完成，或工作流未激活 |
 | `InvalidCategoryId.NotFound` / `InvalidCategory.NotEmpty` | 404 / 409 | 分类不存在 / 非空 |
 | `InvalidTranscodeTemplateGroupId.NotFound` / `InvalidWatermarkId.NotFound` | 404 | 模板或水印不存在 |

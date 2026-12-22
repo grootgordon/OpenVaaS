@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"time"
 
@@ -17,8 +18,7 @@ import (
 const MPSVersion = "2014-06-18"
 
 // MPSConfig configures the connection to the MPS service. VOD authenticates
-// with a trusted service account and acts on behalf of its tenants by
-// passing TenantId on every call.
+// with a service account and signs requests with the delegated tenant's ID.
 type MPSConfig struct {
 	Endpoint        string `yaml:"endpoint"`
 	AccessKeyID     string `yaml:"access_key_id"`
@@ -98,10 +98,15 @@ type mpsJob struct {
 	Analysis  json.RawMessage   `json:"Analysis"`
 }
 
-// MPSClient is the typed client VOD uses to drive MPS.
+// MPSClient holds the shared transport and service credentials for MPS.
 type MPSClient struct {
 	api    *openapi.Client
 	logger *slog.Logger
+}
+
+type mpsUserClient struct {
+	api    *openapi.Client
+	userID int64
 }
 
 func NewMPSClient(cfg MPSConfig, logger *slog.Logger) *MPSClient {
@@ -115,11 +120,22 @@ func NewMPSClient(cfg MPSConfig, logger *slog.Logger) *MPSClient {
 	return &MPSClient{api: c, logger: logger}
 }
 
-func (m *MPSClient) call(ctx context.Context, action string, params map[string]any, out any) error {
-	if params == nil {
-		params = map[string]any{}
+// ForUser returns a client view bound to the user on whose behalf VOD acts.
+func (m *MPSClient) ForUser(userID int64) mpsUserClient {
+	return mpsUserClient{api: m.api, userID: userID}
+}
+
+func (m mpsUserClient) call(ctx context.Context, action string, params map[string]any, out any) error {
+	if m.userID == 0 {
+		return openapi.MissingParameter("TenantId")
 	}
-	if err := m.api.DoInto(ctx, action, params, out); err != nil {
+	if m.userID < 0 {
+		return openapi.InvalidParameter("TenantId must be a positive integer")
+	}
+	signedParams := make(map[string]any, len(params)+1)
+	maps.Copy(signedParams, params)
+	signedParams["TenantId"] = m.userID
+	if err := m.api.DoInto(ctx, action, signedParams, out); err != nil {
 		var e *openapi.Error
 		if errors.As(err, &e) {
 			status := e.HTTPStatus
@@ -134,20 +150,20 @@ func (m *MPSClient) call(ctx context.Context, action string, params map[string]a
 }
 
 // CreateBucket registers a bucket for a tenant in MPS.
-func (m *MPSClient) CreateBucket(ctx context.Context, tenantID int64, bucket, store string) error {
-	return m.call(ctx, "CreateBucket", map[string]any{"TenantId": tenantID, "Bucket": bucket, "Store": store}, nil)
+func (m mpsUserClient) CreateBucket(ctx context.Context, bucket, store string) error {
+	return m.call(ctx, "CreateBucket", map[string]any{"Bucket": bucket, "Store": store}, nil)
 }
 
 // EnsurePipeline returns the id of the tenant's callback pipeline, creating
 // it when it does not exist yet.
-func (m *MPSClient) EnsurePipeline(ctx context.Context, tenantID int64, name, url, secret string, events []string) (int64, error) {
+func (m mpsUserClient) EnsurePipeline(ctx context.Context, name, url, secret string, events []string) (int64, error) {
 	var created struct {
 		Pipeline struct {
 			PipelineID string `json:"PipelineId"`
 		} `json:"Pipeline"`
 	}
 	err := m.call(ctx, "AddPipeline", map[string]any{
-		"TenantId": tenantID, "Name": name, "State": "Active",
+		"Name": name, "State": "Active",
 		"NotifyConfig": map[string]any{"Type": "Webhook", "URL": url, "Secret": secret, "Events": events},
 	}, &created)
 	if err == nil {
@@ -165,7 +181,7 @@ func (m *MPSClient) EnsurePipeline(ctx context.Context, tenantID int64, name, ur
 			PipelineID string `json:"PipelineId"`
 		} `json:"PipelineList"`
 	}
-	if err := m.call(ctx, "SearchPipeline", map[string]any{"TenantId": tenantID, "Name": name}, &found); err != nil {
+	if err := m.call(ctx, "SearchPipeline", map[string]any{"Name": name}, &found); err != nil {
 		return 0, err
 	}
 	for _, p := range found.PipelineList {
@@ -178,14 +194,14 @@ func (m *MPSClient) EnsurePipeline(ctx context.Context, tenantID int64, name, ur
 }
 
 // AddTranscodeTemplate mirrors a VOD template into MPS.
-func (m *MPSClient) AddTranscodeTemplate(ctx context.Context, tenantID int64, name string, tpl ffmpeg.TranscodeTemplate) (int64, error) {
+func (m mpsUserClient) AddTranscodeTemplate(ctx context.Context, name string, tpl ffmpeg.TranscodeTemplate) (int64, error) {
 	var out struct {
 		TranscodeTemplate struct {
 			TranscodeTemplateID string `json:"TranscodeTemplateId"`
 		} `json:"TranscodeTemplate"`
 	}
 	err := m.call(ctx, "AddTranscodeTemplate", map[string]any{
-		"TenantId": tenantID, "Name": name, "Container": tpl.Container, "Video": tpl.Video, "Audio": tpl.Audio,
+		"Name": name, "Container": tpl.Container, "Video": tpl.Video, "Audio": tpl.Audio,
 		"TransConfig": tpl.TransConfig, "MuxConfig": tpl.MuxConfig,
 	}, &out)
 	if err != nil {
@@ -198,26 +214,25 @@ func (m *MPSClient) AddTranscodeTemplate(ctx context.Context, tenantID int64, na
 	return id, nil
 }
 
-func (m *MPSClient) UpdateTranscodeTemplate(ctx context.Context, tenantID, id int64, name string, tpl ffmpeg.TranscodeTemplate) error {
+func (m mpsUserClient) UpdateTranscodeTemplate(ctx context.Context, id int64, name string, tpl ffmpeg.TranscodeTemplate) error {
 	return m.call(ctx, "UpdateTranscodeTemplate", map[string]any{
-		"TenantId": tenantID, "TranscodeTemplateId": id, "Name": name, "Container": tpl.Container,
+		"TranscodeTemplateId": id, "Name": name, "Container": tpl.Container,
 		"Video": tpl.Video, "Audio": tpl.Audio, "TransConfig": tpl.TransConfig, "MuxConfig": tpl.MuxConfig,
 	}, nil)
 }
 
-func (m *MPSClient) DeleteTranscodeTemplate(ctx context.Context, tenantID, id int64) error {
-	return m.call(ctx, "DeleteTranscodeTemplate", map[string]any{"TenantId": tenantID, "TranscodeTemplateId": id}, nil)
+func (m mpsUserClient) DeleteTranscodeTemplate(ctx context.Context, id int64) error {
+	return m.call(ctx, "DeleteTranscodeTemplate", map[string]any{"TranscodeTemplateId": id}, nil)
 }
 
 // SubmitTranscode submits a transcode job and returns its id.
-func (m *MPSClient) SubmitTranscode(ctx context.Context, tenantID int64, bucket, object string, outputs []map[string]any, pipelineID int64, userData string) (string, error) {
+func (m mpsUserClient) SubmitTranscode(ctx context.Context, bucket, object string, outputs []map[string]any, pipelineID int64, userData string) (string, error) {
 	var out struct {
 		JobList []struct {
 			JobID string `json:"JobId"`
 		} `json:"JobList"`
 	}
 	err := m.call(ctx, "SubmitJobs", map[string]any{
-		"TenantId":     tenantID,
 		"Input":        map[string]any{"Bucket": bucket, "Object": object},
 		"Outputs":      outputs,
 		"OutputBucket": bucket,
@@ -234,15 +249,16 @@ func (m *MPSClient) SubmitTranscode(ctx context.Context, tenantID int64, bucket,
 }
 
 // SubmitMediaInfo submits a probe job.
-func (m *MPSClient) SubmitMediaInfo(ctx context.Context, tenantID int64, bucket, object string, pipelineID int64, userData string) (string, error) {
+func (m mpsUserClient) SubmitMediaInfo(ctx context.Context, bucket, object string, pipelineID int64, userData string) (string, error) {
 	var out struct {
 		Job struct {
 			JobID string `json:"JobId"`
 		} `json:"Job"`
 	}
 	err := m.call(ctx, "SubmitMediaInfoJob", map[string]any{
-		"TenantId": tenantID, "Input": map[string]any{"Bucket": bucket, "Object": object},
-		"PipelineId": pipelineID, "UserData": userData,
+		"Input":      map[string]any{"Bucket": bucket, "Object": object},
+		"PipelineId": pipelineID,
+		"UserData":   userData,
 	}, &out)
 	if err != nil {
 		return "", err
@@ -251,15 +267,18 @@ func (m *MPSClient) SubmitMediaInfo(ctx context.Context, tenantID int64, bucket,
 }
 
 // SubmitSnapshot submits a snapshot or sprite job.
-func (m *MPSClient) SubmitSnapshot(ctx context.Context, tenantID int64, bucket, object string, cfg map[string]any, pipelineID int64, userData string) (string, error) {
+func (m mpsUserClient) SubmitSnapshot(ctx context.Context, bucket, object string, cfg map[string]any, pipelineID int64, userData string) (string, error) {
 	var out struct {
 		Job struct {
 			JobID string `json:"JobId"`
 		} `json:"Job"`
 	}
 	err := m.call(ctx, "SubmitSnapshotJob", map[string]any{
-		"TenantId": tenantID, "Input": map[string]any{"Bucket": bucket, "Object": object},
-		"SnapshotConfig": cfg, "OutputBucket": bucket, "PipelineId": pipelineID, "UserData": userData,
+		"Input":          map[string]any{"Bucket": bucket, "Object": object},
+		"SnapshotConfig": cfg,
+		"OutputBucket":   bucket,
+		"PipelineId":     pipelineID,
+		"UserData":       userData,
 	}, &out)
 	if err != nil {
 		return "", err
@@ -268,24 +287,15 @@ func (m *MPSClient) SubmitSnapshot(ctx context.Context, tenantID int64, bucket, 
 }
 
 // QueryJobs returns the jobs with the given ids (missing ids are skipped).
-func (m *MPSClient) QueryJobs(ctx context.Context, tenantID int64, jobIDs []string) ([]mpsJob, error) {
+func (m mpsUserClient) QueryJobs(ctx context.Context, jobIDs []string) ([]mpsJob, error) {
 	if len(jobIDs) == 0 {
 		return nil, nil
 	}
 	var out struct {
 		JobList []mpsJob `json:"JobList"`
 	}
-	if err := m.call(ctx, "QueryJobList", map[string]any{"TenantId": tenantID, "JobIds": jobIDs}, &out); err != nil {
+	if err := m.call(ctx, "QueryJobList", map[string]any{"JobIds": jobIDs}, &out); err != nil {
 		return nil, err
 	}
 	return out.JobList, nil
-}
-
-func (m *MPSClient) CancelJob(ctx context.Context, tenantID int64, jobID string) error {
-	return m.call(ctx, "CancelJob", map[string]any{"TenantId": tenantID, "JobId": jobID}, nil)
-}
-
-// Ping verifies that MPS is reachable and the credentials work.
-func (m *MPSClient) Ping(ctx context.Context) error {
-	return m.call(ctx, "ListBuckets", map[string]any{"TenantId": 1}, nil)
 }

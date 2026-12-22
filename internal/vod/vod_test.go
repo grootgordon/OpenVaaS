@@ -126,7 +126,7 @@ func newTestVOD(t *testing.T) *vodEnv {
 		baseURL:   "http://" + ln.Addr().String(),
 		client:    openapi.NewClient("http://"+ln.Addr().String(), demoAK, demoSK, APIVersion),
 		root:      openapi.NewClient("http://"+ln.Addr().String(), rootAK, rootSK, APIVersion),
-		mpsClient: openapi.NewClient(mpsHTTP.URL, "openmps-service", "openmps-service-secret", mps.APIVersion),
+		mpsClient: openapi.NewClient(mpsHTTP.URL, demoAK, demoSK, mps.APIVersion),
 		store:     srv.stores.Default(),
 		dir:       dir,
 		cancel:    cancel,
@@ -149,6 +149,66 @@ func (e *vodEnv) doErr(t *testing.T, c *openapi.Client, action string, params ma
 		t.Fatalf("%s: expected an error", action)
 	}
 	return err
+}
+
+func TestVODDelegatedUserScope(t *testing.T) {
+	e := newTestVOD(t)
+	service := e.do(t, e.root, "CreateUser", map[string]any{"UserName": "delegate-service", "Role": "service"})
+	if service["ProvisioningWarning"] != nil {
+		t.Fatalf("service account provisioning warning: %v", service["ProvisioningWarning"])
+	}
+	serviceID := int64(obj(service["User"])["UserId"].(float64))
+	if _, err := e.srv.store.GetSettings(context.Background(), serviceID); !openapi.IsCode(err, "EntityNotExists.User") {
+		t.Fatalf("VOD initialized settings for a service account: %v", err)
+	}
+	key := obj(service["AccessKey"])
+	delegate := openapi.NewClient(e.baseURL, str(key["AccessKeyId"]), str(key["AccessKeySecret"]), APIVersion)
+	vod := openapi.NewClient(e.baseURL, e.srv.cfg.MPS.AccessKeyID, e.srv.cfg.MPS.AccessKeySecret, APIVersion)
+
+	e.do(t, delegate, "ListVideos", map[string]any{"TenantId": 1001})
+	e.do(t, e.root, "ListVideos", map[string]any{"UserId": 1001})
+	e.do(t, e.root, "ListVideos", map[string]any{"TenantId": 1001})
+	if err := e.doErr(t, vod, "ListVideos", map[string]any{"TenantId": 1001}); !openapi.IsCode(err, "Forbidden") {
+		t.Errorf("VOD's MPS key can delegate against VOD: %v", err)
+	}
+	if err := e.doErr(t, delegate, "ListAccessKeys", map[string]any{"TenantId": 1001}); !openapi.IsCode(err, "Forbidden") {
+		t.Errorf("service account can list a user's keys: %v", err)
+	}
+	for _, tc := range []struct {
+		client *openapi.Client
+		params map[string]any
+		code   string
+	}{
+		{delegate, nil, "MissingParameter"},
+		{delegate, map[string]any{"TenantId": ""}, "InvalidParameter"},
+		{delegate, map[string]any{"TenantId": 999999999}, "EntityNotExists.User"},
+		{e.root, map[string]any{"UserId": 1001, "TenantId": 999999999}, "InvalidParameter"},
+	} {
+		if err := e.doErr(t, tc.client, "ListVideos", tc.params); !openapi.IsCode(err, tc.code) {
+			t.Errorf("ListVideos with %v = %v, want %s", tc.params, err, tc.code)
+		}
+	}
+
+	vodServiceID, err := e.srv.ident.AccessKeyOwner(context.Background(), e.srv.cfg.MPS.AccessKeyID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rotated := obj(e.do(t, e.root, "CreateAccessKey", map[string]any{"UserId": vodServiceID})["AccessKey"])
+	rotatedClient := openapi.NewClient(e.baseURL, str(rotated["AccessKeyId"]), str(rotated["AccessKeySecret"]), APIVersion)
+	if err := e.doErr(t, rotatedClient, "ListVideos", map[string]any{"TenantId": 1001}); !openapi.IsCode(err, "Forbidden") {
+		t.Errorf("VOD service account with a new key can call VOD: %v", err)
+	}
+
+	e.do(t, e.root, "UpdateUser", map[string]any{"UserId": 1001, "Status": "Disabled"})
+	if err := e.doErr(t, delegate, "ListVideos", map[string]any{"TenantId": 1001}); !openapi.IsCode(err, "Forbidden.UserAccountDisabled") {
+		t.Errorf("delegate can list videos for a disabled user: %v", err)
+	}
+	e.do(t, e.root, "UpdateUser", map[string]any{"UserId": 1001, "Status": "Active"})
+	e.do(t, e.root, "DeleteAccessKey", map[string]any{"UserId": vodServiceID, "TargetAccessKeyId": e.srv.cfg.MPS.AccessKeyID})
+	if err := e.doErr(t, rotatedClient, "ListVideos", map[string]any{"TenantId": 1001}); !openapi.IsCode(err, "Forbidden") {
+		t.Errorf("removing the configured key let the VOD service account bypass the policy: %v", err)
+	}
+	e.do(t, e.client, "ListVideos", nil)
 }
 
 func (e *vodEnv) wait(t *testing.T, what string, timeout time.Duration, fn func() bool) {
@@ -284,7 +344,7 @@ func TestVODEndToEnd(t *testing.T) {
 			}
 		}
 		// The mirrored templates exist in MPS for this tenant.
-		mpsTpls := arr(e.do(t, e.mpsClient, "ListTranscodeTemplate", map[string]any{"TenantId": 1001})["TranscodeTemplateList"])
+		mpsTpls := arr(e.do(t, e.mpsClient, "ListTranscodeTemplate", nil)["TranscodeTemplateList"])
 		if len(mpsTpls) != 3 {
 			t.Errorf("expected 3 mirrored MPS templates, got %d", len(mpsTpls))
 		}

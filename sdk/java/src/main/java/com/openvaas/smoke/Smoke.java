@@ -9,6 +9,9 @@ import com.openvaas.mps.MpsClient;
 import com.openvaas.mps.NotifyConfig;
 import com.openvaas.mps.PipelineInfo;
 import com.openvaas.mps.SubmitMediaInfoJobRequest;
+import com.openvaas.vod.CreateUploadVideoRequest;
+import com.openvaas.vod.GetVideoInfoRequest;
+import com.openvaas.vod.VodClient;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -34,6 +37,13 @@ public final class Smoke {
     private static String delivered;
 
     public static void main(String[] args) throws Exception {
+        if (!envOr("OPENVAAS_VOD_ENDPOINT", "").isEmpty()) {
+            VodClient vod = new VodClient();
+            String id = vod.createUploadVideo(new CreateUploadVideoRequest().fileName("java.mp4")).VideoId;
+            if (id.isEmpty() || !id.equals(vod.getVideoInfo(new GetVideoInfoRequest().videoId(id)).Video.VideoId)) {
+                throw new AssertionError("VOD video ID mismatch");
+            }
+        }
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/callback", exchange -> {
             byte[] body = exchange.getRequestBody().readAllBytes();

@@ -1,38 +1,22 @@
 # MPS 接口参考（生成）
 
 > 本文件由 `go run ./cmd/openvaas-apidoc -write` 从 Go 契约类型生成，请勿手改。
-> 接入流程与示例见 [API-MPS.md](API-MPS.md)。
+> 完整接入流程与示例见 [API-MPS.md](API-MPS.md)。
 
 - 服务：MPS，版本 `2014-06-18`
 - 协议：HTTP POST（表单参数）或 GET（查询串），V1 签名；对象与数组参数可写成扁平字段（`Input.Bucket`、`Outputs.1.OutputObject`）或 JSON 字符串
 - 时间：`yyyy-MM-ddTHH:mm:ssZ`（UTC）；资源 ID 是字符串，`PipelineId` 与模板 ID 入参同时接受数字
-- 公共参数：`Action`、`Version`、`AccessKeyId`、`Signature`、`SignatureNonce`、`Timestamp` 等；服务账号与 root 另传 `TenantId`
+- 公共参数包括 `Action`、`Version`、`AccessKeyId`、`Signature`、`SignatureNonce` 和 `Timestamp`。使用用户访问密钥签名，请求在该用户账号下执行。
 
 ## 动作
 
 ### Buckets
 
-#### CreateBucket
-
-Registers a platform bucket for a user. Only the platform administrator and service accounts may call this.
-
-身份：服务账号 / root
-
-| 参数 | 类型 | 必填 | 说明 |
-|---|---|---|---|
-| `Bucket` | string | 是 | Bucket is the bucket name; it is unique within the tenant. |
-| `Store` | string | 否 | Store is the platform storage instance; the default instance when omitted. |
-
-| 返回字段 | 类型 | 说明 |
-|---|---|---|
-| `RequestId` | string | 请求 ID，同时在 `X-Request-Id` 响应头里 |
-| `Bucket` | Bucket |  |
-
 #### DeleteBucket
 
 Unregisters a bucket. Objects in the bucket are not deleted.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -47,7 +31,7 @@ Unregisters a bucket. Objects in the bucket are not deleted.
 
 Disables a bucket: jobs can no longer reference it.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -62,7 +46,7 @@ Disables a bucket: jobs can no longer reference it.
 
 Enables a bucket again.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -77,7 +61,7 @@ Enables a bucket again.
 
 Lists the buckets of the user.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 无参数。
 
@@ -90,15 +74,15 @@ Lists the buckets of the user.
 
 Registers a bucket in the user's own S3 compatible storage. The endpoint must be in the platform allowlist; the credentials are stored encrypted and probed (write, read, list, delete) before the bucket is accepted.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `Bucket` | string | 是 | Bucket is the bucket name; it is unique within the tenant. |
+| `Bucket` | string | 是 | Bucket is the bucket name. It is unique within the user's account. |
 | `Endpoint` | string | 是 | Endpoint is the S3 compatible endpoint (host or host:port). It must be in the platform's allowlist. |
 | `Region` | string | 否 | Region is the storage region; the endpoint's default when omitted. |
-| `AccessKey` | string | 是 | AccessKey is the access key id of the tenant's storage. |
-| `SecretKey` | string | 是 | SecretKey is the secret of the tenant's storage. It is stored encrypted and never returned. |
+| `AccessKey` | string | 是 | AccessKey is the access key id of the user's storage. |
+| `SecretKey` | string | 是 | SecretKey is the secret of the user's storage. It is stored encrypted and never returned. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -109,7 +93,7 @@ Registers a bucket in the user's own S3 compatible storage. The endpoint must be
 
 Replaces the credentials of a bucket in the user's own storage; the new credentials are probed before they are stored.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -126,7 +110,7 @@ Replaces the credentials of a bucket in the user's own storage; the new credenti
 
 Runs the compatibility probe of a bucket again and records the result.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -143,7 +127,7 @@ Runs the compatibility probe of a bucket again and records the result.
 
 Cancels a job.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -159,7 +143,7 @@ Cancels a job.
 
 Lists jobs of the user (newest first).
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -171,7 +155,7 @@ Lists jobs of the user (newest first).
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
 | `RequestId` | string | 请求 ID，同时在 `X-Request-Id` 响应头里 |
-| `JobList` | Job | null[] |  |
+| `JobList` | Job \| null[] |  |
 | `Total` | integer |  |
 | `PageNo` | integer |  |
 | `PageSize` | integer |  |
@@ -180,7 +164,7 @@ Lists jobs of the user (newest first).
 
 Queries one job.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -196,7 +180,7 @@ Queries one job.
 
 Queries jobs by id.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -212,7 +196,7 @@ Queries jobs by id.
 
 Submits a content analysis job (scenes, black frames, silence, loudness).
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -223,7 +207,7 @@ Submits a content analysis job (scenes, black frames, silence, loudness).
 | `AnalysisConfig.Black` | boolean | 是 |  |
 | `AnalysisConfig.Silence` | boolean | 是 |  |
 | `AnalysisConfig.Loudness` | boolean | 是 |  |
-| `PipelineId` | integer | string | 否 | PipelineID selects the pipeline; the tenant's default when omitted. |
+| `PipelineId` | integer \| string | 否 | PipelineID selects the pipeline. When omitted, it uses the user's default. |
 | `UserData` | string | 否 | UserData is returned unchanged in the job and in notifications. |
 | `ClientRequestId` | string | 否 | ClientRequestID makes the submission idempotent. |
 | `Priority` | integer | 否 | Priority orders jobs in the pipeline, 0 to 9. |
@@ -237,7 +221,7 @@ Submits a content analysis job (scenes, black frames, silence, loudness).
 
 Submits a transcode job with one or more outputs.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -247,7 +231,7 @@ Submits a transcode job with one or more outputs.
 | `Outputs` | Output[] | 是 | Outputs are the renditions to produce. Outputs that share one `OutputObject` ending in `.m3u8` form a multi-bitrate HLS group. |
 | `OutputBucket` | string | 否 | OutputBucket is the bucket the results are written to; the input bucket by default. |
 | `OutputLocation` | string | 否 | OutputLocation is a key prefix inside the output bucket. |
-| `PipelineId` | integer | string | 否 | PipelineID selects the pipeline (queue and notification policy); the tenant's default pipeline when omitted. |
+| `PipelineId` | integer \| string | 否 | PipelineID selects the pipeline (queue and notification policy); the user's default pipeline when omitted. |
 | `UserData` | string | 否 | UserData is returned unchanged in the job and in notifications. |
 | `ClientRequestId` | string | 否 | ClientRequestID makes the submission idempotent: a repeated value returns the job created first. |
 | `Priority` | integer | 否 | Priority orders jobs in the pipeline, 0 (lowest) to 9 (highest). |
@@ -261,14 +245,14 @@ Submits a transcode job with one or more outputs.
 
 Submits a media information job (ffprobe).
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `Input.Bucket` | string | 是 |  |
 | `Input.Location` | string | 否 |  |
 | `Input.Object` | string | 是 |  |
-| `PipelineId` | integer | string | 否 | PipelineID selects the pipeline; the tenant's default when omitted. |
+| `PipelineId` | integer \| string | 否 | PipelineID selects the pipeline. When omitted, it uses the user's default. |
 | `UserData` | string | 否 | UserData is returned unchanged in the job and in notifications. |
 | `ClientRequestId` | string | 否 | ClientRequestID makes the submission idempotent. |
 | `Priority` | integer | 否 | Priority orders jobs in the pipeline, 0 to 9. |
@@ -282,14 +266,14 @@ Submits a media information job (ffprobe).
 
 Submits a snapshot or sprite job.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `Input.Bucket` | string | 是 |  |
 | `Input.Location` | string | 否 |  |
 | `Input.Object` | string | 是 |  |
-| `SnapshotConfig.TemplateId` | integer | string | 否 |  |
+| `SnapshotConfig.TemplateId` | integer \| string | 否 |  |
 | `SnapshotConfig.Template` | string | 否 |  |
 | `SnapshotConfig.OutputObject` | string | 是 |  |
 | `SnapshotConfig.Type` | string | 否 |  |
@@ -305,7 +289,7 @@ Submits a snapshot or sprite job.
 | `SnapshotConfig.Cols` | integer | 否 |  |
 | `OutputBucket` | string | 否 | OutputBucket is the bucket the images are written to; the input bucket by default. |
 | `OutputLocation` | string | 否 | OutputLocation is a key prefix inside the output bucket. |
-| `PipelineId` | integer | string | 否 | PipelineID selects the pipeline; the tenant's default when omitted. |
+| `PipelineId` | integer \| string | 否 | PipelineID selects the pipeline. When omitted, it uses the user's default. |
 | `UserData` | string | 否 | UserData is returned unchanged in the job and in notifications. |
 | `ClientRequestId` | string | 否 | ClientRequestID makes the submission idempotent. |
 | `Priority` | integer | 否 | Priority orders jobs in the pipeline, 0 to 9. |
@@ -319,7 +303,7 @@ Submits a snapshot or sprite job.
 
 Submits a transcode job with a single output.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -327,7 +311,7 @@ Submits a transcode job with a single output.
 | `Input.Location` | string | 否 |  |
 | `Input.Object` | string | 是 |  |
 | `Output.OutputObject` | string | 是 |  |
-| `Output.TemplateId` | integer | string | 否 |  |
+| `Output.TemplateId` | integer \| string | 否 |  |
 | `Output.Template` | string | 否 | inline template JSON |
 | `Output.Variant` | string | 否 | variant directory name in multi-rendition HLS groups |
 | `Output.Watermarks` | Watermark[] | 否 |  |
@@ -355,7 +339,7 @@ Submits a transcode job with a single output.
 | `Output.Message` | string | 否 |  |
 | `OutputBucket` | string | 否 | OutputBucket is the bucket the result is written to; the input bucket by default. |
 | `OutputLocation` | string | 否 | OutputLocation is a key prefix inside the output bucket. |
-| `PipelineId` | integer | string | 否 | PipelineID selects the pipeline; the tenant's default when omitted. |
+| `PipelineId` | integer \| string | 否 | PipelineID selects the pipeline. When omitted, it uses the user's default. |
 | `UserData` | string | 否 | UserData is returned unchanged in the job and in notifications. |
 | `ClientRequestId` | string | 否 | ClientRequestID makes the submission idempotent. |
 | `Priority` | integer | 否 | Priority orders jobs in the pipeline, 0 to 9. |
@@ -371,7 +355,7 @@ Submits a transcode job with a single output.
 
 Lists the job completion notification records of the user (newest first).
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -392,7 +376,7 @@ Lists the job completion notification records of the user (newest first).
 
 Lists the workers that are online and their load.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 无参数。
 
@@ -406,11 +390,11 @@ Lists the workers that are online and their load.
 
 Queues a notification for another delivery.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `NotificationId` | integer | string | 是 | NotificationId is the record to send again. |
+| `NotificationId` | integer \| string | 是 | NotificationId is the record to send again. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -423,11 +407,11 @@ Queues a notification for another delivery.
 
 Creates a pipeline (job queue, concurrency quota and notification policy).
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `Name` | string | 是 | Name is the pipeline name; it is unique within the tenant. |
+| `Name` | string | 是 | Name is the pipeline name. It is unique within the user's account. |
 | `State` | string | 否 | State is Active (default) or Paused. |
 | `NotifyConfig.Type` | string | 否 | Type: Webhook \| None |
 | `NotifyConfig.URL` | string | 否 |  |
@@ -445,11 +429,11 @@ Creates a pipeline (job queue, concurrency quota and notification policy).
 
 Deletes a pipeline.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `PipelineId` | integer | string | 是 | PipelineId is the pipeline to delete. |
+| `PipelineId` | integer \| string | 是 | PipelineId is the pipeline to delete. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -460,7 +444,7 @@ Deletes a pipeline.
 
 Lists pipelines.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -479,7 +463,7 @@ Lists pipelines.
 
 Queries pipelines by id.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -494,7 +478,7 @@ Queries pipelines by id.
 
 Searches pipelines by name.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -514,11 +498,11 @@ Searches pipelines by name.
 
 Updates a pipeline.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `PipelineId` | integer | string | 是 | PipelineId is the pipeline to update. |
+| `PipelineId` | integer \| string | 是 | PipelineId is the pipeline to update. |
 | `Name` | string | 否 | Name is the new pipeline name. |
 | `State` | string | 否 | State is Active or Paused. |
 | `NotifyConfig.Type` | string | 否 | Type: Webhook \| None |
@@ -539,7 +523,7 @@ Updates a pipeline.
 
 Creates a snapshot template.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -577,7 +561,7 @@ Creates a snapshot template.
 
 Creates a transcode template.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -634,12 +618,12 @@ Creates a transcode template.
 
 Creates a watermark template.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `Name` | string | 是 | Name is the template name. |
-| `WatermarkConfig.TemplateId` | integer | string | 否 | TemplateID optionally references a stored watermark template. |
+| `WatermarkConfig.TemplateId` | integer \| string | 否 | TemplateID optionally references a stored watermark template. |
 | `WatermarkConfig.Type` | string | 否 | Type: Text \| Image |
 | `WatermarkConfig.Content` | string | 否 | Content: the text, or the object key of the image inside the job's bucket. |
 | `WatermarkConfig.Position` | string | 否 | TopLeft \| TopRight \| BottomLeft \| BottomRight \| Center |
@@ -663,11 +647,11 @@ Creates a watermark template.
 
 Deletes a snapshot template.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `SnapshotTemplateId` | integer | string | 是 | SnapshotTemplateId is the template to delete. |
+| `SnapshotTemplateId` | integer \| string | 是 | SnapshotTemplateId is the template to delete. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -678,11 +662,11 @@ Deletes a snapshot template.
 
 Deletes a transcode template.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `TranscodeTemplateId` | integer | string | 是 | TranscodeTemplateId is the template to delete. |
+| `TranscodeTemplateId` | integer \| string | 是 | TranscodeTemplateId is the template to delete. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -693,11 +677,11 @@ Deletes a transcode template.
 
 Deletes a watermark template.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `WatermarkTemplateId` | integer | string | 是 | WatermarkTemplateId is the template to delete. |
+| `WatermarkTemplateId` | integer \| string | 是 | WatermarkTemplateId is the template to delete. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -708,7 +692,7 @@ Deletes a watermark template.
 
 Lists snapshot templates.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -727,7 +711,7 @@ Lists snapshot templates.
 
 Lists transcode templates.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -746,7 +730,7 @@ Lists transcode templates.
 
 Lists watermark templates.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -765,7 +749,7 @@ Lists watermark templates.
 
 Queries snapshot templates by id.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -780,7 +764,7 @@ Queries snapshot templates by id.
 
 Queries transcode templates by id.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -795,7 +779,7 @@ Queries transcode templates by id.
 
 Queries watermark templates by id.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -810,11 +794,11 @@ Queries watermark templates by id.
 
 Updates a snapshot template.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `SnapshotTemplateId` | integer | string | 否 | SnapshotTemplateId is the template to update. |
+| `SnapshotTemplateId` | integer \| string | 否 | SnapshotTemplateId is the template to update. |
 | `Name` | string | 否 | Name is the new template name. |
 | `SnapshotConfig.Type` | string | 否 | Type: Normal \| Sprite |
 | `SnapshotConfig.Count` | integer | 否 | Count: number of snapshots (Normal). 0 means use Interval. |
@@ -849,11 +833,11 @@ Updates a snapshot template.
 
 Updates a transcode template.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `TranscodeTemplateId` | integer | string | 否 | TranscodeTemplateId is the template to update. |
+| `TranscodeTemplateId` | integer \| string | 否 | TranscodeTemplateId is the template to update. |
 | `Name` | string | 否 | Name is the new template name. |
 | `Container.Format` | string | 否 | Format: mp4 \| hls \| flv \| mkv \| webm \| mov \| ts \| mp3 \| m4a \| aac \| wav |
 | `Video.Codec` | string | 否 | Codec: H.264 \| H.265 \| VP9 \| VP8 \| AV1 \| MPEG4 \| Copy \| None |
@@ -907,13 +891,13 @@ Updates a transcode template.
 
 Updates a watermark template.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `WatermarkTemplateId` | integer | string | 否 | WatermarkTemplateId is the template to update. |
+| `WatermarkTemplateId` | integer \| string | 否 | WatermarkTemplateId is the template to update. |
 | `Name` | string | 否 | Name is the new template name. |
-| `WatermarkConfig.TemplateId` | integer | string | 否 | TemplateID optionally references a stored watermark template. |
+| `WatermarkConfig.TemplateId` | integer \| string | 否 | TemplateID optionally references a stored watermark template. |
 | `WatermarkConfig.Type` | string | 否 | Type: Text \| Image |
 | `WatermarkConfig.Content` | string | 否 | Content: the text, or the object key of the image inside the job's bucket. |
 | `WatermarkConfig.Position` | string | 否 | TopLeft \| TopRight \| BottomLeft \| BottomRight \| Center |
@@ -939,11 +923,11 @@ Updates a watermark template.
 
 Activates a media workflow.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `MediaWorkflowId` | integer | string | 是 | MediaWorkflowId is the workflow to activate. |
+| `MediaWorkflowId` | integer \| string | 是 | MediaWorkflowId is the workflow to activate. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -954,11 +938,11 @@ Activates a media workflow.
 
 Creates a media workflow (DAG of activities).
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `Name` | string | 是 | Name is the workflow name; it is unique within the tenant. |
+| `Name` | string | 是 | Name is the workflow name. It is unique within the user's account. |
 | `Topology.Activities` | map<string, Activity> | 否 |  |
 | `Topology.Dependencies` | map<string, string[]> | 否 |  |
 
@@ -971,11 +955,11 @@ Creates a media workflow (DAG of activities).
 
 Deactivates a media workflow.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `MediaWorkflowId` | integer | string | 是 | MediaWorkflowId is the workflow to deactivate. |
+| `MediaWorkflowId` | integer \| string | 是 | MediaWorkflowId is the workflow to deactivate. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -986,11 +970,11 @@ Deactivates a media workflow.
 
 Deletes a media workflow.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `MediaWorkflowId` | integer | string | 是 | MediaWorkflowId is the workflow to delete. |
+| `MediaWorkflowId` | integer \| string | 是 | MediaWorkflowId is the workflow to delete. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
@@ -1001,7 +985,7 @@ Deletes a media workflow.
 
 Lists media workflows.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -1020,18 +1004,18 @@ Lists media workflows.
 
 Lists workflow executions.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `MediaWorkflowId` | integer | string | 否 | MediaWorkflowId filters by workflow. |
+| `MediaWorkflowId` | integer \| string | 否 | MediaWorkflowId filters by workflow. |
 | `PageNo` | integer | 否 | PageNo is the page number, starting at 1. |
 | `PageSize` | integer | 否 | PageSize is the page size, 1 to 100. |
 
 | 返回字段 | 类型 | 说明 |
 |---|---|---|
 | `RequestId` | string | 请求 ID，同时在 `X-Request-Id` 响应头里 |
-| `MediaWorkflowExecutionList` | WorkflowExecution | null[] |  |
+| `MediaWorkflowExecutionList` | WorkflowExecution \| null[] |  |
 | `Total` | integer |  |
 | `PageNo` | integer |  |
 | `PageSize` | integer |  |
@@ -1040,7 +1024,7 @@ Lists workflow executions.
 
 Queries workflow executions by run id.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -1055,7 +1039,7 @@ Queries workflow executions by run id.
 
 Searches media workflows by name.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
@@ -1075,11 +1059,11 @@ Searches media workflows by name.
 
 Starts a workflow execution.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `MediaWorkflowId` | integer | string | 是 | MediaWorkflowId is the workflow to run. |
+| `MediaWorkflowId` | integer \| string | 是 | MediaWorkflowId is the workflow to run. |
 | `Input.Bucket` | string | 是 |  |
 | `Input.Location` | string | 否 |  |
 | `Input.Object` | string | 是 |  |
@@ -1096,11 +1080,11 @@ Starts a workflow execution.
 
 Updates a media workflow.
 
-身份：用户 / 服务账号 / root
+身份：用户
 
 | 参数 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `MediaWorkflowId` | integer | string | 是 | MediaWorkflowId is the workflow to update. |
+| `MediaWorkflowId` | integer \| string | 是 | MediaWorkflowId is the workflow to update. |
 | `Name` | string | 否 | Name is the new workflow name. |
 | `Topology.Activities` | map<string, Activity> | 否 |  |
 | `Topology.Dependencies` | map<string, string[]> | 否 |  |
@@ -1129,7 +1113,7 @@ Updates a media workflow.
 | `Scenes` | Scene[] | 否 |  |
 | `BlackSegments` | Segment[] | 否 |  |
 | `SilenceSegments` | Segment[] | 否 |  |
-| `Loudness` | Loudness | null | 否 |  |
+| `Loudness` | Loudness \| null | 否 |  |
 
 ### Audio
 
@@ -1325,7 +1309,7 @@ Updates a media workflow.
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `TemplateId` | integer | string | 否 | TemplateID optionally references a stored watermark template. |
+| `TemplateId` | integer \| string | 否 | TemplateID optionally references a stored watermark template. |
 | `Type` | string | 否 | Type: Text \| Image |
 | `Content` | string | 否 | Content: the text, or the object key of the image inside the job's bucket. |
 | `Position` | string | 否 | TopLeft \| TopRight \| BottomLeft \| BottomRight \| Center |
@@ -1355,8 +1339,8 @@ Updates a media workflow.
 | `State` | string | 是 |  |
 | `OutputBucket` | string | 否 |  |
 | `OutputObjects` | string[] | 否 |  |
-| `StartTime` | time | null | 否 |  |
-| `FinishTime` | time | null | 否 |  |
+| `StartTime` | time \| null | 否 |  |
+| `FinishTime` | time \| null | 否 |  |
 | `Code` | string | 否 |  |
 | `Message` | string | 否 |  |
 
@@ -1367,11 +1351,11 @@ Updates a media workflow.
 | `Bucket` | string | 是 |  |
 | `UserId` | integer | 否 |  |
 | `Kind` | string | 是 |  |
-| `Endpoint` | string | 否 | Endpoint, Region and AccessKeyID describe the tenant's own storage. The secret is never returned. |
+| `Endpoint` | string | 否 | Endpoint, Region and AccessKeyID describe the user's own storage. The secret is never returned. |
 | `Region` | string | 否 |  |
 | `AccessKeyId` | string | 否 |  |
 | `Status` | string | 是 |  |
-| `LastValidateTime` | time | null | 否 | LastValidatedAt is when the compatibility probe last succeeded. |
+| `LastValidateTime` | time \| null | 否 | LastValidatedAt is when the compatibility probe last succeeded. |
 | `CreateTime` | time | 是 |  |
 | `UpdateTime` | time | 是 |  |
 
@@ -1392,16 +1376,16 @@ Updates a media workflow.
 | `JobType` | string | 是 |  |
 | `State` | string | 是 |  |
 | `Input` | Input | 是 |  |
-| `Output` | Output | null | 否 |  |
+| `Output` | Output \| null | 否 |  |
 | `Outputs` | Output[] | 否 |  |
 | `OutputBucket` | string | 否 |  |
 | `OutputLocation` | string | 否 |  |
-| `SnapshotConfig` | SnapshotConfig | null | 否 |  |
-| `AnalysisConfig` | AnalysisConfig | null | 否 |  |
+| `SnapshotConfig` | SnapshotConfig \| null | 否 |  |
+| `AnalysisConfig` | AnalysisConfig \| null | 否 |  |
 | `Snapshots` | Snapshot[] | 否 |  |
-| `Sprite` | SpriteResult | null | 否 |  |
-| `MediaInfo` | MediaInfo | null | 否 |  |
-| `Analysis` | AnalysisResult | null | 否 |  |
+| `Sprite` | SpriteResult \| null | 否 |  |
+| `MediaInfo` | MediaInfo \| null | 否 |  |
+| `Analysis` | AnalysisResult \| null | 否 |  |
 | `Percent` | integer | 是 |  |
 | `Code` | string | 否 |  |
 | `Message` | string | 否 |  |
@@ -1412,8 +1396,8 @@ Updates a media workflow.
 | `WorkflowExecutionId` | string | 否 |  |
 | `WorkflowNodeId` | string | 否 |  |
 | `CreateTime` | time | 是 |  |
-| `StartTime` | time | null | 否 |  |
-| `FinishTime` | time | null | 否 |  |
+| `StartTime` | time \| null | 否 |  |
+| `FinishTime` | time \| null | 否 |  |
 | `FfmpegLog` | string | 否 | FfmpegLog is the tail of ffmpeg's output of the latest attempt; it is only filled when the caller asks for it (IncludeFfmpegLog). |
 
 ### MediaWorkflow
@@ -1437,7 +1421,7 @@ Updates a media workflow.
 | `Url` | string | 是 | Url is the callback address. |
 | `Status` | string | 是 | Status is Pending, Success or Failed. |
 | `Attempts` | integer | 是 | Attempts is how often delivery has been tried. |
-| `NextRetryTime` | time | null | 否 | NextRetryTime is when the next attempt is due. |
+| `NextRetryTime` | time \| null | 否 | NextRetryTime is when the next attempt is due. |
 | `LastError` | string | 否 | LastError is the error of the last attempt. |
 | `CreateTime` | time | 是 | CreateTime is when the record was created. |
 | `UpdateTime` | time | 是 | UpdateTime is when the record last changed. |
@@ -1456,7 +1440,7 @@ Updates a media workflow.
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `OutputObject` | string | 是 |  |
-| `TemplateId` | integer | string | 否 |  |
+| `TemplateId` | integer \| string | 否 |  |
 | `Template` | string | 否 | inline template JSON |
 | `Variant` | string | 否 | variant directory name in multi-rendition HLS groups |
 | `Watermarks` | Watermark[] | 否 |  |
@@ -1485,7 +1469,7 @@ Updates a media workflow.
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
 | `PipelineId` | string | 是 | PipelineId is the pipeline id. |
-| `Name` | string | 是 | Name is the pipeline name; a tenant's default pipeline is "default". |
+| `Name` | string | 是 | Name is the pipeline name. The user's default pipeline is "default". |
 | `State` | string | 是 | State is Active or Paused. Jobs of a paused pipeline wait. |
 | `NotifyConfig` | NotifyConfig | 是 | NotifyConfig is the completion notification policy; the secret is masked in responses. |
 | `CapabilityClass` | string | 是 | CapabilityClass is the worker class that runs the pipeline's jobs. |
@@ -1508,7 +1492,7 @@ Updates a media workflow.
 
 | 字段 | 类型 | 必填 | 说明 |
 |---|---|---|---|
-| `TemplateId` | integer | string | 否 |  |
+| `TemplateId` | integer \| string | 否 |  |
 | `Template` | string | 否 |  |
 | `OutputObject` | string | 是 |  |
 | `Type` | string | 否 |  |
@@ -1598,7 +1582,7 @@ Updates a media workflow.
 |---|---|---|---|
 | `WatermarkTemplateId` | string | 是 | WatermarkTemplateId is the template id. |
 | `Name` | string | 是 | Name is the template name. |
-| `TemplateId` | integer | string | 否 | TemplateID optionally references a stored watermark template. |
+| `TemplateId` | integer \| string | 否 | TemplateID optionally references a stored watermark template. |
 | `Type` | string | 是 | Type: Text \| Image |
 | `Content` | string | 是 | Content: the text, or the object key of the image inside the job's bucket. |
 | `Position` | string | 否 | TopLeft \| TopRight \| BottomLeft \| BottomRight \| Center |
@@ -1643,5 +1627,4 @@ Updates a media workflow.
 | `ClientRequestId` | string | 否 |  |
 | `Activities` | map<string, ActivityState> | 否 |  |
 | `CreateTime` | time | 是 |  |
-| `FinishTime` | time | null | 否 |  |
-
+| `FinishTime` | time \| null | 否 |  |

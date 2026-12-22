@@ -11,7 +11,7 @@ import (
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
-func build(t *testing.T) *contract.Document {
+func build(t *testing.T) (*openapi.Server, *contract.Docs) {
 	t.Helper()
 	root, err := contract.ModuleRoot(".")
 	if err != nil {
@@ -23,18 +23,49 @@ func build(t *testing.T) *contract.Document {
 	}
 	srv := openapi.NewServer("MPS", mps.APIVersion, nil)
 	mps.RegisterActions(srv, nil)
-	doc := contract.Build(srv, docs)
+	return srv, docs
+}
+
+func buildPublic(t *testing.T) *contract.Document {
+	t.Helper()
+	srv, docs := build(t)
+	doc := contract.BuildPublic(srv, docs)
 	if len(doc.Actions) == 0 {
 		t.Fatal("no typed actions")
 	}
 	return doc
 }
 
+func TestPublicContract(t *testing.T) {
+	srv, docs := build(t)
+	full := contract.Build(srv, docs)
+	public := contract.BuildPublic(srv, docs)
+	if action, ok := full.Action("CreateBucket"); !ok || action.Auth != "service" {
+		t.Fatal("full contract lacks the service-only CreateBucket action")
+	}
+	for _, action := range full.Actions {
+		_, publicAction := public.Action(action.Name)
+		if publicAction != (action.Auth == "user") {
+			t.Errorf("public visibility of %s does not match its %s auth level", action.Name, action.Auth)
+		}
+	}
+	job := public.Types["mps.Job"]
+	for _, field := range job.Fields {
+		if field.Name == "UserId" {
+			return
+		}
+	}
+	t.Error("public Job type lacks UserId")
+}
+
 func TestOpenAPI(t *testing.T) {
-	doc := build(t)
+	doc := buildPublic(t)
 	raw, err := contract.OpenAPI(doc)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), `"TenantId"`) {
+		t.Error("public OpenAPI advertises TenantId")
 	}
 	var out struct {
 		OpenAPI string `json:"openapi"`
@@ -60,7 +91,7 @@ func TestOpenAPI(t *testing.T) {
 }
 
 func TestMarkdown(t *testing.T) {
-	doc := build(t)
+	doc := buildPublic(t)
 	md := string(contract.Markdown(doc))
 	for _, a := range doc.Actions {
 		if !strings.Contains(md, "#### "+a.Name+"\n") {
@@ -75,10 +106,13 @@ func TestMarkdown(t *testing.T) {
 	if !strings.Contains(md, "### Job\n") {
 		t.Error("reference lacks the Job type")
 	}
+	if strings.Contains(md, "TenantId") || strings.Contains(md, "服务账号") {
+		t.Error("public reference advertises service-account delegation")
+	}
 }
 
 func TestTypeScript(t *testing.T) {
-	doc := build(t)
+	doc := buildPublic(t)
 	ts := string(contract.TypeScript(doc))
 	declared := map[string]int{}
 	for _, m := range regexp.MustCompile(`(?m)^export interface (\w+) \{`).FindAllStringSubmatch(ts, -1) {

@@ -20,7 +20,9 @@
 | CLI（平台共用） | `ovaas` | 阿里云 V1 签名的命令行客户端：调用任意动作、上传、等转码、取播放地址 |
 
 设计文档见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 文档见 [docs/API-MPS.md](docs/API-MPS.md)、[docs/API-VOD.md](docs/API-VOD.md)、[docs/API-ACTIONS.md](docs/API-ACTIONS.md)（117 个动作的索引）。
-MPS 的接口参考、OpenAPI 文档与 Go / Java / Python / TypeScript 四种 SDK 由契约生成器产出（`make gen`），用法见 [docs/SDK.md](docs/SDK.md)。
+**同一账号的 AK/SK 可以调用 MPS 和 VOD。** 只需为客户端指定服务地址，业务请求会自动使用签名密钥所属账号。一个账号可以有多把密钥，轮换密钥不会改变作业和媒资的归属。
+
+[Go、Java、Python 和 TypeScript SDK](docs/SDK.md) 由契约生成器产出，覆盖 [MPS 用户接口](docs/API-MPS-REFERENCE.md) 以及 [VOD 上传、视频查询和播放接口](docs/API-VOD-REFERENCE.md)。
 部署见 [docs/DEPLOY.md](docs/DEPLOY.md)，运维处置见 [docs/OPERATIONS.md](docs/OPERATIONS.md)，性能基线见 [docs/BENCHMARK.md](docs/BENCHMARK.md)。
 对标阿里云 MPS / VOD 的差距与取舍见 [docs/GAP-ALIYUN.md](docs/GAP-ALIYUN.md)，MPS 优先的路线图与平台设计（多租户接入、存储接入、作业分发、MySQL 改造、SDK、控制台）见 [docs/DESIGN-PLATFORM.md](docs/DESIGN-PLATFORM.md)，MPS 独立交付的目标与验收标准见 [docs/GOAL-MPS.md](docs/GOAL-MPS.md)。
 
@@ -42,10 +44,10 @@ make build                      # 编译全部二进制到 ./bin
 | OpenVOD OpenAPI / 上传网关 / 播放器页 | http://127.0.0.1:8080/ |
 | OpenMPS OpenAPI | http://127.0.0.1:8090/ |
 | CDN 边缘节点（按 Host 路由） | http://127.0.0.1:8082/ |
-| 演示租户 AccessKey | `openvaas-demo` / `openvaas-demo-secret` |
+| 演示账号 AccessKey | `openvaas-demo` / `openvaas-demo-secret` |
 | 平台管理员 AccessKey | `openvaas-root` / `openvaas-root-secret` |
 
-演示租户（UserId 1001）已自动开通：对象桶 `ovod-1001`、默认播放域名 `play-1001.openvod.local`、
+演示账号已自动开通：对象桶 `ovod-1001`、默认播放域名 `play-1001.openvod.local`、
 默认转码模板组 `standard`（LD/SD/HD 三档 HLS）。
 
 ### 上传 → 转码 → 播放
@@ -97,7 +99,7 @@ curl --resolve play-1001.openvod.local:8082:127.0.0.1 \
 ./bin/ovaas mps wait <jobId> --poll 2s --max 30m
 ```
 
-每个服务根路径 `GET /api/actions` 也会列出自己注册的全部动作。
+每个服务的 `GET /api/actions` 列出该服务可供普通用户调用的动作。平台管理员可查阅[账号管理接口](docs/API-MPS.md#平台管理)。
 
 ---
 
@@ -137,11 +139,14 @@ docs/                     架构、API、契约快照（contract/）、OpenAPI�
 |---|---|---|
 | 对象存储 | `storage.stores.<name>` | `type: fs`（`root`）或 `type: s3`（`endpoint`、`access_key`、`secret_key`、`use_ssl`、`region`） |
 | 数据库 | `database.path` | SQLite 文件；SQL 保持可移植，可换 MySQL/PostgreSQL |
+| 共享账号 | `identity.database.path` 或 `identity.database.dsn` | MPS 和 VOD 使用同一个身份库及相同的主密钥。单机示例默认使用 `./data/identity.db`，可用 `OPENVAAS_IDENTITY_DB` 覆盖 |
 | 密钥加密 | `security.master_key` | Base64 的 32 字节主密钥，用于加密 AK Secret、播放密钥、回调密钥；为空时明文存储（仅开发） |
 | 转码并发 | `worker.concurrency` | 单个 worker 进程同时执行的作业数 |
 | 回调 | `mps.callback_url` / `mps.callback_secret` | MPS 把作业结果推给 VOD 的地址与签名密钥 |
 | 边缘同步 | `control_plane.endpoint` / `internal_token` | 边缘节点拉取域名配置、上报用量的控制面地址与令牌 |
-| 配额 | `quota.storage_bytes` / `quota.transcode_seconds` | 每租户存储与每月转码时长上限，0 为不限 |
+| 配额 | `quota.storage_bytes` / `quota.transcode_seconds` | 每个账号的存储与每月转码时长上限，0 为不限 |
+
+**升级已有部署前**，请核对两个服务的身份库。原先分别存放账号的部署需要先备份并合并用户、密钥及资源归属，切换配置不会自动迁移数据。已使用共享库的一体化部署无须迁移。详见[身份与委派](docs/ARCHITECTURE.md#8-多租户与安全)。
 
 生产环境务必设置 `security.master_key`、修改所有演示 AccessKey、关闭 `upload.allow_private_urls`。
 
@@ -192,7 +197,7 @@ docker compose -f deploy/docker-compose.yaml up --build --scale mps-worker=3   #
 |---|---|
 | `openmps` | MPS（媒体处理），API 版本 `2014-06-18`，动作命名与模板 JSON 结构借鉴阿里云 |
 | `openvod` | VOD（视频点播），API 版本 `2017-03-21`，动作命名与参数风格借鉴阿里云 |
-| 用户 / AccessKey 管理动作 | RAM 风格的动作名（`CreateUser`、`CreateAccessKey`…），API 版本 `2015-05-01`；只有租户与 AK/SK，没有策略和角色 |
+| 用户 / AccessKey 管理动作 | RAM 风格的动作名（`CreateUser`、`CreateAccessKey`…），API 版本 `2015-05-01`；支持一个账号多把密钥，权限范围为 `full` 或 `readonly` |
 | 请求签名 | V1 签名（HMAC-SHA1），算法与阿里云 V1 一致 |
 | URL 鉴权 | CDN 的 A / B / C 三种方式 |
 

@@ -21,10 +21,7 @@ import (
 func registerWorkflowActions(srv *openapi.Server, svc *Service) {
 	registerTyped[AddMediaWorkflowRequest, AddMediaWorkflowResponse](srv, "AddMediaWorkflow", openapi.AuthUser, "Creates a media workflow (DAG of activities).",
 		func(ctx context.Context, req *openapi.Request, in *AddMediaWorkflowRequest) (*AddMediaWorkflowResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -37,10 +34,7 @@ func registerWorkflowActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[UpdateMediaWorkflowRequest, UpdateMediaWorkflowResponse](srv, "UpdateMediaWorkflow", openapi.AuthUser, "Updates a media workflow.",
 		func(ctx context.Context, req *openapi.Request, in *UpdateMediaWorkflowRequest) (*UpdateMediaWorkflowResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -53,10 +47,7 @@ func registerWorkflowActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[DeleteMediaWorkflowRequest, DeleteMediaWorkflowResponse](srv, "DeleteMediaWorkflow", openapi.AuthUser, "Deletes a media workflow.",
 		func(ctx context.Context, req *openapi.Request, in *DeleteMediaWorkflowRequest) (*DeleteMediaWorkflowResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -70,10 +61,7 @@ func registerWorkflowActions(srv *openapi.Server, svc *Service) {
 	// ListMediaWorkflow and SearchMediaWorkflow share one implementation
 	// (SearchMediaWorkflow passes Name).
 	list := func(ctx context.Context, req *openapi.Request, name string) ([]MediaWorkflow, int64, int, int, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, 0, 0, 0, err
-		}
+		tenantID := req.TenantID()
 		pageNo, pageSize, err := pageParams(req)
 		if err != nil {
 			return nil, 0, 0, 0, err
@@ -102,10 +90,7 @@ func registerWorkflowActions(srv *openapi.Server, svc *Service) {
 		})
 
 	state := func(ctx context.Context, req *openapi.Request, id openapi.FlexInt64, want string) (MediaWorkflow, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return MediaWorkflow{}, err
-		}
+		tenantID := req.TenantID()
 		w, err := svc.SetWorkflowState(ctx, tenantID, id.Int64(), want)
 		if err != nil {
 			return MediaWorkflow{}, err
@@ -137,10 +122,7 @@ func registerWorkflowActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[SubmitMediaWorkflowJobRequest, SubmitMediaWorkflowJobResponse](srv, "SubmitMediaWorkflowJob", openapi.AuthUser, "Starts a workflow execution.",
 		func(ctx context.Context, req *openapi.Request, in *SubmitMediaWorkflowJobRequest) (*SubmitMediaWorkflowJobResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -153,10 +135,7 @@ func registerWorkflowActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[QueryMediaWorkflowJobRequest, QueryMediaWorkflowJobResponse](srv, "QueryMediaWorkflowJob", openapi.AuthUser, "Queries workflow executions by run id.",
 		func(ctx context.Context, req *openapi.Request, in *QueryMediaWorkflowJobRequest) (*QueryMediaWorkflowJobResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			ids, err := idList(req, "RunIds")
 			if err != nil {
 				return nil, err
@@ -186,10 +165,7 @@ func registerWorkflowActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[ListMediaWorkflowExecutionRequest, ListMediaWorkflowExecutionResponse](srv, "ListMediaWorkflowExecution", openapi.AuthUser, "Lists workflow executions.",
 		func(ctx context.Context, req *openapi.Request, in *ListMediaWorkflowExecutionRequest) (*ListMediaWorkflowExecutionResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			pageNo, pageSize, err := pageParams(req)
 			if err != nil {
 				return nil, err

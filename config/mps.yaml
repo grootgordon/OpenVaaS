@@ -7,6 +7,12 @@ server:
 database:
   path: ./data/mps/mps.db
 
+# MPS and VOD must resolve each key to the same account. For existing
+# installations, migrate accounts and keys before switching databases.
+identity:
+  database:
+    path: "${OPENVAAS_IDENTITY_DB:-./data/identity.db}"
+
 storage:
   default: local
   stores:

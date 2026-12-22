@@ -10,5 +10,6 @@ generated OpenMPS interface layer (openvaas.mps).
 
 from .core import ApiError, Client, verify_callback
 from .mps import MpsClient
+from .vod import VodClient
 
-__all__ = ["ApiError", "Client", "MpsClient", "verify_callback"]
+__all__ = ["ApiError", "Client", "MpsClient", "VodClient", "verify_callback"]

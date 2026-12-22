@@ -38,10 +38,14 @@ func OpenAPI(doc *Document) ([]byte, error) {
 		for _, name := range commonParams {
 			props[name.name] = map[string]any{"type": "string", "description": name.doc}
 		}
+		requiredParams := []string{"Action", "AccessKeyId", "Signature", "SignatureNonce", "Timestamp"}
 		for _, f := range a.Request {
 			props[f.Name] = paramSchema(doc, names, f)
+			if f.Required {
+				requiredParams = append(requiredParams, f.Name)
+			}
 		}
-		req["required"] = []string{"Action", "AccessKeyId", "Signature", "SignatureNonce", "Timestamp"}
+		req["required"] = requiredParams
 		resp := map[string]any{"type": "object", "properties": map[string]any{
 			"RequestId": map[string]any{"type": "string", "description": "The request id, also sent as the X-Request-Id header."},
 		}}
@@ -90,7 +94,7 @@ func OpenAPI(doc *Document) ([]byte, error) {
 			"version":     doc.Version,
 			"description": "Generated from the Go contract types by `go run ./cmd/openvaas-apidoc -write`. Do not edit by hand.",
 		},
-		"servers": []map[string]string{{"url": "https://mps.example.com", "description": "The service endpoint; every action is POST / with the Action form field."}},
+		"servers": []map[string]string{{"url": "https://" + strings.ToLower(doc.Service) + ".example.com", "description": "The service endpoint; every action is POST / with the Action form field."}},
 		"paths":   paths,
 		"components": map[string]any{
 			"schemas": schemas,
@@ -122,7 +126,6 @@ var commonParams = []commonParam{
 	{"SignatureNonce", "A random string, unique within 15 minutes."},
 	{"Timestamp", "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated."},
 	{"Signature", "The V1 signature of the request."},
-	{"TenantId", "Service accounts and root only: the tenant to act for."},
 }
 
 // paramSchema is the schema of one request or response field, with the
@@ -217,6 +220,10 @@ func schemaOf(doc *Document, names *Names, t Type, seen map[string]bool) map[str
 
 func tagOf(action string) string {
 	switch {
+	case strings.Contains(action, "Upload"):
+		return "Uploads"
+	case strings.Contains(action, "Video"), strings.Contains(action, "Play"):
+		return "Videos"
 	case strings.Contains(action, "Workflow"):
 		return "Workflows"
 	case strings.Contains(action, "Template"):

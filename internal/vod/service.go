@@ -106,11 +106,12 @@ func (s *Service) Settings(ctx context.Context, tenantID int64) (*TenantSettings
 		return nil, openapi.InternalError("failed to create bucket %q: %v", st.Bucket, err)
 	}
 	if st.MPSPipelineID == 0 {
-		if err := s.mps.CreateBucket(ctx, tenantID, st.Bucket, ""); err != nil && !openapi.IsCode(err, "EntityAlreadyExists.Bucket") {
+		mpsClient := s.mps.ForUser(tenantID)
+		if err := mpsClient.CreateBucket(ctx, st.Bucket, ""); err != nil && !openapi.IsCode(err, "EntityAlreadyExists.Bucket") {
 			return nil, err
 		}
 		events := []string{"TranscodeComplete", "SnapshotComplete", "MediaInfoComplete", "AnalysisComplete"}
-		pipelineID, err := s.mps.EnsurePipeline(ctx, tenantID, "openvod", s.cfg.MPS.CallbackURL, s.cfg.MPS.CallbackSecret, events)
+		pipelineID, err := mpsClient.EnsurePipeline(ctx, "openvod", s.cfg.MPS.CallbackURL, s.cfg.MPS.CallbackSecret, events)
 		if err != nil {
 			return nil, err
 		}
@@ -578,7 +579,7 @@ func imageDimensions(ctx context.Context, store storage.Store, bucket, key strin
 // upload callback.
 func (s *Service) afterVideoUploaded(ctx context.Context, st *TenantSettings, v *Video) {
 	userData, _ := json.Marshal(map[string]any{"vod": map[string]string{"kind": "mediainfo", "videoId": v.VideoID}})
-	if _, err := s.mps.SubmitMediaInfo(ctx, v.TenantID, v.Bucket, v.SourceKey, st.MPSPipelineID, string(userData)); err != nil {
+	if _, err := s.mps.ForUser(v.TenantID).SubmitMediaInfo(ctx, v.Bucket, v.SourceKey, st.MPSPipelineID, string(userData)); err != nil {
 		s.logger.Warn("vod: failed to submit media info job", "video_id", v.VideoID, "error", err)
 	}
 	s.emit(ctx, v.TenantID, EventUploadComplete, map[string]any{

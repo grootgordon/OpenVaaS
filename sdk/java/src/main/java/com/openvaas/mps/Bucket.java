@@ -10,7 +10,7 @@ public class Bucket {
 
     public String Kind;
 
-    /** Endpoint, Region and AccessKeyID describe the tenant's own storage. The secret is never returned. */
+    /** Endpoint, Region and AccessKeyID describe the user's own storage. The secret is never returned. */
     public String Endpoint;
 
     public String Region;

@@ -125,6 +125,9 @@ var errTenantIDTaken = errors.New("identity: tenant id already taken")
 // that row — 3 on SQLite, and on MySQL the counter itself would drop below
 // 1001 for good.
 func (s *Store) CreateTenant(ctx context.Context, name, role string, id int64) (*Tenant, error) {
+	if id < 0 || id == s.rootID {
+		return nil, openapi.InvalidParameter("UserId must be 0 for automatic allocation or a positive ID other than %d", s.rootID)
+	}
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return nil, openapi.MissingParameter("UserName")
@@ -457,6 +460,35 @@ func (s *Store) DeleteAccessKey(ctx context.Context, tenantID int64, ak string) 
 
 // ---------------------------------------------------------------- authentication
 
+// AccessKeyOwner returns the ID of the account that owns a stored access key.
+func (s *Store) AccessKeyOwner(ctx context.Context, accessKeyID string) (int64, error) {
+	var id int64
+	err := s.db.QueryRowContext(ctx, "SELECT tenant_id FROM "+s.accessKeys()+" WHERE access_key_id = ?", accessKeyID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, openapi.ErrInvalidAccessKeyID()
+	}
+	return id, err
+}
+
+// ValidateDelegatedUser checks that a delegated resource call targets an
+// active business user.
+func (s *Store) ValidateDelegatedUser(ctx context.Context, userID int64) error {
+	if userID == s.rootID {
+		return openapi.Forbidden("The requested user is reserved for root")
+	}
+	t, err := s.GetTenant(ctx, userID)
+	if err != nil {
+		return err
+	}
+	if t.Role != RoleUser {
+		return openapi.Forbidden("The requested user is not a business account")
+	}
+	if t.Status != StatusActive {
+		return openapi.ErrTenantDisabled()
+	}
+	return nil
+}
+
 // LookupAccessKey implements openapi.Authenticator.
 func (s *Store) LookupAccessKey(ctx context.Context, ak string) (openapi.Principal, string, error) {
 	if s.rootAK != "" && ak == s.rootAK {
@@ -473,6 +505,9 @@ func (s *Store) LookupAccessKey(ctx context.Context, ak string) (openapi.Princip
 			return openapi.Principal{}, "", openapi.ErrInvalidAccessKeyID()
 		}
 		return openapi.Principal{}, "", err
+	}
+	if tenantID <= 0 || tenantID == s.rootID {
+		return openapi.Principal{}, "", openapi.Forbidden("The access key does not belong to a valid user account")
 	}
 	sk, err := s.box.Decrypt(cipher)
 	if err != nil {

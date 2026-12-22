@@ -542,7 +542,7 @@ func TestTenantIsolation(t *testing.T) {
 	}
 
 	// The service account may act on behalf of a tenant.
-	svc := openapi.NewClient(e.ts.URL, "openmps-service", "openmps-service-secret", APIVersion)
+	svc := e.newServiceClient(t)
 	job := e.do(t, svc, "QueryJob", map[string]any{"JobId": jobID, "TenantId": 1001})["Job"].(map[string]any)
 	if job["JobId"] != jobID {
 		t.Errorf("service account delegation failed: %v", job)

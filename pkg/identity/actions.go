@@ -58,7 +58,7 @@ func RegisterAdminActions(srv *openapi.Server, st *Store, onCreateUser func(ctx 
 		srv.RegisterVersioned(name, AdminVersion, level, doc, h)
 	}
 
-	reg("CreateUser", openapi.AuthRoot, "Creates a user (tenant) together with its first access key.", func(ctx context.Context, req *openapi.Request) (any, error) {
+	reg("CreateUser", openapi.AuthRoot, "Creates a user with an initial access key.", func(ctx context.Context, req *openapi.Request) (any, error) {
 		var in struct {
 			UserName string `json:"UserName" validate:"required"`
 			Role     string `json:"Role"`
@@ -161,40 +161,26 @@ func RegisterAdminActions(srv *openapi.Server, st *Store, onCreateUser func(ctx 
 		return map[string]any{}, nil
 	})
 
-	// Access key management: a tenant may manage its own keys; root may
-	// manage any tenant's keys by passing UserId.
-	target := func(req *openapi.Request) (int64, error) {
-		if req.Principal.Role == openapi.RoleRoot {
-			id, err := req.Int64("UserId")
-			if err != nil {
-				return 0, err
-			}
-			if id == 0 {
-				return 0, openapi.MissingParameter("UserId")
-			}
-			return id, nil
-		}
-		return req.TenantID(), nil
+	regKeys := func(name, doc string, h openapi.Handler) {
+		reg(name, openapi.AuthUser, doc, h)
+		srv.SetUserScope(name, openapi.UserScopeAccessKeys)
 	}
 
-	reg("CreateAccessKey", openapi.AuthUser, "Creates an access key for a user. Scope is full (default) or readonly; a readonly key may only call query actions.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		id, err := target(req)
-		if err != nil {
-			return nil, err
-		}
-		key, err := st.CreateAccessKey(ctx, id, req.String("Name"), req.String("Scope"))
+	regKeys("CreateAccessKey", "Creates an access key for a user. Scope is full (default) or readonly; a readonly key may only call query actions.", func(ctx context.Context, req *openapi.Request) (any, error) {
+		key, err := st.CreateAccessKey(ctx, req.TenantID(), req.String("Name"), req.String("Scope"))
 		if err != nil {
 			return nil, err
 		}
 		return map[string]any{"AccessKey": toKeyDTO(key)}, nil
 	})
 
-	reg("ListAccessKeys", openapi.AuthUser, "Lists the access keys of a user.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		id, err := target(req)
-		if err != nil {
-			return nil, err
+	regKeys("ListAccessKeys", "Lists the access keys of a user.", func(ctx context.Context, req *openapi.Request) (any, error) {
+		if req.Principal.Role == openapi.RoleRoot {
+			if _, err := st.GetTenant(ctx, req.TenantID()); err != nil {
+				return nil, err
+			}
 		}
-		keys, err := st.ListAccessKeys(ctx, id)
+		keys, err := st.ListAccessKeys(ctx, req.TenantID())
 		if err != nil {
 			return nil, err
 		}
@@ -205,34 +191,26 @@ func RegisterAdminActions(srv *openapi.Server, st *Store, onCreateUser func(ctx 
 		return map[string]any{"AccessKeys": out}, nil
 	})
 
-	reg("UpdateAccessKey", openapi.AuthUser, "Enables or disables an access key.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		id, err := target(req)
-		if err != nil {
-			return nil, err
-		}
+	regKeys("UpdateAccessKey", "Enables or disables an access key.", func(ctx context.Context, req *openapi.Request) (any, error) {
 		var in struct {
-			AccessKeyID string `json:"AccessKeyId" validate:"required"`
-			Status      string `json:"Status" validate:"required"`
+			TargetAccessKeyID string `json:"TargetAccessKeyId" validate:"required"`
+			Status            string `json:"Status" validate:"required"`
 		}
 		if err := req.Bind(&in); err != nil {
 			return nil, err
 		}
-		if err := st.UpdateAccessKey(ctx, id, in.AccessKeyID, in.Status); err != nil {
+		if err := st.UpdateAccessKey(ctx, req.TenantID(), in.TargetAccessKeyID, in.Status); err != nil {
 			return nil, err
 		}
 		return map[string]any{}, nil
 	})
 
-	reg("DeleteAccessKey", openapi.AuthUser, "Deletes an access key.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		id, err := target(req)
-		if err != nil {
-			return nil, err
-		}
-		ak := req.String("AccessKeyId")
+	regKeys("DeleteAccessKey", "Deletes an access key.", func(ctx context.Context, req *openapi.Request) (any, error) {
+		ak := req.String("TargetAccessKeyId")
 		if ak == "" {
-			return nil, openapi.MissingParameter("AccessKeyId")
+			return nil, openapi.MissingParameter("TargetAccessKeyId")
 		}
-		if err := st.DeleteAccessKey(ctx, id, ak); err != nil {
+		if err := st.DeleteAccessKey(ctx, req.TenantID(), ak); err != nil {
 			return nil, err
 		}
 		return map[string]any{}, nil

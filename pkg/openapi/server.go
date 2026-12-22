@@ -112,8 +112,9 @@ type Action struct {
 	// Request and Response are the contract types of an action registered
 	// with RegisterTyped (nil for untyped actions). The contract generator
 	// reflects over them.
-	Request  reflect.Type
-	Response reflect.Type
+	Request   reflect.Type
+	Response  reflect.Type
+	userScope UserScope
 }
 
 // Request is a parsed OpenAPI request.
@@ -125,19 +126,12 @@ type Request struct {
 	RequestID  string
 	RemoteAddr string
 	HTTP       *http.Request
+	tenantID   int64
 }
 
-// TenantID returns the tenant the request acts on. A service account may
-// delegate by passing TenantId; regular tenants can never act for others.
+// TenantID returns the effective user ID resolved by the server.
 func (r *Request) TenantID() int64 {
-	if r.Principal.Role == RoleService || r.Principal.Role == RoleRoot {
-		if s := r.Params.Get("TenantId"); s != "" {
-			if id, err := strconv.ParseInt(s, 10, 64); err == nil && id > 0 {
-				return id
-			}
-		}
-	}
-	return r.Principal.TenantID
+	return r.tenantID
 }
 
 // IsCommonParam reports whether a parameter is part of the RPC envelope.
@@ -178,6 +172,8 @@ type Server struct {
 	Now          func() time.Time
 	// OnAction is called after every action with its outcome (metrics hook).
 	OnAction func(action string, status int, dur time.Duration)
+	// Authorize optionally applies service-specific action permissions after authentication.
+	Authorize func(ctx context.Context, principal Principal, action string) error
 	// RateLimit, when set, is consulted after authentication and before
 	// the action runs. It reports whether the call is allowed and, when
 	// it is not, how long the caller should wait (sent as Retry-After).
@@ -220,6 +216,18 @@ func (s *Server) RegisterVersioned(name, version string, level AuthLevel, doc st
 	s.actions[name] = Action{Name: name, Version: version, Auth: level, Doc: doc, Handler: h}
 }
 
+// SetUserScope configures how a registered action selects its user.
+func (s *Server) SetUserScope(name string, scope UserScope) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a, ok := s.actions[name]
+	if !ok {
+		panic("openapi: unknown action " + name)
+	}
+	a.userScope = scope
+	s.actions[name] = a
+}
+
 // Actions returns registered actions sorted by name.
 func (s *Server) Actions() []Action {
 	s.mu.RLock()
@@ -257,52 +265,64 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Acs-Request-Id", requestID)
 	w.Header().Set("X-Request-Id", requestID)
 
+	var principal Principal
+	var auditUserID int64
+	fail := func(action string, params url.Values, err error) {
+		s.fail(w, r, requestID, start, action, principal, auditUserID, params, AsError(err))
+	}
+
 	if r.Method != http.MethodGet && r.Method != http.MethodPost {
-		s.fail(w, r, requestID, start, "", Principal{}, nil, &Error{Code: "MethodNotAllowed", Message: "Only GET and POST are supported", HTTPStatus: http.StatusMethodNotAllowed})
+		fail("", nil, &Error{Code: "MethodNotAllowed", Message: "Only GET and POST are supported", HTTPStatus: http.StatusMethodNotAllowed})
 		return
 	}
 	if s.MaxBodyBytes > 0 {
 		r.Body = http.MaxBytesReader(w, r.Body, s.MaxBodyBytes)
 	}
 	if err := r.ParseForm(); err != nil {
-		s.fail(w, r, requestID, start, "", Principal{}, nil, InvalidParameter("failed to parse request parameters: %v", err))
+		fail("", nil, InvalidParameter("failed to parse request parameters: %v", err))
 		return
 	}
 	params := url.Values(r.Form)
 	action := r.Form.Get("Action")
 	if action == "" {
-		s.fail(w, r, requestID, start, "", Principal{}, params, MissingParameter("Action"))
+		fail("", params, MissingParameter("Action"))
 		return
 	}
 	a, ok := s.lookup(action)
 	if !ok {
-		s.fail(w, r, requestID, start, action, Principal{}, params, ErrInvalidAction(action))
+		fail(action, params, ErrInvalidAction(action))
 		return
 	}
 	if v := r.Form.Get("Version"); v != "" && v != a.Version && v != s.Version {
-		s.fail(w, r, requestID, start, action, Principal{}, params, ErrInvalidVersion(v))
+		fail(action, params, ErrInvalidVersion(v))
 		return
 	}
 
-	var principal Principal
 	if a.Auth != AuthNone {
 		var err error
 		principal, err = s.authenticate(r, params)
 		if err != nil {
-			s.fail(w, r, requestID, start, action, Principal{}, params, AsError(err))
+			fail(action, params, err)
 			return
 		}
+		auditUserID = principal.TenantID
 		if !a.Auth.allows(principal.Role) {
-			s.fail(w, r, requestID, start, action, principal, params, Forbidden("Action %s requires %s identity", action, a.Auth))
+			fail(action, params, Forbidden("Action %s requires %s identity", action, a.Auth))
 			return
 		}
 		if principal.Status != "" && principal.Status != "Active" {
-			s.fail(w, r, requestID, start, action, principal, params, ErrTenantDisabled())
+			fail(action, params, ErrTenantDisabled())
 			return
 		}
 		if principal.Scope == ScopeReadonly && ScopeOfAction(action) == "write" {
-			s.fail(w, r, requestID, start, action, principal, params, Forbidden("Action %s requires an access key with full scope", action))
+			fail(action, params, Forbidden("Action %s requires an access key with full scope", action))
 			return
+		}
+		if s.Authorize != nil {
+			if err := s.Authorize(r.Context(), principal, action); err != nil {
+				fail(action, params, err)
+				return
+			}
 		}
 	}
 
@@ -317,22 +337,31 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := context.WithValue(r.Context(), requestIDKey, requestID)
 
+	tenantID, err := s.resolveUserScope(ctx, req, a.userScope)
+	if err != nil {
+		fail(action, params, err)
+		return
+	}
+	req.tenantID = tenantID
+	if tenantID > 0 {
+		auditUserID = tenantID
+	}
 	if s.RateLimit != nil && a.Auth != AuthNone {
 		if retryAfter, allowed := s.RateLimit(ctx, req); !allowed {
-			s.fail(w, r, requestID, start, action, principal, params, ThrottlingAfter(retryAfter))
+			fail(action, params, ThrottlingAfter(retryAfter))
 			return
 		}
 	}
 
 	result, err := s.invoke(ctx, a, req)
 	if err != nil {
-		s.fail(w, r, requestID, start, action, principal, params, AsError(err))
+		fail(action, params, err)
 		return
 	}
 	status := http.StatusOK
 	WriteJSON(w, status, requestID, result)
 	s.log(r, requestID, action, status, start, principal, "")
-	s.after(r, requestID, a.Version, action, principal, req.TenantID(), status, "", start, params)
+	s.after(r, requestID, a.Version, action, principal, auditUserID, status, "", start, params)
 }
 
 func (s *Server) invoke(ctx context.Context, a Action, req *Request) (result any, err error) {
@@ -408,7 +437,7 @@ func (s *Server) authenticate(r *http.Request, params map[string][]string) (Prin
 	return principal, nil
 }
 
-func (s *Server) fail(w http.ResponseWriter, r *http.Request, requestID string, start time.Time, action string, p Principal, params url.Values, e *Error) {
+func (s *Server) fail(w http.ResponseWriter, r *http.Request, requestID string, start time.Time, action string, p Principal, tenantID int64, params url.Values, e *Error) {
 	status := e.HTTPStatus
 	if status == 0 {
 		status = http.StatusInternalServerError
@@ -418,10 +447,6 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, requestID string, 
 	}
 	WriteJSON(w, status, requestID, e)
 	s.log(r, requestID, action, status, start, p, e.Code)
-	var tenantID int64
-	if p.AccessKeyID != "" {
-		tenantID = (&Request{Principal: p, Params: params}).TenantID()
-	}
 	s.after(r, requestID, "", action, p, tenantID, status, e.Code, start, params)
 }
 

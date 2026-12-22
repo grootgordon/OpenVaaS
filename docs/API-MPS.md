@@ -30,7 +30,6 @@ API 版本 `2014-06-18`，动作命名与参数风格对齐阿里云 MPS。全�
 | `SignatureNonce` | 随机串，15 分钟内不可重复 |
 | `Timestamp` | UTC，RFC3339，如 `2026-01-02T03:04:05Z`，允许 ±15 分钟偏差 |
 | `Signature` | 见下 |
-| `TenantId` | 仅服务账号 / root 可用：代表某个租户发起请求 |
 
 - 签名（阿里云 V1）：除 `Signature` 外的全部参数按键名排序、RFC3986 编码后拼成 `k1=v1&k2=v2`，
   `StringToSign = HTTPMethod + "&%2F&" + percentEncode(规范化查询串)`，
@@ -40,13 +39,9 @@ API 版本 `2014-06-18`，动作命名与参数风格对齐阿里云 MPS。全�
 - 响应：`{"RequestId":"…", …}`；列表带 `Total` / `PageNo` / `PageSize`。
 - 错误：`{"RequestId":"…","Code":"InvalidParameter","Message":"…"}`，HTTP 状态码同步（400/403/404/409/429/5xx）。
 
-身份级别：
-
-| 级别 | 说明 |
-|---|---|
-| 用户 | 租户的 AccessKey，只能访问自己的模板、作业、桶 |
-| 服务账号 | 受信任的调用方（如 VOD），必须传 `TenantId`，在目标租户的命名空间内操作，可代租户创建平台桶、模板与流水线 |
-| root | 平台管理员，创建用户与访问密钥 |
+使用账号的 AK/SK 签名即可。网关按签名密钥确定账号，业务请求无需用户 ID。
+同一账号的多把密钥共享作业、模板、流水线和桶，`readonly` 密钥只能执行查询。
+`AccessKeySecret` 只在客户端参与签名，不随请求发送。
 
 ---
 
@@ -78,9 +73,9 @@ API 版本 `2014-06-18`，动作命名与参数风格对齐阿里云 MPS。全�
 | `Outputs.N.UserData` | 否 | 原样回传到作业结果 |
 | `OutputBucket` | 否 | 输出桶，默认与输入相同 |
 | `OutputLocation` | 否 | 输出路径前缀 |
-| `PipelineId` | 否 | 流水线；不传则使用租户默认流水线 |
+| `PipelineId` | 否 | 流水线；不传则使用账号默认流水线 |
 | `UserData` | 否 | 作业级用户数据，原样返回 |
-| `ClientRequestId` | 否 | 幂等键：同一租户内重复提交返回同一作业 |
+| `ClientRequestId` | 否 | 幂等键：同一账号内重复提交返回同一作业 |
 | `Priority` | 否 | 0–9，越大越先调度 |
 
 响应：`{"JobList":[{"JobId":"…","State":"Submitted",…}]}`。
@@ -293,17 +288,16 @@ X-OpenVaaS-Delivery: <uuid>
 
 ## 桶
 
-MPS 通过"桶注册表"把桶名映射到对象存储。登记表按"租户 + 桶名"唯一：`Input.Bucket` 只在调用方自己的租户内解析，
-别的租户登记过的名字对它不存在（返回 `InvalidBucket.NotFound`）。桶有两类：
+MPS 通过"桶注册表"把桶名映射到对象存储。登记表按"账号 + 桶名"唯一：`Input.Bucket` 只在当前账号内解析，
+其他账号登记过的名字对它不存在（返回 `InvalidBucket.NotFound`）。桶有两类：
 
 | 类别 | 谁能登记 | 存储 | 凭证 |
 |---|---|---|---|
 | 平台桶 | 平台管理员、服务账号 | 平台配置的存储实例（`Store`，默认实例可省略） | 平台持有 |
-| 自有桶 | 租户自己 | 业务方自己的 S3 兼容存储 | 业务方的密钥，加密保存在平台，接口永不返回 |
+| 自有桶 | 账号自己 | 业务方自己的 S3 兼容存储 | 业务方的密钥，加密保存在平台，接口永不返回 |
 
 | 动作 | 身份 | 参数 |
 |---|---|---|
-| `CreateBucket` | 服务账号 / root | `Bucket`、`Store`（存储实例名）；登记平台桶 |
 | `RegisterBucket` | 用户 | `Bucket`、`Endpoint`、`Region`（可省）、`AccessKey`、`SecretKey`；登记自有桶 |
 | `UpdateBucketCredentials` | 用户 | `Bucket`、`AccessKey`、`SecretKey`；先探测再保存 |
 | `ValidateBucket` | 用户 | `Bucket`；重新做兼容性探测并记录时间 |
@@ -314,7 +308,7 @@ MPS 通过"桶注册表"把桶名映射到对象存储。登记表按"租户 + �
 自有桶的登记约束：
 
 - **端点白名单**：`Endpoint` 必须在平台配置的 `storage.endpoint_allowlist` 里；寻址方式（路径式 / 虚拟主机式）和
-  是否 HTTPS 由平台按端点配置，租户不能指定。端点被移出白名单后，引用它的桶立即不可用。
+  是否 HTTPS 由平台按端点配置，账号不能指定。端点被移出白名单后，引用它的桶立即不可用。
 - **密钥加密**：密钥用平台主密钥加密后入库；平台没有配置主密钥时拒绝登记。
 - **登记即探测**：桶必须已存在，并各做一次写、读、列目录、删除；不通过返回 `InvalidBucket.NotAccessible`。
 - **凭证不落日志**：平台的日志和审计里不出现密钥。
@@ -325,7 +319,20 @@ MPS 通过"桶注册表"把桶名映射到对象存储。登记表按"租户 + �
 
 ## 用户与访问密钥
 
-MPS 与 VOD 提供同一套管理动作（版本 `2015-05-01`），仅 root 可创建用户。
+MPS 和 VOD 提供同一套密钥管理动作，版本为 `2015-05-01`。用户管理自己的密钥时无需指定用户 ID。
+
+| 动作 | 业务参数 |
+|---|---|
+| `CreateAccessKey` | 可选 `Name` 和 `Scope`，范围为 `full`（默认）或 `readonly`。新密钥的 Secret 仅在创建时返回 |
+| `ListAccessKeys` | 无参数。列表不包含 Secret |
+| `UpdateAccessKey` | `TargetAccessKeyId` 和 `Status`，状态为 `Active` 或 `Disabled` |
+| `DeleteAccessKey` | `TargetAccessKeyId` |
+
+**密钥轮换**时，先创建并验证新密钥，再用它签名停用旧密钥的请求。公共参数 `AccessKeyId` 标识签名密钥，`TargetAccessKeyId` 明确指定要操作的旧密钥。升级旧调用时必须补齐目标字段，省略会返回 `MissingParameter`。
+
+### 平台管理
+
+以下用户管理动作仅限平台管理员。管理员代用户管理密钥时，需在上表的参数之外提供 `UserId`。
 
 | 动作 | 参数 | 说明 |
 |---|---|---|
@@ -334,8 +341,6 @@ MPS 与 VOD 提供同一套管理动作（版本 `2015-05-01`），仅 root 可�
 | `ListUsers` | `PageNo`、`PageSize` | |
 | `UpdateUser` | `UserId`、`Status`（`Active` / `Disabled`）、`NewUserName` | |
 | `DeleteUser` | `UserId` | 同时删除其全部访问密钥 |
-| `CreateAccessKey` / `ListAccessKeys` | `UserId`（root 必填；普通用户管理自己的密钥） | |
-| `UpdateAccessKey` / `DeleteAccessKey` | `AccessKeyId`、`Status` / `UserId` | |
 
 用户 ID 从 1001 开始分配。Secret 使用主密钥 AES-256-GCM 加密存储。
 
@@ -350,10 +355,10 @@ MPS 与 VOD 提供同一套管理动作（版本 `2015-05-01`），仅 root 可�
 | `SignatureNonceUsed` | 400 | Nonce 重放 |
 | `InvalidTimeStamp.Expired` | 400 | 时间戳超出 ±15 分钟 |
 | `InvalidAccessKeyId.NotFound` / `.Disabled` | 404 / 403 | 密钥不存在 / 被禁用 |
-| `Forbidden` | 403 | 身份级别不足，或访问了其他租户的资源 |
+| `Forbidden` | 403 | 身份级别不足，或访问了其他账号的资源 |
 | `MissingParameter` / `InvalidParameter` | 400 | 参数缺失或非法 |
 | `InvalidAction.NotFound` / `InvalidVersion` | 404 / 400 | 动作或版本不存在 |
-| `InvalidJobId.NotFound` / `InvalidTemplateId.NotFound` / `InvalidPipelineId.NotFound` / `InvalidBucket.NotFound` … | 404 | 资源不存在（或不属于当前租户） |
+| `InvalidJobId.NotFound` / `InvalidTemplateId.NotFound` / `InvalidPipelineId.NotFound` / `InvalidBucket.NotFound` … | 404 | 资源不存在（或不属于当前账号） |
 | `InvalidInput.NotFound` | 404 | 输入对象不存在 |
 | `EntityAlreadyExists.*` | 409 | 资源已存在 |
 | `InvalidJob.State` / `InvalidMediaWorkflow.State` | 409 | 状态不允许该操作 |

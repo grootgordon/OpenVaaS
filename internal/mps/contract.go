@@ -14,8 +14,8 @@ package mps
 //   - times are `yyyy-MM-ddTHH:mm:ssZ` (UTC).
 //
 // Every action additionally accepts the common parameters of the protocol
-// (`Action`, `Version`, `AccessKeyId`, `Signature`, ...); service accounts
-// and root pass `TenantId` to act for a tenant.
+// (`Action`, `Version`, `AccessKeyId`, `Signature`, ...). The signing key
+// selects the user. Internal delegation is handled by the gateway.
 
 import (
 	"time"
@@ -28,7 +28,7 @@ import (
 
 // SubmitJobsRequest submits one transcode job with several outputs.
 type SubmitJobsRequest struct {
-	// Input is the source object in a bucket registered by the tenant.
+	// Input is the source object in a bucket registered by the user.
 	Input Input `json:"Input" validate:"required"`
 	// Outputs are the renditions to produce. Outputs that share one
 	// `OutputObject` ending in `.m3u8` form a multi-bitrate HLS group.
@@ -39,7 +39,7 @@ type SubmitJobsRequest struct {
 	// OutputLocation is a key prefix inside the output bucket.
 	OutputLocation string `json:"OutputLocation"`
 	// PipelineID selects the pipeline (queue and notification policy);
-	// the tenant's default pipeline when omitted.
+	// the user's default pipeline when omitted.
 	PipelineID openapi.FlexInt64 `json:"PipelineId"`
 	// UserData is returned unchanged in the job and in notifications.
 	UserData string `json:"UserData"`
@@ -66,7 +66,7 @@ type SubmitTranscodeJobRequest struct {
 	OutputBucket string `json:"OutputBucket"`
 	// OutputLocation is a key prefix inside the output bucket.
 	OutputLocation string `json:"OutputLocation"`
-	// PipelineID selects the pipeline; the tenant's default when omitted.
+	// PipelineID selects the pipeline. When omitted, it uses the user's default.
 	PipelineID openapi.FlexInt64 `json:"PipelineId"`
 	// UserData is returned unchanged in the job and in notifications.
 	UserData string `json:"UserData"`
@@ -92,7 +92,7 @@ type SubmitSnapshotJobRequest struct {
 	OutputBucket string `json:"OutputBucket"`
 	// OutputLocation is a key prefix inside the output bucket.
 	OutputLocation string `json:"OutputLocation"`
-	// PipelineID selects the pipeline; the tenant's default when omitted.
+	// PipelineID selects the pipeline. When omitted, it uses the user's default.
 	PipelineID openapi.FlexInt64 `json:"PipelineId"`
 	// UserData is returned unchanged in the job and in notifications.
 	UserData string `json:"UserData"`
@@ -111,7 +111,7 @@ type SubmitSnapshotJobResponse struct {
 type SubmitMediaInfoJobRequest struct {
 	// Input is the source object.
 	Input Input `json:"Input" validate:"required"`
-	// PipelineID selects the pipeline; the tenant's default when omitted.
+	// PipelineID selects the pipeline. When omitted, it uses the user's default.
 	PipelineID openapi.FlexInt64 `json:"PipelineId"`
 	// UserData is returned unchanged in the job and in notifications.
 	UserData string `json:"UserData"`
@@ -133,7 +133,7 @@ type SubmitAnalysisJobRequest struct {
 	// AnalysisConfig selects the analyses (scenes, black frames, silence,
 	// loudness).
 	AnalysisConfig *ffmpeg.AnalysisConfig `json:"AnalysisConfig"`
-	// PipelineID selects the pipeline; the tenant's default when omitted.
+	// PipelineID selects the pipeline. When omitted, it uses the user's default.
 	PipelineID openapi.FlexInt64 `json:"PipelineId"`
 	// UserData is returned unchanged in the job and in notifications.
 	UserData string `json:"UserData"`
@@ -542,7 +542,7 @@ type QueryWatermarkTemplateListResponse struct {
 type PipelineInfo struct {
 	// PipelineId is the pipeline id.
 	PipelineId string `json:"PipelineId"`
-	// Name is the pipeline name; a tenant's default pipeline is "default".
+	// Name is the pipeline name. The user's default pipeline is "default".
 	Name string `json:"Name"`
 	// State is Active or Paused. Jobs of a paused pipeline wait.
 	State string `json:"State"`
@@ -562,7 +562,7 @@ type PipelineInfo struct {
 
 // AddPipelineRequest creates a pipeline.
 type AddPipelineRequest struct {
-	// Name is the pipeline name; it is unique within the tenant.
+	// Name is the pipeline name. It is unique within the user's account.
 	Name string `json:"Name" validate:"required"`
 	// State is Active (default) or Paused.
 	State string `json:"State"`
@@ -679,19 +679,19 @@ type CreateBucketResponse struct {
 	Bucket *Bucket `json:"Bucket"`
 }
 
-// RegisterBucketRequest registers a bucket in the tenant's own S3
+// RegisterBucketRequest registers a bucket in the user's own S3
 // compatible storage. The bucket must already exist there.
 type RegisterBucketRequest struct {
-	// Bucket is the bucket name; it is unique within the tenant.
+	// Bucket is the bucket name. It is unique within the user's account.
 	Bucket string `json:"Bucket" validate:"required"`
 	// Endpoint is the S3 compatible endpoint (host or host:port). It must
 	// be in the platform's allowlist.
 	Endpoint string `json:"Endpoint" validate:"required"`
 	// Region is the storage region; the endpoint's default when omitted.
 	Region string `json:"Region"`
-	// AccessKey is the access key id of the tenant's storage.
+	// AccessKey is the access key id of the user's storage.
 	AccessKey string `json:"AccessKey" validate:"required"`
-	// SecretKey is the secret of the tenant's storage. It is stored
+	// SecretKey is the secret of the user's storage. It is stored
 	// encrypted and never returned.
 	SecretKey string `json:"SecretKey" validate:"required"`
 }
@@ -702,7 +702,7 @@ type RegisterBucketResponse struct {
 }
 
 // UpdateBucketCredentialsRequest replaces the credentials of a bucket in
-// the tenant's own storage.
+// the user's own storage.
 type UpdateBucketCredentialsRequest struct {
 	// Bucket is the bucket to update.
 	Bucket string `json:"Bucket" validate:"required"`
@@ -790,7 +790,7 @@ type MediaWorkflow struct {
 
 // AddMediaWorkflowRequest creates a workflow.
 type AddMediaWorkflowRequest struct {
-	// Name is the workflow name; it is unique within the tenant.
+	// Name is the workflow name. It is unique within the user's account.
 	Name string `json:"Name" validate:"required"`
 	// Topology is the DAG: activities and their dependencies.
 	Topology Topology `json:"Topology" validate:"required"`

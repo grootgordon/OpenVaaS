@@ -20,7 +20,11 @@ func TypeScript(doc *Document) []byte {
 		tsInterface(&b, names.Root(a.Name, "Request"), a.Request, doc, names)
 		tsInterface(&b, names.Root(a.Name, "Response"), a.Response, doc, names)
 	}
-	b.WriteString("/** Every action with its request and response type. */\nexport interface Actions {\n")
+	actionMap := "Actions"
+	if doc.Service == "VOD" {
+		actionMap = "VodActions"
+	}
+	fmt.Fprintf(&b, "/** Every action with its request and response type. */\nexport interface %s {\n", actionMap)
 	for _, a := range doc.Actions {
 		fmt.Fprintf(&b, "  %s: { request: %s; response: %s };\n", a.Name, names.Root(a.Name, "Request"), names.Root(a.Name, "Response"))
 	}

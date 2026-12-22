@@ -18,6 +18,8 @@ export interface ClientOptions {
   accessKeySecret?: string;
   /** Defaults to OPENVAAS_MPS_ENDPOINT, then http://127.0.0.1:8090. */
   mpsEndpoint?: string;
+  /** Defaults to OPENVAAS_VOD_ENDPOINT, then http://127.0.0.1:8080. */
+  vodEndpoint?: string;
   version?: string;
   timeoutMs?: number;
   maxRetries?: number;
@@ -94,7 +96,7 @@ function randomNonce(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-export class CoreClient {
+export class RpcClient {
   protected accessKeyId: string;
   protected accessKeySecret: string;
   protected endpoint: string;
@@ -103,13 +105,16 @@ export class CoreClient {
   protected maxRetries: number;
   protected fetchImpl: typeof fetch;
 
-  constructor(options: ClientOptions = {}) {
+  constructor(options: ClientOptions = {}, service: 'mps' | 'vod' = 'mps', version = '2014-06-18') {
     const env = (name: string): string | undefined =>
       typeof process !== 'undefined' && process.env ? process.env[name] : undefined;
     this.accessKeyId = options.accessKeyId ?? env('OPENVAAS_ACCESS_KEY_ID') ?? '';
     this.accessKeySecret = options.accessKeySecret ?? env('OPENVAAS_ACCESS_KEY_SECRET') ?? '';
-    this.endpoint = (options.mpsEndpoint ?? env('OPENVAAS_MPS_ENDPOINT') ?? 'http://127.0.0.1:8090').replace(/\/+$/, '');
-    this.version = options.version ?? '2014-06-18';
+    const endpoint = service === 'vod'
+      ? options.vodEndpoint ?? env('OPENVAAS_VOD_ENDPOINT') ?? 'http://127.0.0.1:8080'
+      : options.mpsEndpoint ?? env('OPENVAAS_MPS_ENDPOINT') ?? 'http://127.0.0.1:8090';
+    this.endpoint = endpoint.replace(/\/+$/, '');
+    this.version = options.version ?? version;
     this.timeoutMs = options.timeoutMs ?? 30000;
     this.maxRetries = options.maxRetries ?? 3;
     this.fetchImpl = options.fetch ?? fetch;
@@ -124,12 +129,11 @@ export class CoreClient {
     values.AccessKeyId = this.accessKeyId;
     values.SignatureMethod = 'HMAC-SHA1';
     values.SignatureVersion = '1.0';
-    values.SignatureNonce = randomNonce();
-    values.Timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
-    values.Signature = await sign('POST', values, this.accessKeySecret);
-    const body = new URLSearchParams(values).toString();
-
     for (let attempt = 0; ; attempt++) {
+      values.SignatureNonce = randomNonce();
+      values.Timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+      values.Signature = await sign('POST', values, this.accessKeySecret);
+      const body = new URLSearchParams(values).toString();
       let response: Response;
       try {
         response = await this.fetchImpl(`${this.endpoint}/`, {
@@ -167,6 +171,12 @@ export class CoreClient {
       }
       return (text ? JSON.parse(text) : {}) as T;
     }
+  }
+}
+
+export class CoreClient extends RpcClient {
+  constructor(options: ClientOptions = {}) {
+    super(options);
   }
 
   /** Polls QueryJob until the job reaches a terminal state. */

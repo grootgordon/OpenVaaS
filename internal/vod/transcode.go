@@ -103,6 +103,7 @@ func (s *Service) validateGroupTemplates(ctx context.Context, tenantID int64, te
 
 // syncGroup mirrors the group templates into MPS and fills MpsTemplateID.
 func (s *Service) syncGroup(ctx context.Context, tenantID int64, g *TemplateGroup, old []GroupTemplate) error {
+	mpsClient := s.mps.ForUser(tenantID)
 	oldByDef := map[string]GroupTemplate{}
 	for _, t := range old {
 		oldByDef[t.Definition] = t
@@ -116,7 +117,7 @@ func (s *Service) syncGroup(ctx context.Context, tenantID int64, g *TemplateGrou
 		}
 		name := g.Name + "-" + t.Definition
 		if prev, ok := oldByDef[t.Definition]; ok && prev.MpsTemplateID != 0 {
-			if err := s.mps.UpdateTranscodeTemplate(ctx, tenantID, prev.MpsTemplateID, name, tpl); err != nil {
+			if err := mpsClient.UpdateTranscodeTemplate(ctx, prev.MpsTemplateID, name, tpl); err != nil {
 				if !openapi.IsCode(err, "InvalidTemplateId.NotFound") {
 					return err
 				}
@@ -126,7 +127,7 @@ func (s *Service) syncGroup(ctx context.Context, tenantID int64, g *TemplateGrou
 				continue
 			}
 		}
-		id, err := s.mps.AddTranscodeTemplate(ctx, tenantID, name, tpl)
+		id, err := mpsClient.AddTranscodeTemplate(ctx, name, tpl)
 		if err != nil {
 			return err
 		}
@@ -135,7 +136,7 @@ func (s *Service) syncGroup(ctx context.Context, tenantID int64, g *TemplateGrou
 	}
 	for _, t := range old {
 		if t.MpsTemplateID != 0 && !keep[t.MpsTemplateID] {
-			if err := s.mps.DeleteTranscodeTemplate(ctx, tenantID, t.MpsTemplateID); err != nil {
+			if err := mpsClient.DeleteTranscodeTemplate(ctx, t.MpsTemplateID); err != nil {
 				s.logger.Warn("vod: failed to delete mirrored MPS template", "template_id", t.MpsTemplateID, "error", err)
 			}
 		}
@@ -202,9 +203,10 @@ func (s *Service) DeleteTemplateGroup(ctx context.Context, tenantID, id int64) e
 	if err != nil {
 		return err
 	}
+	mpsClient := s.mps.ForUser(tenantID)
 	for _, t := range g.Templates {
 		if t.MpsTemplateID != 0 {
-			if err := s.mps.DeleteTranscodeTemplate(ctx, tenantID, t.MpsTemplateID); err != nil {
+			if err := mpsClient.DeleteTranscodeTemplate(ctx, t.MpsTemplateID); err != nil {
 				s.logger.Warn("vod: failed to delete mirrored MPS template", "template_id", t.MpsTemplateID, "error", err)
 			}
 		}
@@ -399,7 +401,7 @@ func (s *Service) SubmitTranscode(ctx context.Context, tenantID int64, videoID s
 	}
 	taskUserData, _ := json.Marshal(map[string]any{"vod": map[string]string{"kind": "transcode", "taskId": taskID, "videoId": videoID}})
 
-	jobID, err := s.mps.SubmitTranscode(ctx, tenantID, v.Bucket, v.SourceKey, outputs, st.MPSPipelineID, string(taskUserData))
+	jobID, err := s.mps.ForUser(tenantID).SubmitTranscode(ctx, v.Bucket, v.SourceKey, outputs, st.MPSPipelineID, string(taskUserData))
 	if err != nil {
 		return nil, err
 	}
@@ -696,7 +698,7 @@ func (s *Service) SubmitSnapshot(ctx context.Context, tenantID int64, in SubmitS
 		}
 	}
 	userData, _ := json.Marshal(map[string]any{"vod": map[string]string{"kind": "snapshot", "jobId": jobID, "videoId": v.VideoID}})
-	mpsJobID, err := s.mps.SubmitSnapshot(ctx, tenantID, v.Bucket, v.SourceKey, cfg, st.MPSPipelineID, string(userData))
+	mpsJobID, err := s.mps.ForUser(tenantID).SubmitSnapshot(ctx, v.Bucket, v.SourceKey, cfg, st.MPSPipelineID, string(userData))
 	if err != nil {
 		return nil, err
 	}
@@ -802,7 +804,7 @@ func (s *Service) Reconcile(ctx context.Context) error {
 		byTenant[sn.TenantID] = append(byTenant[sn.TenantID], sn.MPSJobID)
 	}
 	for tenantID, ids := range byTenant {
-		jobs, err := s.mps.QueryJobs(ctx, tenantID, ids)
+		jobs, err := s.mps.ForUser(tenantID).QueryJobs(ctx, ids)
 		if err != nil {
 			s.logger.Warn("vod: reconciliation query failed", "tenant_id", tenantID, "error", err)
 			continue

@@ -112,12 +112,34 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 
 	api := openapi.NewServer("VOD", APIVersion, ident)
 	api.Logger = logger
+	api.Authorize = func(ctx context.Context, principal openapi.Principal, action string) error {
+		if principal.Role != openapi.RoleService || cfg.MPS.AccessKeyID == "" {
+			return nil
+		}
+		if principal.AccessKeyID == cfg.MPS.AccessKeyID {
+			return openapi.Forbidden("Action %s is unavailable to the VOD service account", action)
+		}
+		id, err := ident.AccessKeyOwner(ctx, cfg.MPS.AccessKeyID)
+		if openapi.IsCode(err, "InvalidAccessKeyId.NotFound") {
+			return openapi.Forbidden("VOD cannot verify service account permissions")
+		}
+		if err != nil {
+			return err
+		}
+		if principal.TenantID == id {
+			return openapi.Forbidden("Action %s is unavailable to the VOD service account", action)
+		}
+		return nil
+	}
 	api.OnAction = func(action string, status int, dur time.Duration) {
 		metrics.Inc("openvaas_api_requests_total", "OpenAPI requests", 1, "service", "vod", "action", action, "status", itoa(status))
 		metrics.Observe("openvaas_api_request_duration_seconds", "OpenAPI request duration", dur.Seconds(), "service", "vod", "action", action)
 	}
 	RegisterActions(api, svc)
 	identity.RegisterAdminActions(api, ident, func(ctx context.Context, t *identity.Tenant) error {
+		if t.Role != identity.RoleUser {
+			return nil
+		}
 		_, err := svc.Settings(ctx, t.ID)
 		return err
 	})
@@ -147,7 +169,9 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 		}
 		var out []actionInfo
 		for _, a := range api.Actions() {
-			out = append(out, actionInfo{Name: a.Name, Version: a.Version, Auth: a.Auth.String(), Doc: a.Doc})
+			if a.Auth == openapi.AuthUser {
+				out = append(out, actionInfo{Name: a.Name, Version: a.Version, Auth: a.Auth.String(), Doc: a.Doc})
+			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"Service": "VOD", "Version": APIVersion, "Actions": out})
 	})
@@ -172,9 +196,7 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 			_, _ = w.Write(b)
 		})
 	}
-	mux.Handle("/", exactRoot(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		api.ServeHTTP(w, r.WithContext(WithService(r.Context(), svc)))
-	})))
+	mux.Handle("/", exactRoot(api))
 	s.http = &http.Server{
 		Addr:              cfg.Server.Listen,
 		Handler:           httpx.Chain(mux, httpx.RequestID(), httpx.Recover(logger), httpx.CORS("*"), httpx.HTTPMetrics(metrics, "vod")),

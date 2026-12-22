@@ -50,11 +50,6 @@ public class MpsClient extends OpenVaaSClient {
         return call("CancelJob", request, CancelJobResponse.class);
     }
 
-    /** Registers a platform bucket for a user. Only the platform administrator and service accounts may call this. */
-    public CreateBucketResponse createBucket(CreateBucketRequest request) throws ApiException {
-        return call("CreateBucket", request, CreateBucketResponse.class);
-    }
-
     /** Deactivates a media workflow. */
     public DeactivateMediaWorkflowResponse deactivateMediaWorkflow(DeactivateMediaWorkflowRequest request) throws ApiException {
         return call("DeactivateMediaWorkflow", request, DeactivateMediaWorkflowResponse.class);

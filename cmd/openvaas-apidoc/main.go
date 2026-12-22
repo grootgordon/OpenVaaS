@@ -17,6 +17,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/grootgordon/OpenVaaS/internal/mps"
 	"github.com/grootgordon/OpenVaaS/internal/vod"
@@ -33,7 +34,6 @@ func main() {
 	mpsSrv := openapi.NewServer("MPS", mps.APIVersion, nil)
 	mps.RegisterActions(mpsSrv, nil)
 	audit.RegisterActions(mpsSrv, nil)
-	identity.RegisterAdminActions(mpsSrv, nil, nil)
 
 	vodSrv := openapi.NewServer("VOD", vod.APIVersion, nil)
 	vod.RegisterActions(vodSrv, nil)
@@ -51,37 +51,48 @@ func main() {
 	}
 	writeFile(filepath.Join(root, "docs", "API-ACTIONS.md"), func() []byte { return indexMarkdown(mpsSrv, vodSrv, idSrv) })
 
-	docs, err := contract.LoadDocs(root, "internal/mps", "pkg/ffmpeg", "pkg/openapi", "pkg/audit", "pkg/identity")
-	if err != nil {
-		log.Fatal(err)
-	}
-	doc := contract.Build(mpsSrv, docs)
-	snapshot, err := contract.Snapshot(doc)
-	if err != nil {
-		log.Fatal(err)
-	}
-	writeFile(filepath.Join(root, "docs", "contract", "mps.json"), func() []byte { return snapshot })
+	generate(root, mpsSrv)
+	generate(root, vodSrv)
+}
 
+func generate(root string, srv *openapi.Server) {
+	name := strings.ToLower(srv.Service)
+	docs, err := contract.LoadDocs(root, "internal/"+name, "pkg/ffmpeg", "pkg/openapi")
+	if err != nil {
+		log.Fatal(err)
+	}
+	snapshot, err := contract.Snapshot(contract.Build(srv, docs))
+	if err != nil {
+		log.Fatal(err)
+	}
+	writeFile(filepath.Join(root, "docs", "contract", name+".json"), func() []byte { return snapshot })
+
+	doc := contract.BuildPublic(srv, docs)
 	openapi, err := contract.OpenAPI(doc)
 	if err != nil {
 		log.Fatal(err)
 	}
-	writeFile(filepath.Join(root, "docs", "openapi", "mps.openapi.json"), func() []byte { return openapi })
-	writeFile(filepath.Join(root, "docs", "API-MPS-REFERENCE.md"), func() []byte { return contract.Markdown(doc) })
-	writeFile(filepath.Join(root, "sdk", "typescript", "src", "types.ts"), func() []byte { return contract.TypeScript(doc) })
+	writeFile(filepath.Join(root, "docs", "openapi", name+".openapi.json"), func() []byte { return openapi })
+	writeFile(filepath.Join(root, "docs", "API-"+srv.Service+"-REFERENCE.md"), func() []byte { return contract.Markdown(doc) })
+	// Keep the original filenames for existing MPS imports.
+	prefix := ""
+	if name != "mps" {
+		prefix = name + "-"
+	}
+	writeFile(filepath.Join(root, "sdk", "typescript", "src", prefix+"types.ts"), func() []byte { return contract.TypeScript(doc) })
 
 	goTypes, goActions, err := contract.GoSDK(doc)
 	if err != nil {
 		log.Fatal(err)
 	}
-	writeFile(filepath.Join(root, "sdk", "go", "types.go"), func() []byte { return goTypes })
-	writeFile(filepath.Join(root, "sdk", "go", "actions.go"), func() []byte { return goActions })
-	writeFile(filepath.Join(root, "sdk", "python", "openvaas", "mps.py"), func() []byte { return contract.PythonSDK(doc) })
-	writeFile(filepath.Join(root, "sdk", "typescript", "src", "mps.ts"), func() []byte { return contract.TypeScriptSDK(doc) })
+	writeFile(filepath.Join(root, "sdk", "go", prefix+"types.go"), func() []byte { return goTypes })
+	writeFile(filepath.Join(root, "sdk", "go", prefix+"actions.go"), func() []byte { return goActions })
+	writeFile(filepath.Join(root, "sdk", "python", "openvaas", name+".py"), func() []byte { return contract.PythonSDK(doc) })
+	writeFile(filepath.Join(root, "sdk", "typescript", "src", name+".ts"), func() []byte { return contract.TypeScriptSDK(doc) })
 	for path, content := range contract.JavaSDK(doc) {
 		writeFile(filepath.Join(root, "sdk", "java", "src", "main", "java", path), func() []byte { return content })
 	}
-	fmt.Printf("MPS contract: %d typed actions\n", len(doc.Actions))
+	fmt.Printf("%s contract: %d public typed actions\n", srv.Service, len(doc.Actions))
 }
 
 func writeFile(path string, content func() []byte) {
@@ -102,21 +113,24 @@ func indexMarkdown(mpsSrv, vodSrv, idSrv *openapi.Server) []byte {
 	var buf bytes.Buffer
 	fmt.Fprintln(&buf, "# OpenVaaS OpenAPI 动作索引")
 	fmt.Fprintln(&buf)
-	fmt.Fprintln(&buf, "本文件由 `go run ./cmd/openvaas-apidoc -write` 生成，列出各服务注册的全部动作。")
+	fmt.Fprintln(&buf, "本文件由 `go run ./cmd/openvaas-apidoc -write` 生成，列出 MPS、VOD 的用户动作和账号管理动作。")
 	fmt.Fprintln(&buf, "参数与示例见 [API-MPS.md](API-MPS.md) 与 [API-VOD.md](API-VOD.md)。")
 	fmt.Fprintln(&buf)
-	section(&buf, "MPS 媒体处理（openmps）", mpsSrv)
-	section(&buf, "VOD 视频点播（openvod）", vodSrv)
-	section(&buf, "用户与访问密钥（MPS 与 VOD 均提供）", idSrv)
+	section(&buf, "MPS 媒体处理（openmps）", mpsSrv, true)
+	section(&buf, "VOD 视频点播（openvod）", vodSrv, true)
+	section(&buf, "账号管理（MPS 与 VOD 均提供）", idSrv, false)
 	return buf.Bytes()
 }
 
-func section(buf *bytes.Buffer, title string, srv *openapi.Server) {
+func section(buf *bytes.Buffer, title string, srv *openapi.Server, publicOnly bool) {
 	fmt.Fprintf(buf, "## %s\n\n", title)
 	fmt.Fprintf(buf, "API 版本：`%s`。请求方式：HTTP POST（表单参数）或 GET（查询串），响应 JSON。\n\n", srv.Version)
 	fmt.Fprintln(buf, "| 动作 | 身份 | 说明 |")
 	fmt.Fprintln(buf, "|---|---|---|")
 	for _, a := range srv.Actions() {
+		if publicOnly && a.Auth != openapi.AuthUser {
+			continue
+		}
 		fmt.Fprintf(buf, "| `%s` | %s | %s |\n", a.Name, authText(a.Auth), a.Doc)
 	}
 	fmt.Fprintln(buf)
@@ -127,11 +141,11 @@ func authText(level openapi.AuthLevel) string {
 	case openapi.AuthNone:
 		return "无需签名"
 	case openapi.AuthUser:
-		return "用户 / 服务账号 / root"
+		return "用户"
 	case openapi.AuthService:
-		return "服务账号 / root"
+		return "服务账号"
 	case openapi.AuthRoot:
-		return "root"
+		return "平台管理员"
 	}
 	return level.String()
 }

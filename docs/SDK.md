@@ -1,18 +1,13 @@
 # OpenVaaS 服务端 SDK
 
-四种语言的 SDK（Go、Java、Python、TypeScript / Node.js）都由契约生成器产出接口层，核心（凭证、V1 签名、
-重试、错误、回调验签）每种语言手写一份、只有几百行。接口层与 [契约快照](contract/mps.json) 绑定：
-契约变了，`make gen` 重新生成，CI 里对比生成物，漂移即失败。
+使用同一组 AK/SK 即可调用 MPS 和 VOD。SDK 负责签名，服务端从签名密钥确定账号。请求里只需填写业务参数。一个账号可以创建多把密钥，例如为查询脚本单独签发 `readonly` 密钥。
 
-| 语言 | 目录 | 接口层（生成） | 核心（手写） |
-|---|---|---|---|
-| Go | `sdk/go` | `types.go`、`actions.go` | `core.go` |
-| Java | `sdk/java` | `com/openvaas/mps/*.java` | `com/openvaas/core/*.java` |
-| Python | `sdk/python` | `openvaas/mps.py` | `openvaas/core.py` |
-| TypeScript | `sdk/typescript` | `src/types.ts`、`src/mps.ts` | `src/core.ts` |
+| 服务 | 已生成的方法 | 接口契约 |
+|---|---|---|
+| MPS | [50 个用户操作](API-MPS-REFERENCE.md) | [OpenAPI](openapi/mps.openapi.json) · [完整快照](contract/mps.json) |
+| VOD | [创建和刷新视频上传凭证、查询视频、获取播放信息](API-VOD-REFERENCE.md) | [OpenAPI](openapi/vod.openapi.json) · [快照](contract/vod.json) |
 
-生成的接口参考见 [API-MPS-REFERENCE.md](API-MPS-REFERENCE.md)，OpenAPI 文档见
-[openapi/mps.openapi.json](openapi/mps.openapi.json)。
+两种客户端共用所在语言的凭证读取、签名、错误和重试逻辑。其他 VOD 操作可通过 [VOD OpenAPI](API-VOD.md) 调用。
 
 ## 凭证与端点
 
@@ -20,10 +15,11 @@
 
 | 变量 | 含义 |
 |---|---|
-| `OPENVAAS_ACCESS_KEY_ID` / `OPENVAAS_ACCESS_KEY_SECRET` | 租户的 AK/SK |
+| `OPENVAAS_ACCESS_KEY_ID` / `OPENVAAS_ACCESS_KEY_SECRET` | 账号的 AK/SK |
 | `OPENVAAS_MPS_ENDPOINT` | MPS 服务地址，默认 `http://127.0.0.1:8090` |
+| `OPENVAAS_VOD_ENDPOINT` | VOD 服务地址，默认 `http://127.0.0.1:8080` |
 
-服务账号代租户操作时，在请求里加 `TenantId`（各语言都是请求对象的一个字段）。
+下列示例分别申请 VOD 上传凭证，并提交独立的 MPS 媒体信息作业。前者还需按[上传流程](API-VOD.md#流程)将文件发到上传网关，后者要求源文件已存在于登记的桶中。仅在可信服务端保存 AK/SK。
 
 ## Go
 
@@ -32,10 +28,16 @@ cd sdk/go && go build ./...
 ```
 
 ```go
-client := openvaas.NewClient(openvaas.Config{}) // 读环境变量
+cfg := openvaas.Config{} // 从环境变量读取凭证和各自的端点
+vod := openvaas.NewVODClient(cfg)
+ticket, err := vod.CreateUploadVideo(ctx, &openvaas.CreateUploadVideoRequest{FileName: "movie.mp4"})
+if err != nil { return err }
+
+client := openvaas.NewMPSClient(cfg) // 也可沿用 NewClient
 job, err := client.SubmitMediaInfoJob(ctx, &openvaas.SubmitMediaInfoJobRequest{
     Input: openvaas.Input{Bucket: "media", Object: "src/movie.mp4"},
 })
+if err != nil { return err }
 done, err := client.WaitJob(ctx, job.Job.JobId, openvaas.WaitOptions{})
 ok := openvaas.VerifyCallback(r.Header, body, callbackSecret)
 ```
@@ -47,6 +49,9 @@ cd sdk/java && javac -d out $(find src -name '*.java')
 ```
 
 ```java
+VodClient vod = new VodClient();
+CreateUploadVideoResponse ticket = vod.createUploadVideo(
+        new CreateUploadVideoRequest().fileName("movie.mp4"));
 MpsClient client = new MpsClient();
 SubmitMediaInfoJobResponse job = client.submitMediaInfoJob(
         new SubmitMediaInfoJobRequest().input(new Input().bucket("media").object("src/movie.mp4")));
@@ -57,7 +62,10 @@ boolean ok = OpenVaaSClient.verifyCallback(headers, body, callbackSecret);
 ## Python（3.8+）
 
 ```python
-from openvaas import MpsClient, verify_callback
+from openvaas import MpsClient, VodClient, verify_callback
+
+vod = VodClient()
+ticket = vod.create_upload_video(file_name="movie.mp4")
 
 client = MpsClient()  # 读环境变量
 job = client.submit_media_info_job(input={"Bucket": "media", "Object": "src/movie.mp4"})
@@ -65,14 +73,17 @@ done = client.wait_job(job["Job"]["JobId"])
 ok = verify_callback(headers, body, callback_secret)
 ```
 
-## TypeScript / Node.js（Node 18+；浏览器也可用）
+## TypeScript / Node.js（Node 18+）
 
-类型剥离直接运行：`node --experimental-strip-types smoke.ts`。
+使用支持 TypeScript 类型剥离的 Node.js 22.6+ 可直接运行 `node --experimental-strip-types smoke.ts`。
 
 ```ts
-import { MpsClient, verifyCallback } from './src/index.ts';
+import { MpsClient, VodClient, verifyCallback } from './src/index.ts';
 
-const client = new MpsClient({ accessKeyId, accessKeySecret, mpsEndpoint: 'https://mps.example.com' });
+const credentials = { accessKeyId, accessKeySecret };
+const vod = new VodClient({ ...credentials, vodEndpoint: 'https://vod.example.com' });
+const ticket = await vod.createUploadVideo({ FileName: 'movie.mp4' });
+const client = new MpsClient({ ...credentials, mpsEndpoint: 'https://mps.example.com' });
 const job = await client.submitMediaInfoJob({ Input: { Bucket: 'media', Object: 'src/movie.mp4' } });
 const done = await client.waitJob(job.Job.JobId);
 const ok = await verifyCallback(headers, body, callbackSecret);
@@ -92,7 +103,7 @@ const ok = await verifyCallback(headers, body, callbackSecret);
 
 ```bash
 make gen          # 契约快照、OpenAPI、接口参考、TS 类型、四语言接口层
-make sdk-smoke    # 起一体化进程，四个 SDK 各跑一遍"提交 → 查询 → 收回调（含验签）"
+make sdk-smoke    # 验证每种 SDK 能用同一份凭证申请上传、查询视频、提交作业及验证回调
 ```
 
 `make sdk-smoke` 需要 go、ffmpeg；python3、node、javac 有哪个就跑哪个。

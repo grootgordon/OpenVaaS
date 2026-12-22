@@ -20,6 +20,7 @@ const APIVersion = "2014-06-18"
 // types of the contract (contract.go).
 func registerTyped[Req any, Resp any](srv *openapi.Server, name string, level openapi.AuthLevel, doc string, h openapi.TypedHandler[Req, Resp]) {
 	openapi.RegisterTyped(srv, APIVersion, name, level, doc, h)
+	srv.SetUserScope(name, openapi.UserScopeResource)
 }
 
 // RegisterActions registers every MPS OpenAPI action.
@@ -27,10 +28,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	// ------------------------------------------------------------ jobs
 	registerTyped[SubmitJobsRequest, SubmitJobsResponse](srv, "SubmitJobs", openapi.AuthUser, "Submits a transcode job with one or more outputs.",
 		func(ctx context.Context, req *openapi.Request, in *SubmitJobsRequest) (*SubmitJobsResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -46,10 +44,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[SubmitTranscodeJobRequest, SubmitTranscodeJobResponse](srv, "SubmitTranscodeJob", openapi.AuthUser, "Submits a transcode job with a single output.",
 		func(ctx context.Context, req *openapi.Request, in *SubmitTranscodeJobRequest) (*SubmitTranscodeJobResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -65,10 +60,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[SubmitSnapshotJobRequest, SubmitSnapshotJobResponse](srv, "SubmitSnapshotJob", openapi.AuthUser, "Submits a snapshot or sprite job.",
 		func(ctx context.Context, req *openapi.Request, in *SubmitSnapshotJobRequest) (*SubmitSnapshotJobResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -90,10 +82,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[SubmitMediaInfoJobRequest, SubmitMediaInfoJobResponse](srv, "SubmitMediaInfoJob", openapi.AuthUser, "Submits a media information job (ffprobe).",
 		func(ctx context.Context, req *openapi.Request, in *SubmitMediaInfoJobRequest) (*SubmitMediaInfoJobResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -113,10 +102,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[SubmitAnalysisJobRequest, SubmitAnalysisJobResponse](srv, "SubmitAnalysisJob", openapi.AuthUser, "Submits a content analysis job (scenes, black frames, silence, loudness).",
 		func(ctx context.Context, req *openapi.Request, in *SubmitAnalysisJobRequest) (*SubmitAnalysisJobResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -136,10 +122,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[QueryJobListRequest, QueryJobListResponse](srv, "QueryJobList", openapi.AuthUser, "Queries jobs by id.",
 		func(ctx context.Context, req *openapi.Request, in *QueryJobListRequest) (*QueryJobListResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			ids, err := idList(req, "JobIds")
 			if err != nil {
 				return nil, err
@@ -158,10 +141,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[QueryJobRequest, QueryJobResponse](srv, "QueryJob", openapi.AuthUser, "Queries one job.",
 		func(ctx context.Context, req *openapi.Request, in *QueryJobRequest) (*QueryJobResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -177,10 +157,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[ListJobsRequest, ListJobsResponse](srv, "ListJobs", openapi.AuthUser, "Lists jobs of the user (newest first).",
 		func(ctx context.Context, req *openapi.Request, in *ListJobsRequest) (*ListJobsResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			pageNo, pageSize, err := pageParams(req)
 			if err != nil {
 				return nil, err
@@ -194,10 +171,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[CancelJobRequest, CancelJobResponse](srv, "CancelJob", openapi.AuthUser, "Cancels a job.",
 		func(ctx context.Context, req *openapi.Request, in *CancelJobRequest) (*CancelJobResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -211,10 +185,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	// ------------------------------------------------------------ transcode templates
 	registerTyped[AddTranscodeTemplateRequest, AddTranscodeTemplateResponse](srv, "AddTranscodeTemplate", openapi.AuthUser, "Creates a transcode template.",
 		func(ctx context.Context, req *openapi.Request, in *AddTranscodeTemplateRequest) (*AddTranscodeTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -234,10 +205,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[UpdateTranscodeTemplateRequest, UpdateTranscodeTemplateResponse](srv, "UpdateTranscodeTemplate", openapi.AuthUser, "Updates a transcode template.",
 		func(ctx context.Context, req *openapi.Request, in *UpdateTranscodeTemplateRequest) (*UpdateTranscodeTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -257,10 +225,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[DeleteTranscodeTemplateRequest, DeleteTranscodeTemplateResponse](srv, "DeleteTranscodeTemplate", openapi.AuthUser, "Deletes a transcode template.",
 		func(ctx context.Context, req *openapi.Request, in *DeleteTranscodeTemplateRequest) (*DeleteTranscodeTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -273,10 +238,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[ListTranscodeTemplateRequest, ListTranscodeTemplateResponse](srv, "ListTranscodeTemplate", openapi.AuthUser, "Lists transcode templates.",
 		func(ctx context.Context, req *openapi.Request, in *ListTranscodeTemplateRequest) (*ListTranscodeTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			pageNo, pageSize, err := pageParams(req)
 			if err != nil {
 				return nil, err
@@ -292,10 +254,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[QueryTranscodeTemplateListRequest, QueryTranscodeTemplateListResponse](srv, "QueryTranscodeTemplateList", openapi.AuthUser, "Queries transcode templates by id.",
 		func(ctx context.Context, req *openapi.Request, in *QueryTranscodeTemplateListRequest) (*QueryTranscodeTemplateListResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			ids, err := int64List(req, "TranscodeTemplateIds")
 			if err != nil {
 				return nil, err
@@ -310,10 +269,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	// ------------------------------------------------------------ snapshot templates
 	registerTyped[AddSnapshotTemplateRequest, AddSnapshotTemplateResponse](srv, "AddSnapshotTemplate", openapi.AuthUser, "Creates a snapshot template.",
 		func(ctx context.Context, req *openapi.Request, in *AddSnapshotTemplateRequest) (*AddSnapshotTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -334,10 +290,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[UpdateSnapshotTemplateRequest, UpdateSnapshotTemplateResponse](srv, "UpdateSnapshotTemplate", openapi.AuthUser, "Updates a snapshot template.",
 		func(ctx context.Context, req *openapi.Request, in *UpdateSnapshotTemplateRequest) (*UpdateSnapshotTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -358,10 +311,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[DeleteSnapshotTemplateRequest, DeleteSnapshotTemplateResponse](srv, "DeleteSnapshotTemplate", openapi.AuthUser, "Deletes a snapshot template.",
 		func(ctx context.Context, req *openapi.Request, in *DeleteSnapshotTemplateRequest) (*DeleteSnapshotTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -374,10 +324,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[ListSnapshotTemplateRequest, ListSnapshotTemplateResponse](srv, "ListSnapshotTemplate", openapi.AuthUser, "Lists snapshot templates.",
 		func(ctx context.Context, req *openapi.Request, in *ListSnapshotTemplateRequest) (*ListSnapshotTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			pageNo, pageSize, err := pageParams(req)
 			if err != nil {
 				return nil, err
@@ -393,10 +340,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[QuerySnapshotTemplateListRequest, QuerySnapshotTemplateListResponse](srv, "QuerySnapshotTemplateList", openapi.AuthUser, "Queries snapshot templates by id.",
 		func(ctx context.Context, req *openapi.Request, in *QuerySnapshotTemplateListRequest) (*QuerySnapshotTemplateListResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			ids, err := int64List(req, "SnapshotTemplateIds")
 			if err != nil {
 				return nil, err
@@ -411,10 +355,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	// ------------------------------------------------------------ watermark templates
 	registerTyped[AddWatermarkTemplateRequest, AddWatermarkTemplateResponse](srv, "AddWatermarkTemplate", openapi.AuthUser, "Creates a watermark template.",
 		func(ctx context.Context, req *openapi.Request, in *AddWatermarkTemplateRequest) (*AddWatermarkTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -431,10 +372,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[UpdateWatermarkTemplateRequest, UpdateWatermarkTemplateResponse](srv, "UpdateWatermarkTemplate", openapi.AuthUser, "Updates a watermark template.",
 		func(ctx context.Context, req *openapi.Request, in *UpdateWatermarkTemplateRequest) (*UpdateWatermarkTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -451,10 +389,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[DeleteWatermarkTemplateRequest, DeleteWatermarkTemplateResponse](srv, "DeleteWatermarkTemplate", openapi.AuthUser, "Deletes a watermark template.",
 		func(ctx context.Context, req *openapi.Request, in *DeleteWatermarkTemplateRequest) (*DeleteWatermarkTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -467,10 +402,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[ListWatermarkTemplateRequest, ListWatermarkTemplateResponse](srv, "ListWatermarkTemplate", openapi.AuthUser, "Lists watermark templates.",
 		func(ctx context.Context, req *openapi.Request, in *ListWatermarkTemplateRequest) (*ListWatermarkTemplateResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			pageNo, pageSize, err := pageParams(req)
 			if err != nil {
 				return nil, err
@@ -486,10 +418,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[QueryWatermarkTemplateListRequest, QueryWatermarkTemplateListResponse](srv, "QueryWatermarkTemplateList", openapi.AuthUser, "Queries watermark templates by id.",
 		func(ctx context.Context, req *openapi.Request, in *QueryWatermarkTemplateListRequest) (*QueryWatermarkTemplateListResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			ids, err := int64List(req, "WatermarkTemplateIds")
 			if err != nil {
 				return nil, err
@@ -504,10 +433,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	// ------------------------------------------------------------ pipelines
 	registerTyped[AddPipelineRequest, AddPipelineResponse](srv, "AddPipeline", openapi.AuthUser, "Creates a pipeline (job queue, concurrency quota and notification policy).",
 		func(ctx context.Context, req *openapi.Request, in *AddPipelineRequest) (*AddPipelineResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -524,10 +450,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[UpdatePipelineRequest, UpdatePipelineResponse](srv, "UpdatePipeline", openapi.AuthUser, "Updates a pipeline.",
 		func(ctx context.Context, req *openapi.Request, in *UpdatePipelineRequest) (*UpdatePipelineResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -544,10 +467,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[DeletePipelineRequest, DeletePipelineResponse](srv, "DeletePipeline", openapi.AuthUser, "Deletes a pipeline.",
 		func(ctx context.Context, req *openapi.Request, in *DeletePipelineRequest) (*DeletePipelineResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -560,10 +480,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[ListPipelineRequest, ListPipelineResponse](srv, "ListPipeline", openapi.AuthUser, "Lists pipelines.",
 		func(ctx context.Context, req *openapi.Request, in *ListPipelineRequest) (*ListPipelineResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			pageNo, pageSize, err := pageParams(req)
 			if err != nil {
 				return nil, err
@@ -577,10 +494,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[SearchPipelineRequest, SearchPipelineResponse](srv, "SearchPipeline", openapi.AuthUser, "Searches pipelines by name.",
 		func(ctx context.Context, req *openapi.Request, in *SearchPipelineRequest) (*SearchPipelineResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			pageNo, pageSize, err := pageParams(req)
 			if err != nil {
 				return nil, err
@@ -594,10 +508,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[QueryPipelineListRequest, QueryPipelineListResponse](srv, "QueryPipelineList", openapi.AuthUser, "Queries pipelines by id.",
 		func(ctx context.Context, req *openapi.Request, in *QueryPipelineListRequest) (*QueryPipelineListResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			ids, err := int64List(req, "PipelineIds")
 			if err != nil {
 				return nil, err
@@ -620,10 +531,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	// ------------------------------------------------------------ buckets
 	registerTyped[CreateBucketRequest, CreateBucketResponse](srv, "CreateBucket", openapi.AuthService, "Registers a platform bucket for a user. Only the platform administrator and service accounts may call this.",
 		func(ctx context.Context, req *openapi.Request, in *CreateBucketRequest) (*CreateBucketResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -636,10 +544,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[RegisterBucketRequest, RegisterBucketResponse](srv, "RegisterBucket", openapi.AuthUser, "Registers a bucket in the user's own S3 compatible storage. The endpoint must be in the platform allowlist; the credentials are stored encrypted and probed (write, read, list, delete) before the bucket is accepted.",
 		func(ctx context.Context, req *openapi.Request, in *RegisterBucketRequest) (*RegisterBucketResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -655,10 +560,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[UpdateBucketCredentialsRequest, UpdateBucketCredentialsResponse](srv, "UpdateBucketCredentials", openapi.AuthUser, "Replaces the credentials of a bucket in the user's own storage; the new credentials are probed before they are stored.",
 		func(ctx context.Context, req *openapi.Request, in *UpdateBucketCredentialsRequest) (*UpdateBucketCredentialsResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -671,10 +573,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[ValidateBucketRequest, ValidateBucketResponse](srv, "ValidateBucket", openapi.AuthUser, "Runs the compatibility probe of a bucket again and records the result.",
 		func(ctx context.Context, req *openapi.Request, in *ValidateBucketRequest) (*ValidateBucketResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -687,10 +586,8 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[DisableBucketRequest, DisableBucketResponse](srv, "DisableBucket", openapi.AuthUser, "Disables a bucket: jobs can no longer reference it.",
 		func(ctx context.Context, req *openapi.Request, in *DisableBucketRequest) (*DisableBucketResponse, error) {
-			tenantID, trusted, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
+			trusted := req.Principal.Role != openapi.RoleUser
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -703,10 +600,8 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[EnableBucketRequest, EnableBucketResponse](srv, "EnableBucket", openapi.AuthUser, "Enables a bucket again.",
 		func(ctx context.Context, req *openapi.Request, in *EnableBucketRequest) (*EnableBucketResponse, error) {
-			tenantID, trusted, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
+			trusted := req.Principal.Role != openapi.RoleUser
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -719,10 +614,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[ListBucketsRequest, ListBucketsResponse](srv, "ListBuckets", openapi.AuthUser, "Lists the buckets of the user.",
 		func(ctx context.Context, req *openapi.Request, in *ListBucketsRequest) (*ListBucketsResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			items, err := svc.ListBuckets(ctx, tenantID)
 			if err != nil {
 				return nil, err
@@ -735,10 +627,8 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[DeleteBucketRequest, DeleteBucketResponse](srv, "DeleteBucket", openapi.AuthUser, "Unregisters a bucket. Objects in the bucket are not deleted.",
 		func(ctx context.Context, req *openapi.Request, in *DeleteBucketRequest) (*DeleteBucketResponse, error) {
-			tenantID, trusted, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
+			trusted := req.Principal.Role != openapi.RoleUser
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -758,10 +648,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	// ------------------------------------------------------------ notifications
 	registerTyped[ListNotificationsRequest, ListNotificationsResponse](srv, "ListNotifications", openapi.AuthUser, "Lists the job completion notification records of the user (newest first).",
 		func(ctx context.Context, req *openapi.Request, in *ListNotificationsRequest) (*ListNotificationsResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			pageNo, pageSize, err := pageParams(req)
 			if err != nil {
 				return nil, err
@@ -775,10 +662,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	registerTyped[ResendNotificationRequest, ResendNotificationResponse](srv, "ResendNotification", openapi.AuthUser, "Queues a notification for another delivery.",
 		func(ctx context.Context, req *openapi.Request, in *ResendNotificationRequest) (*ResendNotificationResponse, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
@@ -799,9 +683,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	// ------------------------------------------------------------ workers
 	registerTyped[ListWorkersRequest, ListWorkersResponse](srv, "ListWorkers", openapi.AuthUser, "Lists the workers that are online and their load.",
 		func(ctx context.Context, req *openapi.Request, in *ListWorkersRequest) (*ListWorkersResponse, error) {
-			if _, _, err := scope(req); err != nil {
-				return nil, err
-			}
+
 			workers, err := svc.store.OnlineWorkers(ctx, db.Now()-workerOfflineAfter.Milliseconds())
 			if err != nil {
 				return nil, err
@@ -818,17 +700,6 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		})
 
 	registerWorkflowActions(srv, svc)
-}
-
-// scope resolves the tenant a request acts on and whether the caller is a
-// trusted service account. Service accounts and root must pass TenantId.
-func scope(req *openapi.Request) (tenantID int64, trusted bool, err error) {
-	trusted = req.Principal.Role == openapi.RoleService || req.Principal.Role == openapi.RoleRoot
-	tenantID = req.TenantID()
-	if tenantID == 0 || (trusted && req.String("TenantId") == "") {
-		return 0, false, openapi.MissingParameter("TenantId")
-	}
-	return tenantID, trusted, nil
 }
 
 // workerOfflineAfter is how long a worker may skip a heartbeat before it

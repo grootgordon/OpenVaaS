@@ -38,6 +38,7 @@ const (
 	EnvAccessKeyID     = "OPENVAAS_ACCESS_KEY_ID"
 	EnvAccessKeySecret = "OPENVAAS_ACCESS_KEY_SECRET"
 	EnvMPSEndpoint     = "OPENVAAS_MPS_ENDPOINT"
+	EnvVODEndpoint     = "OPENVAAS_VOD_ENDPOINT"
 )
 
 // Config configures a Client. Empty fields fall back to the environment
@@ -55,13 +56,30 @@ type Config struct {
 }
 
 // Client calls the OpenMPS OpenAPI.
-type Client struct {
+type Client struct{ *rpcClient }
+
+// VODClient calls OpenVOD with the same credentials and transport options as MPS.
+type VODClient struct{ *rpcClient }
+
+type rpcClient struct {
 	cfg  Config
 	http *http.Client
 }
 
-// NewClient creates a client.
-func NewClient(cfg Config) *Client {
+// NewClient is the original MPS constructor.
+func NewClient(cfg Config) *Client { return NewMPSClient(cfg) }
+
+// NewMPSClient reads the MPS endpoint and shared credentials when omitted.
+func NewMPSClient(cfg Config) *Client {
+	return &Client{newRPCClient(cfg, EnvMPSEndpoint, "http://127.0.0.1:8090", DefaultVersion)}
+}
+
+// NewVODClient reads the VOD endpoint and shared credentials when omitted.
+func NewVODClient(cfg Config) *VODClient {
+	return &VODClient{newRPCClient(cfg, EnvVODEndpoint, "http://127.0.0.1:8080", VODVersion)}
+}
+
+func newRPCClient(cfg Config, endpointEnv, fallback, version string) *rpcClient {
 	if cfg.AccessKeyID == "" {
 		cfg.AccessKeyID = os.Getenv(EnvAccessKeyID)
 	}
@@ -69,14 +87,14 @@ func NewClient(cfg Config) *Client {
 		cfg.AccessKeySecret = os.Getenv(EnvAccessKeySecret)
 	}
 	if cfg.Endpoint == "" {
-		cfg.Endpoint = os.Getenv(EnvMPSEndpoint)
+		cfg.Endpoint = os.Getenv(endpointEnv)
 	}
 	if cfg.Endpoint == "" {
-		cfg.Endpoint = "http://127.0.0.1:8090"
+		cfg.Endpoint = fallback
 	}
 	cfg.Endpoint = strings.TrimSuffix(cfg.Endpoint, "/")
 	if cfg.Version == "" {
-		cfg.Version = DefaultVersion
+		cfg.Version = version
 	}
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 30 * time.Second}
@@ -87,7 +105,7 @@ func NewClient(cfg Config) *Client {
 	if cfg.UserAgent == "" {
 		cfg.UserAgent = "openvaas-sdk-go/1.0"
 	}
-	return &Client{cfg: cfg, http: cfg.HTTPClient}
+	return &rpcClient{cfg: cfg, http: cfg.HTTPClient}
 }
 
 // Error is an API error. RequestID can be used to look the call up in the
@@ -110,7 +128,7 @@ func (e *Error) Throttled() bool { return e.HTTPStatus == http.StatusTooManyRequ
 
 // call invokes one action: the request struct is flattened into form
 // parameters, signed, sent, and the JSON response is decoded into out.
-func (c *Client) call(ctx context.Context, action string, req any, out any) error {
+func (c *rpcClient) call(ctx context.Context, action string, req any, out any) error {
 	params, err := flatten(req)
 	if err != nil {
 		return err
@@ -139,7 +157,7 @@ func (c *Client) call(ctx context.Context, action string, req any, out any) erro
 
 // do performs one attempt. It returns a non-nil *Error as first value when
 // the failure is retryable.
-func (c *Client) do(ctx context.Context, action string, params url.Values, out any) (retryable *Error, retryAfter time.Duration, err error) {
+func (c *rpcClient) do(ctx context.Context, action string, params url.Values, out any) (retryable *Error, retryAfter time.Duration, err error) {
 	values := url.Values{}
 	for k, v := range params {
 		values[k] = v

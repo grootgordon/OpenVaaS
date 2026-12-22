@@ -347,25 +347,26 @@ func (c *Config) applyDefaults() {
 
 // Server is a running MPS instance (API, scheduler, optional worker).
 type Server struct {
-	cfg      Config
-	logger   *slog.Logger
-	db       *sql.DB
-	identDB  *sql.DB // nil when the identity store shares the service database
-	stores   *storage.Registry
-	box      *secret.Box
-	ident    *identity.Store
-	store    *Store
-	svc      *Service
-	api      *openapi.Server
-	metrics  *httpx.Metrics
-	worker   *Worker
-	notifier *Notifier
-	wf       *WorkflowRunner
-	queue    JobQueue
-	dispatch *Dispatcher
-	auditor  *audit.Logger
-	auditDB  *audit.SQLSink
-	http     *http.Server
+	cfg          Config
+	logger       *slog.Logger
+	db           *sql.DB
+	identDB      *sql.DB // nil when the identity store shares the service database
+	stores       *storage.Registry
+	box          *secret.Box
+	ident        *identity.Store
+	store        *Store
+	svc          *Service
+	api          *openapi.Server
+	metrics      *httpx.Metrics
+	worker       *Worker
+	notifier     *Notifier
+	wf           *WorkflowRunner
+	queue        JobQueue
+	dispatch     *Dispatcher
+	auditor      *audit.Logger
+	auditDB      *audit.SQLSink
+	http         *http.Server
+	vodServiceID int64
 
 	workerHTTP     *http.Server
 	workerHTTPAddr string
@@ -548,6 +549,7 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 		}
 		return nil, err
 	}
+	api.Authorize = s.authorize
 
 	mux := http.NewServeMux()
 	mux.Handle("/metrics", metrics.Handler())
@@ -571,7 +573,9 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 			}
 			var out []actionInfo
 			for _, a := range api.Actions() {
-				out = append(out, actionInfo{Name: a.Name, Version: a.Version, Auth: a.Auth.String(), Doc: a.Doc})
+				if a.Auth == openapi.AuthUser {
+					out = append(out, actionInfo{Name: a.Name, Version: a.Version, Auth: a.Auth.String(), Doc: a.Doc})
+				}
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{"Service": "MPS", "Version": APIVersion, "Actions": out})
@@ -605,22 +609,43 @@ func exactRoot(h http.Handler) http.Handler {
 // identity database (EnsureTenant and EnsureAccessKey converge instead of
 // failing on conflicts). Dedicated workers skip it entirely.
 func (s *Server) bootstrap(ctx context.Context) error {
+	sa := s.cfg.Bootstrap.ServiceAccount
+	if sa.AccessKeyID != "" {
+		s.vodServiceID = sa.ID
+		if s.vodServiceID == 0 {
+			s.vodServiceID = 2
+		}
+	}
 	if s.cfg.Bootstrap.Disabled {
+		if sa.AccessKeyID != "" {
+			id, err := s.ident.AccessKeyOwner(ctx, sa.AccessKeyID)
+			if err == nil {
+				s.vodServiceID = id
+			} else if !openapi.IsCode(err, "InvalidAccessKeyId.NotFound") {
+				return err
+			}
+		}
 		return nil
 	}
-	sa := s.cfg.Bootstrap.ServiceAccount
 	if sa.AccessKeyID != "" && sa.AccessKeySecret != "" {
-		saID := sa.ID
-		if saID == 0 {
-			saID = 2 // reserved: root is 1, the service account is 2
+		ownerID, err := s.ident.AccessKeyOwner(ctx, sa.AccessKeyID)
+		var t *identity.Tenant
+		switch {
+		case err == nil:
+			t, err = s.ident.GetTenant(ctx, ownerID)
+		case openapi.IsCode(err, "InvalidAccessKeyId.NotFound"):
+			t, err = s.ident.EnsureTenant(ctx, sa.Name, identity.RoleService, s.vodServiceID)
 		}
-		t, err := s.ident.EnsureTenant(ctx, sa.Name, identity.RoleService, saID)
 		if err != nil {
 			return err
+		}
+		if t.Role != identity.RoleService || (t.ID != s.vodServiceID && t.Name != sa.Name) {
+			return fmt.Errorf("mps: configured VOD service access key does not belong to the configured service account")
 		}
 		if err := s.ident.EnsureAccessKey(ctx, t.ID, sa.AccessKeyID, sa.AccessKeySecret); err != nil {
 			return err
 		}
+		s.vodServiceID = t.ID
 		s.logger.Info("mps: service account ready", "name", t.Name, "user_id", t.ID, "access_key_id", sa.AccessKeyID)
 	}
 	demo := s.cfg.Bootstrap.DemoTenant
@@ -648,6 +673,23 @@ func (s *Server) bootstrap(ctx context.Context) error {
 		s.logger.Info("mps: demo tenant ready", "name", t.Name, "user_id", t.ID, "access_key_id", demo.AccessKeyID, "bucket", bucket)
 	}
 	return nil
+}
+
+func (s *Server) authorize(_ context.Context, principal openapi.Principal, action string) error {
+	if principal.Role != openapi.RoleService || s.vodServiceID == 0 {
+		return nil
+	}
+	if principal.TenantID != s.vodServiceID && principal.AccessKeyID != s.cfg.Bootstrap.ServiceAccount.AccessKeyID {
+		return nil
+	}
+	switch action {
+	case "CreateBucket", "AddPipeline", "SearchPipeline", "AddTranscodeTemplate",
+		"UpdateTranscodeTemplate", "DeleteTranscodeTemplate", "SubmitJobs",
+		"SubmitMediaInfoJob", "SubmitSnapshotJob", "QueryJobList":
+		return nil
+	default:
+		return openapi.Forbidden("Action %s is outside the VOD service account's permissions", action)
+	}
 }
 
 // Handler exposes the HTTP handler (used by tests and the all-in-one binary).

@@ -15,32 +15,32 @@ import (
 // APIVersion is the VOD API version (same as Alibaba Cloud VOD).
 const APIVersion = "2017-03-21"
 
+func registerTyped[Req any, Resp any](srv *openapi.Server, svc *Service, name, doc string, h openapi.TypedHandler[Req, Resp]) {
+	openapi.RegisterTyped(srv, APIVersion, name, openapi.AuthUser, doc, func(ctx context.Context, req *openapi.Request, in *Req) (*Resp, error) {
+		if _, err := svc.Settings(ctx, req.TenantID()); err != nil {
+			return nil, err
+		}
+		return h(ctx, req, in)
+	})
+	srv.SetUserScope(name, openapi.UserScopeResource)
+}
+
 // RegisterActions registers every VOD OpenAPI action.
 func RegisterActions(srv *openapi.Server, svc *Service) {
 	reg := func(name, doc string, h openapi.Handler) {
-		srv.RegisterVersioned(name, APIVersion, openapi.AuthUser, doc, h)
+		srv.RegisterVersioned(name, APIVersion, openapi.AuthUser, doc, func(ctx context.Context, req *openapi.Request) (any, error) {
+			if _, err := svc.Settings(ctx, req.TenantID()); err != nil {
+				return nil, err
+			}
+			return h(ctx, req)
+		})
+		srv.SetUserScope(name, openapi.UserScopeResource)
 	}
 
 	// ------------------------------------------------------------ upload
-	reg("CreateUploadVideo", "Registers a video and returns an upload credential.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
-		var in struct {
-			Title           string            `json:"Title"`
-			FileName        string            `json:"FileName" validate:"required"`
-			FileSize        openapi.FlexInt64 `json:"FileSize"`
-			Description     string            `json:"Description"`
-			Tags            string            `json:"Tags"`
-			CoverURL        string            `json:"CoverURL"`
-			CategoryID      openapi.FlexInt64 `json:"CategoryId"`
-			TemplateGroupID openapi.FlexInt64 `json:"TemplateGroupId"`
-			WorkflowID      openapi.FlexInt64 `json:"WorkflowId"`
-			UserData        string            `json:"UserData"`
-			StorageLocation string            `json:"StorageLocation"`
-		}
-		if err := req.Bind(&in); err != nil {
+	registerTyped(srv, svc, "CreateUploadVideo", "Registers a video and returns an upload credential.", func(ctx context.Context, req *openapi.Request, in *CreateUploadVideoRequest) (*VideoUploadResponse, error) {
+		tenantID := req.TenantID()
+		if err := req.Bind(in); err != nil {
 			return nil, err
 		}
 		ticket, err := svc.CreateUploadVideo(ctx, tenantID, CreateUploadInput{
@@ -51,30 +51,23 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"VideoId": ticket.ID, "UploadAddress": ticket.UploadAddress, "UploadAuth": ticket.UploadAuth}, nil
+		return videoUploadResponse(ticket), nil
 	})
 
-	reg("RefreshUploadVideo", "Issues a new upload credential for a pending video.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
+	registerTyped(srv, svc, "RefreshUploadVideo", "Issues a new upload credential for a pending video.", func(ctx context.Context, req *openapi.Request, in *VideoRequest) (*VideoUploadResponse, error) {
+		tenantID := req.TenantID()
+		if err := req.Bind(in); err != nil {
+			return nil, err
+		}
+		ticket, err := svc.RefreshUpload(ctx, tenantID, KindVideo, in.VideoID)
 		if err != nil {
 			return nil, err
 		}
-		id := req.String("VideoId")
-		if id == "" {
-			return nil, openapi.MissingParameter("VideoId")
-		}
-		ticket, err := svc.RefreshUpload(ctx, tenantID, KindVideo, id)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"VideoId": ticket.ID, "UploadAddress": ticket.UploadAddress, "UploadAuth": ticket.UploadAuth}, nil
+		return videoUploadResponse(ticket), nil
 	})
 
 	reg("CreateUploadImage", "Registers an image and returns an upload credential.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			Title       string            `json:"Title"`
 			ImageExt    string            `json:"ImageExt"`
@@ -101,10 +94,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("CreateUploadAttachedFile", "Registers an attached file and returns an upload credential.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			Title    string `json:"Title"`
 			FileName string `json:"FileName"`
@@ -129,10 +119,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("UploadMediaByURL", "Pulls videos from URLs into the media library.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			UploadURLs []struct {
 				SourceURL       string            `json:"SourceURL" validate:"required"`
@@ -165,10 +152,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("GetURLUploadInfo", "Queries URL pull upload jobs.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		ids, err := idList(req, "UploadJobIds")
 		if err != nil {
 			return nil, err
@@ -192,23 +176,20 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	// ------------------------------------------------------------ media
-	reg("GetVideoInfo", "Queries a video.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
+	registerTyped(srv, svc, "GetVideoInfo", "Queries a video.", func(ctx context.Context, req *openapi.Request, in *VideoRequest) (*GetVideoInfoResponse, error) {
+		tenantID := req.TenantID()
+		if err := req.Bind(in); err != nil {
+			return nil, err
+		}
+		v, err := svc.GetVideo(ctx, tenantID, in.VideoID)
 		if err != nil {
 			return nil, err
 		}
-		v, err := svc.GetVideo(ctx, tenantID, req.String("VideoId"))
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"Video": svc.videoDTO(ctx, v, true)}, nil
+		return &GetVideoInfoResponse{Video: svc.videoDTO(ctx, v, true)}, nil
 	})
 
 	reg("GetVideoInfos", "Queries several videos.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		ids, err := idList(req, "VideoIds")
 		if err != nil {
 			return nil, err
@@ -234,10 +215,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("UpdateVideoInfo", "Updates the metadata of a video.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			VideoID     string             `json:"VideoId" validate:"required"`
 			Title       string             `json:"Title"`
@@ -262,10 +240,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("DeleteVideo", "Deletes a video and its objects.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		id := req.String("VideoId")
 		if id == "" {
 			return nil, openapi.MissingParameter("VideoId")
@@ -277,10 +252,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("DeleteVideos", "Deletes several videos.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		ids, err := idList(req, "VideoIds")
 		if err != nil {
 			return nil, err
@@ -297,10 +269,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	listVideos := func(ctx context.Context, req *openapi.Request, keyword string) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		pageNo, pageSize, err := pageParams(req)
 		if err != nil {
 			return nil, err
@@ -335,10 +304,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		return listVideos(ctx, req, "")
 	})
 	reg("SearchMedia", "Searches media by keyword (Title, or the Match parameter) with optional status and category filters.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		pageNo, pageSize, err := pageParams(req)
 		if err != nil {
 			return nil, err
@@ -365,10 +331,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("GetMediaInfo", "Queries a media asset with its source and transcode information.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		id := req.String("MediaId")
 		if id == "" {
 			return nil, openapi.MissingParameter("MediaId")
@@ -382,10 +345,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	// ------------------------------------------------------------ categories
 	reg("AddCategory", "Creates a category.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			ParentID     openapi.FlexInt64 `json:"ParentId"`
 			CategoryName string            `json:"CategoryName" validate:"required"`
@@ -402,10 +362,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("UpdateCategory", "Updates a category.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			CategoryID   openapi.FlexInt64 `json:"CategoryId" validate:"required"`
 			CategoryName string            `json:"CategoryName"`
@@ -422,10 +379,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("DeleteCategory", "Deletes an empty category.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		id, err := req.Int64("CategoryId")
 		if err != nil {
 			return nil, err
@@ -440,10 +394,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("GetCategories", "Lists root categories with their sub-categories, or the sub-categories of one category.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		id, err := req.Int64("CategoryId")
 		if err != nil {
 			return nil, err
@@ -457,10 +408,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	// ------------------------------------------------------------ transcode templates
 	reg("CreateTranscodeTemplateGroup", "Creates a transcode template group (mirrored to MPS).", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			Name                  string          `json:"Name" validate:"required"`
 			TranscodeTemplateList []GroupTemplate `json:"TranscodeTemplateList" validate:"required"`
@@ -477,10 +425,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("UpdateTranscodeTemplateGroup", "Updates a transcode template group.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			GroupID               openapi.FlexInt64 `json:"TranscodeTemplateGroupId" validate:"required"`
 			Name                  string            `json:"Name"`
@@ -498,10 +443,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("DeleteTranscodeTemplateGroup", "Deletes a transcode template group.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		id, err := req.Int64("TranscodeTemplateGroupId")
 		if err != nil {
 			return nil, err
@@ -516,10 +458,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("ListTranscodeTemplateGroups", "Lists transcode template groups.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		pageNo, pageSize, err := pageParams(req)
 		if err != nil {
 			return nil, err
@@ -536,10 +475,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("GetTranscodeTemplateGroup", "Queries a transcode template group.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		id, err := req.Int64("TranscodeTemplateGroupId")
 		if err != nil {
 			return nil, err
@@ -556,10 +492,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	// ------------------------------------------------------------ watermarks
 	reg("AddWatermark", "Creates a watermark template.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			Name            string           `json:"Name" validate:"required"`
 			WatermarkConfig ffmpeg.Watermark `json:"WatermarkConfig" validate:"required"`
@@ -575,10 +508,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("UpdateWatermark", "Updates a watermark template.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			WatermarkID     openapi.FlexInt64 `json:"WatermarkId" validate:"required"`
 			Name            string            `json:"Name"`
@@ -595,10 +525,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("DeleteWatermark", "Deletes a watermark template.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		id, err := req.Int64("WatermarkId")
 		if err != nil {
 			return nil, err
@@ -613,10 +540,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("ListWatermark", "Lists watermark templates.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		pageNo, pageSize, err := pageParams(req)
 		if err != nil {
 			return nil, err
@@ -633,10 +557,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("GetWatermark", "Queries a watermark template.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		id, err := req.Int64("WatermarkId")
 		if err != nil {
 			return nil, err
@@ -653,10 +574,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	// ------------------------------------------------------------ transcode jobs
 	reg("SubmitTranscodeJobs", "Submits a transcode job for a video.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			VideoID         string            `json:"VideoId" validate:"required"`
 			TemplateGroupID openapi.FlexInt64 `json:"TemplateGroupId" validate:"required"`
@@ -688,10 +606,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("GetTranscodeTask", "Queries a transcode task.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		id := req.String("TaskId")
 		if id == "" {
 			return nil, openapi.MissingParameter("TaskId")
@@ -704,10 +619,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("ListTranscodeTask", "Lists the transcode tasks of a video.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		pageNo, pageSize, err := pageParams(req)
 		if err != nil {
 			return nil, err
@@ -732,10 +644,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	// ------------------------------------------------------------ snapshots
 	reg("SubmitSnapshotJob", "Submits a snapshot or sprite job.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			VideoID              string         `json:"VideoId" validate:"required"`
 			SnapshotType         string         `json:"SnapshotType"`
@@ -759,10 +668,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("ListSnapshotJob", "Lists the snapshot jobs of a video.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		pageNo, pageSize, err := pageParams(req)
 		if err != nil {
 			return nil, err
@@ -784,10 +690,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	// ------------------------------------------------------------ images
 	reg("GetImageInfo", "Queries an image.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		im, err := svc.store.GetImage(ctx, tenantID, req.String("ImageId"))
 		if err != nil {
 			return nil, err
@@ -796,10 +699,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("UpdateImageInfo", "Updates the metadata of an image.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			ImageID     string             `json:"ImageId" validate:"required"`
 			Title       string             `json:"Title"`
@@ -838,10 +738,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("DeleteImage", "Deletes an image.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		id := req.String("ImageId")
 		if id == "" {
 			return nil, openapi.MissingParameter("ImageId")
@@ -862,10 +759,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("ListImages", "Lists images.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		pageNo, pageSize, err := pageParams(req)
 		if err != nil {
 			return nil, err
@@ -887,10 +781,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	// ------------------------------------------------------------ attached files
 	reg("GetAttachedFileInfo", "Queries an attached file.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		f, err := svc.store.GetAttachedFile(ctx, tenantID, req.String("FileId"))
 		if err != nil {
 			return nil, err
@@ -899,10 +790,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("ListAttachedFiles", "Lists attached files.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		pageNo, pageSize, err := pageParams(req)
 		if err != nil {
 			return nil, err
@@ -919,10 +807,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("UpdateAttachedFileInfo", "Updates the metadata of an attached file.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			FileID  string `json:"FileId" validate:"required"`
 			Title   string `json:"Title"`
@@ -951,10 +836,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("DeleteAttachedFiles", "Deletes attached files.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		ids, err := idList(req, "FileIds")
 		if err != nil {
 			return nil, err
@@ -981,31 +863,26 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	// ------------------------------------------------------------ play
-	reg("GetPlayInfo", "Returns the playable renditions of a video.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
-		videoID := req.String("VideoId")
-		if videoID == "" {
+	registerTyped(srv, svc, "GetPlayInfo", "Returns the playable renditions of a video.", func(ctx context.Context, req *openapi.Request, in *GetPlayInfoRequest) (*PlayInfoResult, error) {
+		tenantID := req.TenantID()
+		in.VideoID = req.String("VideoId")
+		if in.VideoID == "" {
 			return nil, openapi.MissingParameter("VideoId")
 		}
-		formats, err := req.Strings("Formats")
+		var err error
+		in.Formats, err = req.Strings("Formats")
 		if err != nil {
 			return nil, err
 		}
-		authTimeout, err := req.Int64("AuthTimeout")
+		in.AuthTimeout, err = req.Int64("AuthTimeout")
 		if err != nil {
 			return nil, err
 		}
-		return svc.GetPlayInfo(ctx, tenantID, videoID, formats, req.String("Definition"), req.String("PlayDomain"), authTimeout)
+		return svc.GetPlayInfo(ctx, tenantID, in.VideoID, in.Formats, req.String("Definition"), req.String("PlayDomain"), in.AuthTimeout)
 	})
 
 	reg("GetVideoPlayAuth", "Returns a PlayAuth token for player SDKs.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		videoID := req.String("VideoId")
 		if videoID == "" {
 			return nil, openapi.MissingParameter("VideoId")
@@ -1023,10 +900,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	// ------------------------------------------------------------ callbacks
 	reg("SetMessageCallback", "Configures the callback endpoint of the user.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			CallbackURL string   `json:"CallbackURL"`
 			AuthKey     string   `json:"AuthKey"`
@@ -1042,10 +916,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("GetMessageCallback", "Queries the callback configuration of the user.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		cb, err := svc.GetMessageCallback(ctx, tenantID)
 		if err != nil {
 			return nil, err
@@ -1055,10 +926,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	// ------------------------------------------------------------ CDN
 	reg("AddVodDomain", "Adds a CDN acceleration domain.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			DomainName    string `json:"DomainName" validate:"required"`
 			SourceType    string `json:"SourceType"`
@@ -1076,10 +944,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("UpdateVodDomain", "Updates a CDN domain.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			DomainName    string `json:"DomainName" validate:"required"`
 			SourceType    string `json:"SourceType"`
@@ -1098,10 +963,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("DeleteVodDomain", "Removes a CDN domain.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		name := req.String("DomainName")
 		if name == "" {
 			return nil, openapi.MissingParameter("DomainName")
@@ -1113,10 +975,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("GetVodDomain", "Queries a CDN domain.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		name := req.String("DomainName")
 		if name == "" {
 			return nil, openapi.MissingParameter("DomainName")
@@ -1129,10 +988,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("ListVodDomain", "Lists CDN domains.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		pageNo, pageSize, err := pageParams(req)
 		if err != nil {
 			return nil, err
@@ -1155,10 +1011,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("BatchSetVodDomainConfigs", "Sets configuration functions on one or more domains.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		var in struct {
 			DomainNames []string       `json:"DomainNames" validate:"required"`
 			Functions   []FunctionSpec `json:"Functions" validate:"required"`
@@ -1173,10 +1026,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("DescribeVodDomainConfigs", "Queries the configuration of a domain.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		name := req.String("DomainName")
 		if name == "" {
 			return nil, openapi.MissingParameter("DomainName")
@@ -1193,10 +1043,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("RefreshVodObjectCaches", "Refreshes cached objects (File) or purges a directory (Directory).", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		t, err := svc.RefreshObjects(ctx, tenantID, req.String("ObjectPath"), req.String("ObjectType"))
 		if err != nil {
 			return nil, err
@@ -1205,10 +1052,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("PreloadVodObjectCaches", "Preloads objects into edge caches.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		t, err := svc.PreloadObjects(ctx, tenantID, req.String("ObjectPath"))
 		if err != nil {
 			return nil, err
@@ -1218,10 +1062,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	listTasks := func(taskTypes []string, key string) openapi.Handler {
 		return func(ctx context.Context, req *openapi.Request) (any, error) {
-			tenantID, _, err := scope(req)
-			if err != nil {
-				return nil, err
-			}
+			tenantID := req.TenantID()
 			pageNo, pageSize, err := pageParams(req)
 			if err != nil {
 				return nil, err
@@ -1237,10 +1078,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	reg("DescribeVodPreloadTasks", "Lists cache preload tasks.", listTasks([]string{"Preload"}, "PreloadTaskList"))
 
 	reg("DescribeVodDomainUsageData", "Queries hourly traffic of a domain.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		name := req.String("DomainName")
 		if name == "" {
 			return nil, openapi.MissingParameter("DomainName")
@@ -1262,10 +1100,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	// ------------------------------------------------------------ keys & usage
 	reg("DescribeVodPlayerAccessKey", "Returns the play key used for URL authentication.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		key, err := svc.DescribePlayerAccessKey(ctx, tenantID)
 		if err != nil {
 			return nil, err
@@ -1274,10 +1109,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("SetVodPlayerAccessKey", "Rotates the play key used for URL authentication.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		key := req.String("AccessKey")
 		if key == "" {
 			return nil, openapi.MissingParameter("AccessKey")
@@ -1289,10 +1121,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("DescribeVodUsageData", "Queries the daily usage of the user (storage, transcode, CDN).", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
+		tenantID := req.TenantID()
 		start, err := req.Time("StartTime")
 		if err != nil {
 			return nil, err
@@ -1310,43 +1139,6 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 }
 
 // ---------------------------------------------------------------- helpers
-
-// scope resolves the tenant a request acts on. Service accounts and root
-// must pass TenantId; regular tenants always act on their own tenant.
-func scope(req *openapi.Request) (tenantID int64, trusted bool, err error) {
-	trusted = req.Principal.Role == openapi.RoleService || req.Principal.Role == openapi.RoleRoot
-	tenantID = req.TenantID()
-	if tenantID == 0 || (trusted && req.String("TenantId") == "") {
-		return 0, false, openapi.MissingParameter("TenantId")
-	}
-	// Make sure the tenant is provisioned (bucket, MPS pipeline, default
-	// domain and template group). After the first success this is a single
-	// cached lookup.
-	ctx := context.Background()
-	if req.HTTP != nil {
-		ctx = req.HTTP.Context()
-	}
-	if _, err := serviceOf(req).Settings(ctx, tenantID); err != nil {
-		return 0, false, err
-	}
-	return tenantID, trusted, nil
-}
-
-// serviceOf returns the service behind an API request. The server installs
-// itself in the request context so that the shared helpers can reach it.
-func serviceOf(req *openapi.Request) *Service {
-	if svc, ok := req.HTTP.Context().Value(serviceKey{}).(*Service); ok {
-		return svc
-	}
-	return nil
-}
-
-type serviceKey struct{}
-
-// WithService attaches the service to a context (used by the HTTP handler).
-func WithService(ctx context.Context, svc *Service) context.Context {
-	return context.WithValue(ctx, serviceKey{}, svc)
-}
 
 func pageParams(req *openapi.Request) (int, int, error) {
 	pageNo, err := req.Int64Default("PageNo", 1)

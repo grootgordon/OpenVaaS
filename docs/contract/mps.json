@@ -139,7 +139,7 @@
         {
           "name": "Name",
           "required": true,
-          "doc": "Name is the workflow name; it is unique within the tenant.",
+          "doc": "Name is the workflow name. It is unique within the user's account.",
           "type": {
             "kind": "string",
             "name": "string"
@@ -177,7 +177,7 @@
         {
           "name": "Name",
           "required": true,
-          "doc": "Name is the pipeline name; it is unique within the tenant.",
+          "doc": "Name is the pipeline name. It is unique within the user's account.",
           "type": {
             "kind": "string",
             "name": "string"
@@ -270,7 +270,7 @@
               {
                 "name": "Name",
                 "required": true,
-                "doc": "Name is the pipeline name; a tenant's default pipeline is \"default\".",
+                "doc": "Name is the pipeline name. The user's default pipeline is \"default\".",
                 "type": {
                   "kind": "string",
                   "name": "string"
@@ -1607,7 +1607,7 @@
               },
               {
                 "name": "Endpoint",
-                "doc": "Endpoint, Region and AccessKeyID describe the tenant's own storage. The secret is never returned.",
+                "doc": "Endpoint, Region and AccessKeyID describe the user's own storage. The secret is never returned.",
                 "type": {
                   "kind": "string",
                   "name": "string"
@@ -4313,7 +4313,7 @@
         {
           "name": "Bucket",
           "required": true,
-          "doc": "Bucket is the bucket name; it is unique within the tenant.",
+          "doc": "Bucket is the bucket name. It is unique within the user's account.",
           "type": {
             "kind": "string",
             "name": "string"
@@ -4339,7 +4339,7 @@
         {
           "name": "AccessKey",
           "required": true,
-          "doc": "AccessKey is the access key id of the tenant's storage.",
+          "doc": "AccessKey is the access key id of the user's storage.",
           "type": {
             "kind": "string",
             "name": "string"
@@ -4348,7 +4348,7 @@
         {
           "name": "SecretKey",
           "required": true,
-          "doc": "SecretKey is the secret of the tenant's storage. It is stored encrypted and never returned.",
+          "doc": "SecretKey is the secret of the user's storage. It is stored encrypted and never returned.",
           "type": {
             "kind": "string",
             "name": "string"
@@ -4560,7 +4560,7 @@
         },
         {
           "name": "PipelineId",
-          "doc": "PipelineID selects the pipeline; the tenant's default when omitted.",
+          "doc": "PipelineID selects the pipeline. When omitted, it uses the user's default.",
           "type": {
             "kind": "flexint",
             "name": "openapi.FlexInt64"
@@ -4612,7 +4612,7 @@
         {
           "name": "Input",
           "required": true,
-          "doc": "Input is the source object in a bucket registered by the tenant.",
+          "doc": "Input is the source object in a bucket registered by the user.",
           "type": {
             "kind": "object",
             "name": "mps.Input",
@@ -4650,7 +4650,7 @@
         },
         {
           "name": "PipelineId",
-          "doc": "PipelineID selects the pipeline (queue and notification policy); the tenant's default pipeline when omitted.",
+          "doc": "PipelineID selects the pipeline (queue and notification policy); the user's default pipeline when omitted.",
           "type": {
             "kind": "flexint",
             "name": "openapi.FlexInt64"
@@ -4714,7 +4714,7 @@
         },
         {
           "name": "PipelineId",
-          "doc": "PipelineID selects the pipeline; the tenant's default when omitted.",
+          "doc": "PipelineID selects the pipeline. When omitted, it uses the user's default.",
           "type": {
             "kind": "flexint",
             "name": "openapi.FlexInt64"
@@ -4863,7 +4863,7 @@
         },
         {
           "name": "PipelineId",
-          "doc": "PipelineID selects the pipeline; the tenant's default when omitted.",
+          "doc": "PipelineID selects the pipeline. When omitted, it uses the user's default.",
           "type": {
             "kind": "flexint",
             "name": "openapi.FlexInt64"
@@ -4950,7 +4950,7 @@
         },
         {
           "name": "PipelineId",
-          "doc": "PipelineID selects the pipeline; the tenant's default when omitted.",
+          "doc": "PipelineID selects the pipeline. When omitted, it uses the user's default.",
           "type": {
             "kind": "flexint",
             "name": "openapi.FlexInt64"
@@ -7532,7 +7532,7 @@
         },
         {
           "name": "Endpoint",
-          "doc": "Endpoint, Region and AccessKeyID describe the tenant's own storage. The secret is never returned.",
+          "doc": "Endpoint, Region and AccessKeyID describe the user's own storage. The secret is never returned.",
           "type": {
             "kind": "string",
             "name": "string"
@@ -9309,7 +9309,7 @@
         {
           "name": "Name",
           "required": true,
-          "doc": "Name is the pipeline name; a tenant's default pipeline is \"default\".",
+          "doc": "Name is the pipeline name. The user's default pipeline is \"default\".",
           "type": {
             "kind": "string",
             "name": "string"

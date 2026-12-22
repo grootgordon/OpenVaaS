@@ -7,7 +7,15 @@
 //   node --experimental-strip-types smoke.ts
 
 import { createServer } from 'node:http';
-import { MpsClient, verifyCallback } from './src/index.ts';
+import { MpsClient, VodClient, verifyCallback } from './src/index.ts';
+
+if (process.env.OPENVAAS_VOD_ENDPOINT) {
+  const vod = new VodClient();
+  const { VideoId } = await vod.createUploadVideo({ FileName: 'typescript.mp4' });
+  if (!VideoId || (await vod.getVideoInfo({ VideoId })).Video.VideoId !== VideoId) {
+    throw new Error('VOD video ID mismatch');
+  }
+}
 
 const SECRET = 'smoke-secret';
 const bucket = process.env.OPENVAAS_SMOKE_BUCKET ?? 'mps-1001';
@@ -49,7 +57,7 @@ const jobId = (
 
 const body = await Promise.race([
   delivered,
-  new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`no callback for job ${jobId}`)), 60000)),
+  new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`no callback for job ${jobId}`)), 60000).unref()),
 ]);
 const event = JSON.parse(body).Events[0];
 if (event.EventType !== 'MediaInfoComplete' || event.JobId !== jobId || event.State !== 'Success') {

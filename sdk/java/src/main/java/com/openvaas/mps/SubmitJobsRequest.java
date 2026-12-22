@@ -6,7 +6,7 @@ import java.util.List;
 
 /** Part of the OpenMPS contract. */
 public class SubmitJobsRequest {
-    /** Input is the source object in a bucket registered by the tenant. */
+    /** Input is the source object in a bucket registered by the user. */
     public Input Input;
 
     /** Outputs are the renditions to produce. Outputs that share one `OutputObject` ending in `.m3u8` form a multi-bitrate HLS group. */
@@ -18,7 +18,7 @@ public class SubmitJobsRequest {
     /** OutputLocation is a key prefix inside the output bucket. */
     public String OutputLocation;
 
-    /** PipelineID selects the pipeline (queue and notification policy); the tenant's default pipeline when omitted. */
+    /** PipelineID selects the pipeline (queue and notification policy); the user's default pipeline when omitted. */
     public long PipelineId;
 
     /** UserData is returned unchanged in the job and in notifications. */

@@ -67,15 +67,6 @@ func (c *Client) CancelJob(ctx context.Context, req *CancelJobRequest) (*CancelJ
 	return &out, nil
 }
 
-// CreateBucket registers a platform bucket for a user. Only the platform administrator and service accounts may call this.
-func (c *Client) CreateBucket(ctx context.Context, req *CreateBucketRequest) (*CreateBucketResponse, error) {
-	var out CreateBucketResponse
-	if err := c.call(ctx, "CreateBucket", req, &out); err != nil {
-		return nil, err
-	}
-	return &out, nil
-}
-
 // DeactivateMediaWorkflow deactivates a media workflow.
 func (c *Client) DeactivateMediaWorkflow(ctx context.Context, req *DeactivateMediaWorkflowRequest) (*DeactivateMediaWorkflowResponse, error) {
 	var out DeactivateMediaWorkflowResponse

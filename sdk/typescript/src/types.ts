@@ -260,7 +260,7 @@ export interface Bucket {
   Bucket: string;
   UserId?: number;
   Kind: string;
-  /** Endpoint, Region and AccessKeyID describe the tenant's own storage. The secret is never returned. */
+  /** Endpoint, Region and AccessKeyID describe the user's own storage. The secret is never returned. */
   Endpoint?: string;
   Region?: string;
   AccessKeyId?: string;
@@ -389,7 +389,7 @@ export interface Output {
 export interface PipelineInfo {
   /** PipelineId is the pipeline id. */
   PipelineId: string;
-  /** Name is the pipeline name; a tenant's default pipeline is "default". */
+  /** Name is the pipeline name. The user's default pipeline is "default". */
   Name: string;
   /** State is Active or Paused. Jobs of a paused pipeline wait. */
   State: string;
@@ -588,7 +588,7 @@ export interface ActivateMediaWorkflowResponse {
 }
 
 export interface AddMediaWorkflowRequest {
-  /** Name is the workflow name; it is unique within the tenant. */
+  /** Name is the workflow name. It is unique within the user's account. */
   Name: string;
   /** Topology is the DAG: activities and their dependencies. */
   Topology: Topology;
@@ -599,7 +599,7 @@ export interface AddMediaWorkflowResponse {
 }
 
 export interface AddPipelineRequest {
-  /** Name is the pipeline name; it is unique within the tenant. */
+  /** Name is the pipeline name. It is unique within the user's account. */
   Name: string;
   /** State is Active (default) or Paused. */
   State?: string;
@@ -685,17 +685,6 @@ export interface CancelJobRequest {
 export interface CancelJobResponse {
   JobId: string;
   State: string;
-}
-
-export interface CreateBucketRequest {
-  /** Bucket is the bucket name; it is unique within the tenant. */
-  Bucket: string;
-  /** Store is the platform storage instance; the default instance when omitted. */
-  Store?: string;
-}
-
-export interface CreateBucketResponse {
-  Bucket: Bucket;
 }
 
 export interface DeactivateMediaWorkflowRequest {
@@ -984,15 +973,15 @@ export interface QueryWatermarkTemplateListResponse {
 }
 
 export interface RegisterBucketRequest {
-  /** Bucket is the bucket name; it is unique within the tenant. */
+  /** Bucket is the bucket name. It is unique within the user's account. */
   Bucket: string;
   /** Endpoint is the S3 compatible endpoint (host or host:port). It must be in the platform's allowlist. */
   Endpoint: string;
   /** Region is the storage region; the endpoint's default when omitted. */
   Region?: string;
-  /** AccessKey is the access key id of the tenant's storage. */
+  /** AccessKey is the access key id of the user's storage. */
   AccessKey: string;
-  /** SecretKey is the secret of the tenant's storage. It is stored encrypted and never returned. */
+  /** SecretKey is the secret of the user's storage. It is stored encrypted and never returned. */
   SecretKey: string;
 }
 
@@ -1046,7 +1035,7 @@ export interface SubmitAnalysisJobRequest {
   Input: Input;
   /** AnalysisConfig selects the analyses (scenes, black frames, silence, loudness). */
   AnalysisConfig?: AnalysisConfig;
-  /** PipelineID selects the pipeline; the tenant's default when omitted. */
+  /** PipelineID selects the pipeline. When omitted, it uses the user's default. */
   PipelineId?: number;
   /** UserData is returned unchanged in the job and in notifications. */
   UserData?: string;
@@ -1061,7 +1050,7 @@ export interface SubmitAnalysisJobResponse {
 }
 
 export interface SubmitJobsRequest {
-  /** Input is the source object in a bucket registered by the tenant. */
+  /** Input is the source object in a bucket registered by the user. */
   Input: Input;
   /** Outputs are the renditions to produce. Outputs that share one `OutputObject` ending in `.m3u8` form a multi-bitrate HLS group. */
   Outputs: Output[];
@@ -1069,7 +1058,7 @@ export interface SubmitJobsRequest {
   OutputBucket?: string;
   /** OutputLocation is a key prefix inside the output bucket. */
   OutputLocation?: string;
-  /** PipelineID selects the pipeline (queue and notification policy); the tenant's default pipeline when omitted. */
+  /** PipelineID selects the pipeline (queue and notification policy); the user's default pipeline when omitted. */
   PipelineId?: number;
   /** UserData is returned unchanged in the job and in notifications. */
   UserData?: string;
@@ -1086,7 +1075,7 @@ export interface SubmitJobsResponse {
 export interface SubmitMediaInfoJobRequest {
   /** Input is the source object. */
   Input: Input;
-  /** PipelineID selects the pipeline; the tenant's default when omitted. */
+  /** PipelineID selects the pipeline. When omitted, it uses the user's default. */
   PipelineId?: number;
   /** UserData is returned unchanged in the job and in notifications. */
   UserData?: string;
@@ -1125,7 +1114,7 @@ export interface SubmitSnapshotJobRequest {
   OutputBucket?: string;
   /** OutputLocation is a key prefix inside the output bucket. */
   OutputLocation?: string;
-  /** PipelineID selects the pipeline; the tenant's default when omitted. */
+  /** PipelineID selects the pipeline. When omitted, it uses the user's default. */
   PipelineId?: number;
   /** UserData is returned unchanged in the job and in notifications. */
   UserData?: string;
@@ -1148,7 +1137,7 @@ export interface SubmitTranscodeJobRequest {
   OutputBucket?: string;
   /** OutputLocation is a key prefix inside the output bucket. */
   OutputLocation?: string;
-  /** PipelineID selects the pipeline; the tenant's default when omitted. */
+  /** PipelineID selects the pipeline. When omitted, it uses the user's default. */
   PipelineId?: number;
   /** UserData is returned unchanged in the job and in notifications. */
   UserData?: string;
@@ -1293,7 +1282,6 @@ export interface Actions {
   AddTranscodeTemplate: { request: AddTranscodeTemplateRequest; response: AddTranscodeTemplateResponse };
   AddWatermarkTemplate: { request: AddWatermarkTemplateRequest; response: AddWatermarkTemplateResponse };
   CancelJob: { request: CancelJobRequest; response: CancelJobResponse };
-  CreateBucket: { request: CreateBucketRequest; response: CreateBucketResponse };
   DeactivateMediaWorkflow: { request: DeactivateMediaWorkflowRequest; response: DeactivateMediaWorkflowResponse };
   DeleteBucket: { request: DeleteBucketRequest; response: DeleteBucketResponse };
   DeleteMediaWorkflow: { request: DeleteMediaWorkflowRequest; response: DeleteMediaWorkflowResponse };

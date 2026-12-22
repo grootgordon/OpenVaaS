@@ -4,7 +4,7 @@ package com.openvaas.mps;
 
 /** Part of the OpenMPS contract. */
 public class RegisterBucketRequest {
-    /** Bucket is the bucket name; it is unique within the tenant. */
+    /** Bucket is the bucket name. It is unique within the user's account. */
     public String Bucket;
 
     /** Endpoint is the S3 compatible endpoint (host or host:port). It must be in the platform's allowlist. */
@@ -13,10 +13,10 @@ public class RegisterBucketRequest {
     /** Region is the storage region; the endpoint's default when omitted. */
     public String Region;
 
-    /** AccessKey is the access key id of the tenant's storage. */
+    /** AccessKey is the access key id of the user's storage. */
     public String AccessKey;
 
-    /** SecretKey is the secret of the tenant's storage. It is stored encrypted and never returned. */
+    /** SecretKey is the secret of the user's storage. It is stored encrypted and never returned. */
     public String SecretKey;
 
     public RegisterBucketRequest bucket(String value) {

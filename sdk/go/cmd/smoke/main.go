@@ -39,7 +39,22 @@ func env(name, fallback string) string {
 func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	client := openvaas.NewClient(openvaas.Config{})
+	cfg := openvaas.Config{}
+	client := openvaas.NewMPSClient(cfg)
+	if os.Getenv(openvaas.EnvVODEndpoint) != "" {
+		vod := openvaas.NewVODClient(cfg)
+		ticket, err := vod.CreateUploadVideo(ctx, &openvaas.CreateUploadVideoRequest{FileName: "go.mp4"})
+		if err != nil {
+			return fmt.Errorf("CreateUploadVideo: %w", err)
+		}
+		info, err := vod.GetVideoInfo(ctx, &openvaas.GetVideoInfoRequest{VideoId: ticket.VideoId})
+		if err != nil {
+			return fmt.Errorf("GetVideoInfo: %w", err)
+		}
+		if ticket.VideoId == "" || info.Video.VideoId != ticket.VideoId {
+			return fmt.Errorf("VOD video ID mismatch")
+		}
+	}
 	bucket, object := env("OPENVAAS_SMOKE_BUCKET", "mps-1001"), env("OPENVAAS_SMOKE_OBJECT", "input/sample.mp4")
 
 	// 1. A callback receiver.

@@ -257,7 +257,7 @@ type Bucket struct {
 	Kind     string `json:"Kind"`
 	// Store is the platform storage instance of a platform bucket.
 	Store string `json:"-"`
-	// Endpoint, Region and AccessKeyID describe the tenant's own storage.
+	// Endpoint, Region and AccessKeyID describe the user's own storage.
 	// The secret is never returned.
 	Endpoint    string `json:"Endpoint,omitempty"`
 	Region      string `json:"Region,omitempty"`
