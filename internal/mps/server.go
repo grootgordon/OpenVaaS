@@ -663,6 +663,9 @@ func (s *Server) Worker() *Worker { return s.worker }
 // Service returns the business logic layer.
 func (s *Server) Service() *Service { return s.svc }
 
+// Stores returns the object store registry.
+func (s *Server) Stores() *storage.Registry { return s.stores }
+
 // StartBackground launches the background loops this process has a role
 // for: dispatcher, notifier, workflow runner, lease reaper, and the
 // embedded worker when it is enabled. StopBackground stops them and waits

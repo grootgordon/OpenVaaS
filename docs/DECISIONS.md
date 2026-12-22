@@ -212,8 +212,39 @@ SET NX；Redis 不可达时退回进程内 Nonce——接口不中断，但防�
   计数和耗时。`ListWorkers` 查在线 worker 及其负载。
 - 保留期与容量：日志按作业存一份（最近一次尝试），不按尝试累积。
 
+## D-26 性能基线用合成片源起步，硬件编码器按名字直传（D4）
+
+- 基准工具 `cmd/openvaas-bench` 在进程内起一个 OpenMPS，串行跑"片源 × 清晰度 × 预设 × 编码器"，
+  报告产出分钟 / worker 小时和 CPU 秒 / 产出分钟（CPU 取进程与子进程的 rusage）。
+- 片源默认是合成的测试图案，压缩代价远低于真实素材，报告里的数字是上限；`-files` 可以换成
+  业务方的真实文件重跑，容量规划以那一次为准。
+- 硬件编码器通过 `Video.Codec` 直接写编码器名（如 `h264_videotoolbox`）传给 ffmpeg，参数构建器对
+  未知编码器透传码率、像素格式和 GOP。软件与硬件的数字分开列；硬件的 CPU 时间只含 CPU 侧。
+
+## D-27 D1 的两处证据缺口是环境限制（M3）
+
+本机没有 MySQL 服务器（brew 的 formula API 不兼容、官方 CDN 与镜像都取不到包、podman 的 vfkit 在
+macOS 12.7.6 上报 `unsupported macOS version`），也没有可用的容器运行时。所以：
+
+- MySQL 迁移脚本只做了静态保证：`internal/sqlcheck` 的方言一致性、5.7 规则、INSERT 覆盖检查，
+  每项都做了变异验证（回归中确实抓到过两个真实 MySQL 上必崩的问题：TEXT 主键、`ffmpeg_log`
+  没写进 INSERT）。
+- compose 拓扑只做了结构校验（YAML 解析与断言、部署配置的严格加载测试）。
+
+两项都不算 D1 的证据，列在"待用户确认"；拿到环境后各跑一条命令即可补上（`make test-mysql`、
+`docker compose -f deploy/docker-compose.yaml up --build`）。
+
 ## 待用户确认
 
-1. **MySQL 实例或可跑容器的机器**（D-07）：需要一个 MySQL 5.7 实例（或容器运行时）来跑
+1. **MySQL 实例或可跑容器的机器**（D-07 / D-27）：需要一个 MySQL 5.7 实例（或容器运行时）来跑
    `make test-mysql` 和 compose 验证，这是 D1 的证据缺口。本机三条路都不通（brew formula API 不兼容、
-   cdn.mysql.com 全部 404、podman vfkit 报 `unsupported macOS version`）。
+   cdn.mysql.com 与镜像全部 404/403、podman vfkit 报 `unsupported macOS version`）。
+2. **云厂商对象存储的凭证**（M0.4）：选业务方实际会用的那一家，按 [S3-COMPAT.md](S3-COMPAT.md) 第 5 节
+   的清单逐项复核后回填；不影响当前交付。
+3. **生产 Redis 集群的注入方式**（7.8.1）：环境变量名（建议 `OPENVAAS_REDIS_ADDR` /
+   `OPENVAAS_REDIS_PASSWORD` / `OPENVAAS_REDIS_TLS`）与负责人；控制面和 worker 两边都要注入。
+   目前的默认值就是这三个名字。
+4. **容器标签的键名与取值**（7.8.2）：平台用哪个标签区分 CPU 版与 GPU 版、GPU 规格怎么写；
+   填进 `worker.capability`（`label_key` / `label_env` / `gpu_values` / `gpu_prefixes` / `class_template`）。
+5. **扩缩容的阈值与持续时间**（7.8.3）：建议按 [OPERATIONS.md](OPERATIONS.md) 2.7 的口径
+   （槽位利用率 > 85% 扩、< 30% 缩）起步，按业务量调整。

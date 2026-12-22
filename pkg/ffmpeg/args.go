@@ -668,6 +668,18 @@ func videoCodecArgs(t TranscodeTemplate, format string) []string {
 		} else {
 			args = append(args, "-q:v", "5")
 		}
+	default:
+		// A specific encoder (a hardware encoder, for example): pass
+		// through the options every encoder understands.
+		if v.Bitrate != "" {
+			args = append(args, "-b:v", kbps(v.Bitrate))
+		}
+		if v.PixFmt != "" {
+			args = append(args, "-pix_fmt", v.PixFmt)
+		}
+		if v.Gop != "" {
+			args = append(args, "-g", v.Gop)
+		}
 	}
 	if v.Fps != "" {
 		args = append(args, "-r", v.Fps)

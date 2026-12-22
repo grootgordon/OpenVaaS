@@ -21,6 +21,7 @@
 
 设计文档见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 文档见 [docs/API-MPS.md](docs/API-MPS.md)、[docs/API-VOD.md](docs/API-VOD.md)、[docs/API-ACTIONS.md](docs/API-ACTIONS.md)（117 个动作的索引）。
 MPS 的接口参考、OpenAPI 文档与 Go / Java / Python / TypeScript 四种 SDK 由契约生成器产出（`make gen`），用法见 [docs/SDK.md](docs/SDK.md)。
+部署见 [docs/DEPLOY.md](docs/DEPLOY.md)，运维处置见 [docs/OPERATIONS.md](docs/OPERATIONS.md)，性能基线见 [docs/BENCHMARK.md](docs/BENCHMARK.md)。
 对标阿里云 MPS / VOD 的差距与取舍见 [docs/GAP-ALIYUN.md](docs/GAP-ALIYUN.md)，MPS 优先的路线图与平台设计（多租户接入、存储接入、作业分发、MySQL 改造、SDK、控制台）见 [docs/DESIGN-PLATFORM.md](docs/DESIGN-PLATFORM.md)，MPS 独立交付的目标与验收标准见 [docs/GOAL-MPS.md](docs/GOAL-MPS.md)。
 
 ---
@@ -155,6 +156,7 @@ make test-mysql                         # 起本地 MySQL（或给 OPENVAAS_TEST
 make test-redis                         # 起本地 Redis（或给 OPENVAAS_TEST_REDIS_ADDR），队列分发测试对着真实 Redis 跑
 make gen                                # 重新生成契约快照、OpenAPI、接口参考与四语言 SDK
 make sdk-smoke                          # 起一体化进程，四个 SDK 各跑一遍"提交 → 查询 → 收回调（含验签）"
+make bench                              # 性能基线：产出分钟 / worker 小时、CPU 秒 / 产出分钟（写入 docs/BENCHMARK.md）
 OPENVAAS_TEST_VERBOSE=1 go test ./internal/vod -run TestVODEndToEnd -v
 ```
 

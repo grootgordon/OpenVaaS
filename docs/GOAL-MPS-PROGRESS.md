@@ -3,7 +3,7 @@
 > 目标全文见 [GOAL-MPS.md](GOAL-MPS.md)。本文件是唯一的进度事实：DoD 勾选、里程碑清单、每项证据。
 > 每次开工先读本文件和 `git log` 恢复现场。证据缺失的 DoD 不算完成。
 
-**状态：进行中**（2026-12-22 开工）
+**状态：M0–M3 的工作已做完；D2–D7 有证据，D1 缺真实 MySQL 与容器运行时的证据（T-1 / T-2）**（2026-12-22）
 
 ## 基线（开工时）
 
@@ -14,13 +14,13 @@
 
 ## DoD 勾选（详见 GOAL-MPS.md 第 2 节）
 
-- [ ] D1 真实环境跑通
-- [ ] D2 故障恢复
-- [ ] D3 片源正确性
-- [ ] D4 性能基线
-- [x] D5 SDK
-- [ ] D6 交付物
-- [ ] D7 VOD 底座可用
+- [ ] D1 真实环境跑通 —— **未完成**：compose 拓扑与配置就位并经结构校验，但容器端到端未实测（T-1）；MySQL 迁移脚本未在真实 MySQL 上跑过（T-2）。已通过的部分：`make build && make test`、真实 MinIO（`make test-minio`）、真实 Redis（`make test-redis`）
+- [x] D2 故障恢复 —— `internal/mps`：强杀 worker（`TestWorkerKilledMidTranscode`）、存储报错（`TestDownloadAndUploadRetry`）、ffmpeg 挂死（`TestJobTimeout`）、队列丢失后对账（`TestQueueReconcileAfterQueueLoss`）、Redis 不可用降级与恢复（`TestQueueDegradedWhenRedisIsDown`、`TestQueueSwitchesBackWhenRedisReturns`）、重复入队（`TestQueueDuplicateIDsAreHarmless`）、取消与租约回收的通知（`TestCancelNotifications`）；Redis 相关用例在 `make test-redis` 下跑
+- [x] D3 片源正确性 —— `internal/mps/media_test.go`：隔行、多音轨、HDR（PQ / HLG）、主播放列表 CODECS、可变帧率、非方形像素、带旋转、无音轨
+- [x] D4 性能基线 —— `cmd/openvaas-bench`（`make bench`）与 [BENCHMARK.md](BENCHMARK.md)：产出分钟 / worker 小时、CPU 秒 / 产出分钟，注明硬件，软件与硬件编码分开
+- [x] D5 SDK —— `make sdk-smoke`：Go / Python / TypeScript / Java 四个 SDK 各跑通"提交 → 查询 → 收回调（含验签）"
+- [x] D6 交付物 —— [DEPLOY.md](DEPLOY.md)、[OPERATIONS.md](OPERATIONS.md)、[SDK.md](SDK.md)；契约快照与生成物的守卫测试在 `make test` 里
+- [x] D7 VOD 底座可用 —— `internal/vod` 与 `internal/e2e` 三轨全绿；`TestFrozenContract` 校验 6.3 冻结字段；身份库共用（M1.1）
 
 ## 里程碑
 
@@ -49,11 +49,18 @@
 - [x] M2.2 9.2 画质"必须"项
 - [x] M2.3 9.4 可观测"必须"项
 
-### M3 交付验收
+### M3 交付验收（2026-12-22）
 
-- [ ] M3.1 D1–D7 逐条演示并留证
-- [ ] M3.2 D6 文档（部署、运维手册、快速入门）
-- [ ] M3.3 D4 基线报告
+- [x] M3.1 D1–D7 逐条留证（见上面的 DoD；D1 的两处缺口是环境限制）
+- [x] M3.2 D6 文档：[DEPLOY.md](DEPLOY.md)（部署形态、配置项、升级与排空、验收清单）、
+      [OPERATIONS.md](OPERATIONS.md)（指标、Redis 失效、worker 假死、重跑语义、常见错误码）、[SDK.md](SDK.md)
+- [x] M3.3 D4 基线报告：[BENCHMARK.md](BENCHMARK.md) 与 `cmd/openvaas-bench`（`make bench`）
+- 故障注入：`internal/mps/fault_test.go` 用真实的 `openmps-worker` 子进程，`SIGKILL` 强杀后由回收器与
+  分发器接手，第二个 worker 跑完并发出回调（`TestWorkerKilledMidTranscode`，`make test-redis` 下跑）。
+- 冻结字段：`internal/mps/frozen_test.go`（`Job.UserId` 是 JSON 数字、五个状态、`Outputs[]` 字段与数值类型、
+  `MediaInfo` 全字符串、`EntityAlreadyExists.Bucket`）。
+- 证据：`make vet` 干净；`make test` / `make test-minio` / `make test-redis` 三轨各 18 包全绿；
+  `make sdk-smoke` 4/4。
 
 ## 证据记录
 
