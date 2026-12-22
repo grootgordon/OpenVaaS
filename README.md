@@ -19,6 +19,7 @@
 | CLI | `ovod` | 阿里云 V1 签名的命令行客户端：调用任意动作、上传、等转码、取播放地址 |
 
 设计文档见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 文档见 [docs/API-MPS.md](docs/API-MPS.md)、[docs/API-VOD.md](docs/API-VOD.md)、[docs/API-ACTIONS.md](docs/API-ACTIONS.md)（112 个动作的索引）。
+对标阿里云 MPS / VOD 的差距与取舍见 [docs/GAP-ALIYUN.md](docs/GAP-ALIYUN.md)，MPS 优先的路线图与平台设计（多租户接入、存储接入、作业分发、MySQL 改造、SDK、控制台）见 [docs/DESIGN-PLATFORM.md](docs/DESIGN-PLATFORM.md)。
 
 ---
 
@@ -173,11 +174,13 @@ docker compose -f deploy/docker-compose.yaml up --build
 
 | OpenVOD | 阿里云 |
 |---|---|
-| `openvod-mps` | MPS（媒体处理），API 版本 `2014-06-18`，动作名与模板 JSON 结构对齐 |
-| `openvod-vod` | VOD（视频点播），API 版本 `2017-03-21`，动作名与参数风格对齐 |
-| 用户 / AccessKey 管理动作 | RAM（`CreateUser`、`CreateAccessKey`…），API 版本 `2015-05-01` |
-| 请求签名 | V1 签名（HMAC-SHA1），与阿里云 SDK 兼容 |
+| `openvod-mps` | MPS（媒体处理），API 版本 `2014-06-18`，动作命名与模板 JSON 结构借鉴阿里云 |
+| `openvod-vod` | VOD（视频点播），API 版本 `2017-03-21`，动作命名与参数风格借鉴阿里云 |
+| 用户 / AccessKey 管理动作 | RAM 风格的动作名（`CreateUser`、`CreateAccessKey`…），API 版本 `2015-05-01`；只有租户与 AK/SK，没有策略和角色 |
+| 请求签名 | V1 签名（HMAC-SHA1），算法与阿里云 V1 一致 |
 | URL 鉴权 | CDN 的 A / B / C 三种方式 |
+
+接口借鉴阿里云的领域模型和风格，但没有逐一对齐：同名动作的参数和返回结构大多不同，**不能直接用阿里云官方 SDK 调用**，以 OpenVOD 自己的接口文档和 SDK 为准。
 
 ## 已知限制
 
