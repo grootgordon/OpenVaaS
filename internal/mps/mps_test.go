@@ -64,6 +64,7 @@ func newTestMPS(t *testing.T) *testEnv {
 	}
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
+	cfg.Database = testenv.Database(t, filepath.Join(dir, "mps.db"))
 	cfg.Storage.Stores["local"] = testStoreConfig(t, dir)
 	cfg.Server.Listen = "127.0.0.1:0"
 	cfg.Worker.Concurrency = 2

@@ -144,6 +144,7 @@ make test                               # 全部测试（集成测试需要 ffmp
 go test ./pkg/...                       # 基础包单元测试
 OPENVAAS_TEST_S3=1 go test ./internal/.. # 对象存储切换为 S3 协议（进程内 gofakes3）再跑一遍集成测试
 make test-minio                         # 起本地真实 MinIO，全套测试对着真实对象存储再跑一遍
+make test-mysql                         # 起本地 MySQL（或给 OPENVAAS_TEST_MYSQL_DSN），全套测试对着 MySQL 再跑一遍
 OPENVAAS_TEST_VERBOSE=1 go test ./internal/vod -run TestVODEndToEnd -v
 ```
 
@@ -188,7 +189,8 @@ docker compose -f deploy/docker-compose.yaml up --build --scale mps-worker=3   #
 ## 已知限制
 
 - AI 能力（ASR、OCR、审核、智能封面）、私有 DRM、直播、计费出账尚未实现，预留了扩展点。
-- 数据库目前是 SQLite；SQL 刻意保持可移植，但 MySQL/PostgreSQL 驱动尚未接入。
+- 数据库默认是 SQLite（一体化进程与单机开发零依赖）；MySQL 5.7 驱动与 `migrations-mysql` 脚本已就位，但尚未在真实 MySQL 服务器上跑过——需要时执行 `make test-mysql`（本机没有 mysqld）。
+- `make test` 里包含构建期数据库规范检查（`internal/sqlcheck`）：禁止外键、锁读、命名锁、触发器、存储过程、定时事件；并校验 SQLite 与 MySQL 两套迁移结构一致、MySQL 脚本符合 5.7 约束。
 - S3 后端在真实 MinIO 上验证过（`make test-minio` 起本地 MinIO 重放全套测试）；云厂商对象存储需要真实凭证，尚未实测，复核清单见 [docs/S3-COMPAT.md](docs/S3-COMPAT.md)。
 - `deploy/` 下的镜像与 compose 编排未在本机实测（构建机没有可用的容器运行时）；配置文件的 YAML 与环境变量展开已校验。
 - MinIO 官方镜像已从 Docker Hub 下架，compose 从 quay.io 拉取 MinIO。

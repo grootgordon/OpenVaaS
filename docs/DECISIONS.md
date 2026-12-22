@@ -28,6 +28,38 @@ compose 与 deploy/config 原来用 `S3_ENDPOINT` 等名字，与 `OPENVAAS_` �
 需要外部存储时改 `OPENVAAS_S3_*` 即可。与"业务方自带桶登记"不冲突——那是业务方登记自己的桶，
 平台演示/一体化数据用平台自己的 MinIO。
 
+## D-05 MySQL 驱动与迁移执行方式（M1.2）
+
+驱动用 `go-sql-driver/mysql`（纯 Go，与现有纯 Go SQLite 驱动一致，容器构建不需要 CGO）。
+迁移在 MySQL 上逐语句执行而不是包事务：MySQL 的 DDL 会隐式提交，包事务只是假象，
+半截失败后重跑会撞上"索引已存在"。逐语句执行 + 容忍 1061 让每个迁移文件可重入。
+不使用 multiStatements：一次 Exec 只带一条语句，任何语句都不可能被拼接。
+
+## D-06 租户 ID 一律不低于 1001（M1.2）
+
+DESIGN-PLATFORM.md 8.3 要求租户 ID 用自增、起始值 1001。现有 SQLite 写法 `MAX(id)+1` 在
+只引导了服务账号（ID 2）时会给新租户发 3；MySQL 的 AUTO_INCREMENT 也会被显式插入的 2 拉低。
+两个方言统一为"分配到的 ID 不低于 1001"：低于下限时取 1001（撞车则重试），否则走自增 / MAX+1。
+
+## D-07 MySQL 轨道本机无法验证：用静态检查 + 环境门控顶上（M1.2）
+
+本机没有 mysqld（brew 不兼容、官方 CDN 404、podman 在 macOS 12.7.6 上无法启动），
+所以 MySQL 路径没有真实服务器证据。做法：测试用 `OPENVAAS_TEST_MYSQL_DSN` 门控并配脚本，
+另在 `internal/sqlcheck` 里加三项静态检查（方言结构一致、5.7 约束、INSERT 覆盖无默认值列），
+每项都做了变异验证。compose 默认仍走已验证的 SQLite，`OPENVAAS_DB_DRIVER=mysql` 一键切换——
+不让未验证的路径成为默认路径。
+
+## D-08 MySQL 兼容范围与已知语义差异（M1.2）
+
+- 目标版本 5.7（按 DESIGN-PLATFORM.md 待定项 3 的建议）。**不支持 5.6**：utf8mb4 下 VARCHAR(255)
+  主键占 1020 字节，依赖 5.7 默认的 DYNAMIC 行格式（3072 字节索引上限），5.6 的 COMPACT 只有 767。
+- 表与键统一 `utf8mb4_bin`，保持与 SQLite 一致的区分大小写。差异：MySQL 的 `_bin` 排序规则比较时
+  忽略尾部空格（`'a' = 'a '`），SQLite 不忽略。租户名、桶名在入库前已 trim，不受影响；
+  其它自由文本键（如域名）若出现仅差尾部空格的重复，MySQL 会判为重复。
+- 不改服务器默认的事务隔离级别（REPEATABLE READ）。按主键的条件更新在两种隔离下语义相同。
+
 ## 待用户确认
 
-（暂无；下面每条"待确认"汇总到这里时会把 D-xx 一并引用。）
+1. **MySQL 实例或可跑容器的机器**（D-07）：需要一个 MySQL 5.7 实例（或容器运行时）来跑
+   `make test-mysql` 和 compose 验证，这是 D1 的证据缺口。本机三条路都不通（brew formula API 不兼容、
+   cdn.mysql.com 全部 404、podman vfkit 报 `unsupported macOS version`）。

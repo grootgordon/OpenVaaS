@@ -16,10 +16,9 @@
 # Copy deploy/.env.example to deploy/.env and fill in the secrets first.
 # The image is built from deploy/Dockerfile (context: repository root).
 #
-# MySQL and Redis are provisioned from M0 (DESIGN-PLATFORM.md sections 7-8);
-# the services pick them up through OPENVAAS_MYSQL_* / OPENVAAS_REDIS_*
-# configuration as the corresponding milestones land in code. Until then
-# they run idle, ready for development against them.
+# MySQL is used when OPENVAAS_DB_DRIVER=mysql (the default is SQLite files in
+# the container volumes). Redis is consumed by the queue dispatcher and the
+# nonce / rate limit stores from M1.3 on (DESIGN-PLATFORM.md sections 7-8).
 
 name: openvaas
 
@@ -30,6 +29,11 @@ x-openvaas-env: &openvaas-env
   OPENVAAS_S3_ACCESS_KEY: "${OPENVAAS_S3_ACCESS_KEY:-minioadmin}"
   OPENVAAS_S3_SECRET_KEY: "${OPENVAAS_S3_SECRET_KEY:-minioadmin}"
   OPENVAAS_S3_USE_SSL: "${OPENVAAS_S3_USE_SSL:-false}"
+  # Database. sqlite (default) keeps the zero-dependency path; set
+  # OPENVAAS_DB_DRIVER=mysql to use the MySQL 5.7 container below. The DSN
+  # default matches the container's default root password — development only.
+  OPENVAAS_DB_DRIVER: "${OPENVAAS_DB_DRIVER:-sqlite}"
+  OPENVAAS_MYSQL_DSN: "${OPENVAAS_MYSQL_DSN:-root:openvaas-dev-root@tcp(mysql:3306)/openvaas}"
   # Secrets
   OPENVAAS_MASTER_KEY: "${OPENVAAS_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
   OPENVAAS_ROOT_AK: "${OPENVAAS_ROOT_AK:-openvaas-root}"
@@ -40,6 +44,10 @@ x-openvaas-env: &openvaas-env
   OPENVAAS_DEMO_SK: "${OPENVAAS_DEMO_SK:?set OPENVAAS_DEMO_SK}"
   OPENVAAS_INTERNAL_TOKEN: "${OPENVAAS_INTERNAL_TOKEN:?set OPENVAAS_INTERNAL_TOKEN}"
   OPENMPS_CALLBACK_SECRET: "${OPENMPS_CALLBACK_SECRET:?set OPENMPS_CALLBACK_SECRET}"
+  # VOD only (ignored by the other services)
+  OPENVOD_PUBLIC_ENDPOINT: "${OPENVOD_PUBLIC_ENDPOINT:-http://localhost:8080}"
+  OPENVOD_CNAME_SUFFIX: "${OPENVOD_CNAME_SUFFIX:-openvod.local}"
+  OPENVOD_PLAYBACK_PORT: "${OPENVOD_PLAYBACK_PORT:-8082}"
 
 services:
   # ---------------------------------------------------------------- infrastructure
@@ -120,10 +128,13 @@ services:
     volumes:
       - ./config/mps.yaml:/etc/openvaas/mps.yaml:ro
       - mps-data:/var/lib/openvaas
+      - identity-data:/var/lib/openvaas/identity   # shared with vod (SQLite identity)
     ports:
       - "8090:8090"
     depends_on:
       minio:
+        condition: service_healthy
+      mysql:
         condition: service_healthy
     restart: unless-stopped
 
@@ -137,10 +148,13 @@ services:
     volumes:
       - ./config/mps.yaml:/etc/openvaas/mps.yaml:ro
       - mps-data:/var/lib/openvaas          # shares the job database with mps
+      - identity-data:/var/lib/openvaas/identity
     depends_on:
       mps:
         condition: service_started
       minio:
+        condition: service_healthy
+      mysql:
         condition: service_healthy
     restart: unless-stopped
 
@@ -149,33 +163,19 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
     command: ["openvod", "-config", "/etc/openvaas/vod.yaml"]
-    environment:
-      OPENVAAS_S3_ENDPOINT: "${OPENVAAS_S3_ENDPOINT:-minio:9000}"
-      OPENVAAS_S3_REGION: "${OPENVAAS_S3_REGION:-us-east-1}"
-      OPENVAAS_S3_ACCESS_KEY: "${OPENVAAS_S3_ACCESS_KEY:-minioadmin}"
-      OPENVAAS_S3_SECRET_KEY: "${OPENVAAS_S3_SECRET_KEY:-minioadmin}"
-      OPENVAAS_S3_USE_SSL: "${OPENVAAS_S3_USE_SSL:-false}"
-      OPENVAAS_MASTER_KEY: "${OPENVAAS_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
-      OPENVAAS_ROOT_AK: "${OPENVAAS_ROOT_AK:-openvaas-root}"
-      OPENVAAS_ROOT_SK: "${OPENVAAS_ROOT_SK:?set OPENVAAS_ROOT_SK}"
-      OPENMPS_SERVICE_AK: "${OPENMPS_SERVICE_AK:-openmps-service}"
-      OPENMPS_SERVICE_SK: "${OPENMPS_SERVICE_SK:?set OPENMPS_SERVICE_SK}"
-      OPENVAAS_DEMO_AK: "${OPENVAAS_DEMO_AK:-openvaas-demo}"
-      OPENVAAS_DEMO_SK: "${OPENVAAS_DEMO_SK:?set OPENVAAS_DEMO_SK}"
-      OPENVAAS_INTERNAL_TOKEN: "${OPENVAAS_INTERNAL_TOKEN:?set OPENVAAS_INTERNAL_TOKEN}"
-      OPENMPS_CALLBACK_SECRET: "${OPENMPS_CALLBACK_SECRET:?set OPENMPS_CALLBACK_SECRET}"
-      OPENVOD_PUBLIC_ENDPOINT: "${OPENVOD_PUBLIC_ENDPOINT:-http://localhost:8080}"
-      OPENVOD_CNAME_SUFFIX: "${OPENVOD_CNAME_SUFFIX:-openvod.local}"
-      OPENVOD_PLAYBACK_PORT: "${OPENVOD_PLAYBACK_PORT:-8082}"
+    environment: *openvaas-env
     volumes:
       - ./config/vod.yaml:/etc/openvaas/vod.yaml:ro
       - vod-data:/var/lib/openvaas
+      - identity-data:/var/lib/openvaas/identity   # shared with mps (SQLite identity)
     ports:
       - "8080:8080"
     depends_on:
       mps:
         condition: service_started
       minio:
+        condition: service_healthy
+      mysql:
         condition: service_healthy
     restart: unless-stopped
 
@@ -200,6 +200,7 @@ services:
 volumes:
   openvaas-data:
   mysql-data:
+  identity-data:
   minio-data:
   mps-data:
   vod-data:

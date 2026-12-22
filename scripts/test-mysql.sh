@@ -1,0 +1,81 @@
+#!/bin/sh
+# Replay the whole test suite against a real MySQL server (M1 /
+# DESIGN-PLATFORM.md 8.4: both migration dialects must pass integration
+# tests).
+#
+#   scripts/test-mysql.sh            # starts a scratch mysqld, runs `go test -p 1 ./...`
+#   scripts/test-mysql.sh ./pkg/...  # custom package list
+#   OPENVAAS_TEST_MYSQL_DSN='root:pw@tcp(127.0.0.1:3306)/' scripts/test-mysql.sh
+#                                    # use an existing server instead; the user
+#                                    # needs CREATE/DROP DATABASE
+#
+# Requirements for the scratch server: mysqld in PATH (or MYSQLD_BIN), the
+# mysql client for the readiness probe. The server listens on 127.0.0.1 only,
+# uses a scratch data directory and is wiped afterwards. Every test creates
+# and drops its own schema.
+set -eu
+
+if [ -n "${OPENVAAS_TEST_MYSQL_DSN:-}" ]; then
+    echo "using the server from OPENVAAS_TEST_MYSQL_DSN"
+    go test -p 1 -count=1 "$@"
+    exit $?
+fi
+
+MYSQLD_BIN="${MYSQLD_BIN:-mysqld}"
+PORT="${OPENVAAS_TEST_MYSQL_PORT:-33890}"
+DATA="$(mktemp -d "${TMPDIR:-/tmp}/openvaas-mysql.XXXXXX")"
+SOCK="$DATA/mysql.sock"
+LOG="$DATA/mysqld.log"
+
+cleanup() {
+    [ -n "${MYSQLD_PID:-}" ] && kill "$MYSQLD_PID" 2>/dev/null || true
+    rm -rf "$DATA"
+}
+trap cleanup EXIT INT TERM
+
+if ! command -v "$MYSQLD_BIN" >/dev/null 2>&1; then
+    echo "mysqld not found (set MYSQLD_BIN or OPENVAAS_TEST_MYSQL_DSN)" >&2
+    exit 1
+fi
+
+echo "initializing mysqld data directory $DATA/data"
+mkdir -p "$DATA/data"
+"$MYSQLD_BIN" --no-defaults --initialize-insecure --datadir="$DATA/data" >/dev/null 2>&1 || {
+    echo "mysqld --initialize-insecure failed" >&2
+    exit 1
+}
+
+echo "starting mysqld on 127.0.0.1:$PORT"
+"$MYSQLD_BIN" --no-defaults \
+    --datadir="$DATA/data" \
+    --bind-address=127.0.0.1 --port="$PORT" --socket="$SOCK" \
+    --log-error="$LOG" &
+MYSQLD_PID=$!
+
+ready=0
+i=0
+while [ "$i" -lt 150 ]; do
+    if mysql --no-defaults -h 127.0.0.1 -P "$PORT" -u root -e "SELECT 1" >/dev/null 2>&1; then
+        ready=1
+        break
+    fi
+    if ! kill -0 "$MYSQLD_PID" 2>/dev/null; then
+        echo "mysqld exited early:" >&2
+        tail -20 "$LOG" >&2 || true
+        exit 1
+    fi
+    i=$((i + 1))
+    sleep 0.3
+done
+if [ "$ready" != 1 ]; then
+    echo "mysqld did not become ready:" >&2
+    tail -20 "$LOG" >&2 || true
+    exit 1
+fi
+mysql --no-defaults -h 127.0.0.1 -P "$PORT" -u root -e "SELECT VERSION()"
+echo "mysqld is ready"
+
+# Packages run sequentially (-p 1): every test creates and drops its own
+# schema, and sequential packages keep failure messages readable.
+OPENVAAS_TEST_MYSQL_DSN="root@tcp(127.0.0.1:$PORT)/" \
+    go test -p 1 -count=1 "$@"

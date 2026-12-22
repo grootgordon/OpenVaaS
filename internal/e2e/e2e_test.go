@@ -62,7 +62,9 @@ func newEnv(t *testing.T) *env {
 	mpsCfg.Worker.PollInterval = 100 * time.Millisecond
 	mpsCfg.Callback.Interval = 100 * time.Millisecond
 	mpsCfg.Storage.Stores["local"] = objects
-	mpsCfg.Identity.Database.Path = filepath.Join(dir, "identity.db")
+	mpsCfg.Database = testenv.Database(t, filepath.Join(dir, "mps", "mps.db"))
+	identDB := testenv.Database(t, filepath.Join(dir, "identity.db"))
+	mpsCfg.Identity.Database = identDB
 	mpsSrv, err := mps.New(mpsCfg, logger())
 	if err != nil {
 		t.Fatalf("mps: %v", err)
@@ -79,7 +81,8 @@ func newEnv(t *testing.T) *env {
 	vodCfg.Server.PublicEndpoint = "http://" + ln.Addr().String()
 	vodCfg.MPS.Endpoint = mpsHTTP.URL
 	vodCfg.Storage.Stores["local"] = objects
-	vodCfg.Identity.Database.Path = mpsCfg.Identity.Database.Path
+	vodCfg.Database = testenv.Database(t, filepath.Join(dir, "vod", "vod.db"))
+	vodCfg.Identity.Database = identDB
 	vodCfg.Worker.CallbackInterval = 100 * time.Millisecond
 	vodCfg.Worker.ReconcileInterval = time.Second
 	vodSrv, err := vod.New(vodCfg, logger())

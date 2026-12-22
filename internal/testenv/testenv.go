@@ -14,16 +14,72 @@ package testenv
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/go-sql-driver/mysql"
+	"github.com/grootgordon/OpenVaaS/pkg/db"
 	"github.com/grootgordon/OpenVaaS/pkg/storage"
 	"github.com/johannesboyne/gofakes3"
 	"github.com/johannesboyne/gofakes3/backend/s3mem"
 )
+
+// Database resolves the database configuration for a test: a fresh MySQL
+// schema per call when OPENVAAS_TEST_MYSQL_DSN is set (server level DSN like
+// root:pass@tcp(127.0.0.1:3306)/), otherwise a SQLite file at sqlitePath.
+// The MySQL schema is dropped when the test ends. scripts/test-mysql.sh sets
+// the variable against a locally started server.
+func Database(t *testing.T, sqlitePath string) db.Config {
+	t.Helper()
+	serverDSN := strings.TrimSpace(os.Getenv("OPENVAAS_TEST_MYSQL_DSN"))
+	if serverDSN == "" {
+		return db.Config{Path: sqlitePath}
+	}
+	cfg, err := mysql.ParseDSN(serverDSN)
+	if err != nil {
+		t.Fatalf("parse OPENVAAS_TEST_MYSQL_DSN: %v", err)
+	}
+	schema := fmt.Sprintf("test_%s_%d", schemaSafe(t.Name()), time.Now().UnixNano()%1e6)
+	admin, err := sql.Open("mysql", serverDSN)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := admin.Exec("CREATE DATABASE `" + schema + "` COLLATE utf8mb4_bin"); err != nil {
+		admin.Close()
+		t.Fatalf("create schema %s: %v", schema, err)
+	}
+	t.Cleanup(func() {
+		_, _ = admin.Exec("DROP DATABASE IF EXISTS `" + schema + "`")
+		admin.Close()
+	})
+	cfg.DBName = schema
+	return db.Config{Driver: db.DriverMySQL, DSN: cfg.FormatDSN()}
+}
+
+func schemaSafe(name string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(name) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		default:
+			b.WriteRune('_')
+		}
+	}
+	out := strings.TrimLeft(b.String(), "_")
+	if len(out) > 40 {
+		out = out[:40]
+	}
+	if out == "" {
+		out = "t"
+	}
+	return out
+}
 
 // RealS3Config returns the configuration of the real S3 compatible endpoint
 // the tests should run against, or nil when none is configured.

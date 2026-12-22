@@ -4,8 +4,22 @@
 server:
   listen: ":8090"
 
+# Database. The default is a SQLite file in the container volume (zero
+# dependency). Set OPENVAAS_DB_DRIVER=mysql and OPENVAAS_MYSQL_DSN to run on
+# the MySQL 5.7 container of the compose topology; the MySQL path uses the
+# migrations-mysql scripts.
 database:
+  driver: "${OPENVAAS_DB_DRIVER:-sqlite}"
   path: /var/lib/openvaas/mps.db
+  dsn: "${OPENVAAS_MYSQL_DSN:-}"
+
+# Shared identity database (tenants and access keys), used by MPS and VOD.
+# On MySQL it is the same schema as the service database.
+identity:
+  database:
+    driver: "${OPENVAAS_DB_DRIVER:-sqlite}"
+    path: /var/lib/openvaas/identity/identity.db
+    dsn: "${OPENVAAS_MYSQL_DSN:-}"
 
 storage:
   default: s3

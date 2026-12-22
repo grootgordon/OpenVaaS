@@ -79,7 +79,9 @@ func newTestVOD(t *testing.T) *vodEnv {
 	mcfg.Worker.PollInterval = 100 * time.Millisecond
 	mcfg.Callback.Interval = 100 * time.Millisecond
 	mcfg.Storage.Stores["local"] = testStoreConfig(t, dir)
-	mcfg.Identity.Database.Path = filepath.Join(dir, "identity.db")
+	mcfg.Database = testenv.Database(t, filepath.Join(dir, "mps", "mps.db"))
+	identDB := testenv.Database(t, filepath.Join(dir, "identity.db"))
+	mcfg.Identity.Database = identDB
 	mpsSrv, err := mps.New(mcfg, testLogger())
 	if err != nil {
 		t.Fatalf("start mps: %v", err)
@@ -97,7 +99,8 @@ func newTestVOD(t *testing.T) *vodEnv {
 	vcfg.Server.PublicEndpoint = "http://" + ln.Addr().String()
 	vcfg.MPS.Endpoint = mpsHTTP.URL
 	vcfg.Storage.Stores["local"] = mcfg.Storage.Stores["local"]
-	vcfg.Identity.Database.Path = mcfg.Identity.Database.Path
+	vcfg.Database = testenv.Database(t, filepath.Join(dir, "vod", "vod.db"))
+	vcfg.Identity.Database = identDB
 	vcfg.Worker.CallbackInterval = 100 * time.Millisecond
 	vcfg.Worker.ReconcileInterval = time.Second
 	vcfg.Worker.URLUploadConcurrency = 1

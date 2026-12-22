@@ -24,6 +24,9 @@ import (
 //go:embed migrations/*.sql
 var migrationFS embed.FS
 
+//go:embed migrations-mysql/*.sql
+var mysqlMigrationFS embed.FS
+
 // Status values.
 const (
 	StatusActive   = "Active"
@@ -74,15 +77,33 @@ func NewStore(d *sql.DB, box *secret.Box, rootAK, rootSK string) *Store {
 func (s *Store) tenants() string    { return "tenants" }
 func (s *Store) accessKeys() string { return "access_keys" }
 
-// Migrate applies the identity migrations.
+// Migrate applies the identity migrations for the driver in use.
 func (s *Store) Migrate(ctx context.Context) error {
-	return db.Migrate(ctx, s.db, migrationFS, "migrations")
+	fsys, dir := migrationFS, "migrations"
+	if db.DriverOf(s.db) == db.DriverMySQL {
+		fsys, dir = mysqlMigrationFS, "migrations-mysql"
+	}
+	return db.Migrate(ctx, s.db, fsys, dir)
 }
 
 // ---------------------------------------------------------------- tenants
 
-// CreateTenant adds a tenant. An id of 0 allocates the next id (starting at
-// 1001, so ids look like cloud account ids rather than small counters).
+// firstTenantID is the lowest id handed out by allocation: ids look like
+// cloud account ids rather than small counters (DESIGN-PLATFORM.md 8.3).
+const firstTenantID = 1001
+
+// errTenantIDTaken marks a lost race for an allocated id; the caller retries
+// with a fresh view of the table.
+var errTenantIDTaken = errors.New("identity: tenant id already taken")
+
+// CreateTenant adds a tenant. An id of 0 allocates the next id, never below
+// firstTenantID: via AUTO_INCREMENT on MySQL, via max(id)+1 on SQLite where
+// the write lock of the immediate transaction serializes allocators.
+//
+// The floor matters because bootstrap inserts reserved ids explicitly (the
+// service account is 2): without it, the first allocated id would follow
+// that row — 3 on SQLite, and on MySQL the counter itself would drop below
+// 1001 for good.
 func (s *Store) CreateTenant(ctx context.Context, name, role string, id int64) (*Tenant, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -94,14 +115,21 @@ func (s *Store) CreateTenant(ctx context.Context, name, role string, id int64) (
 	if role != RoleUser && role != RoleService {
 		return nil, openapi.InvalidParameter("Role must be user or service")
 	}
+	auto := id == 0 && db.DriverOf(s.db) == db.DriverMySQL
+	for attempt := 0; ; attempt++ {
+		t, err := s.insertTenant(ctx, name, role, id, auto)
+		if errors.Is(err, errTenantIDTaken) && attempt < 3 {
+			continue
+		}
+		return t, err
+	}
+}
+
+// insertTenant is one creation attempt.
+func (s *Store) insertTenant(ctx context.Context, name, role string, id int64, auto bool) (*Tenant, error) {
 	now := db.Now()
 	var t *Tenant
 	err := db.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		if id == 0 {
-			if err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT COALESCE(MAX(id), 1000) + 1 FROM %s", s.tenants())).Scan(&id); err != nil {
-				return err
-			}
-		}
 		var exists int
 		if err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT COUNT(1) FROM %s WHERE name = ?", s.tenants()), name).Scan(&exists); err != nil {
 			return err
@@ -109,14 +137,56 @@ func (s *Store) CreateTenant(ctx context.Context, name, role string, id int64) (
 		if exists > 0 {
 			return openapi.Conflict("EntityAlreadyExists.User", "user %q already exists", name)
 		}
-		_, err := tx.ExecContext(ctx, fmt.Sprintf(
-			"INSERT INTO %s(id, name, role, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?)", s.tenants()),
-			id, name, role, StatusActive, now, now)
+		derived := id == 0
+		useAutoIncrement := false
+		if derived {
+			var maxID int64
+			if err := tx.QueryRowContext(ctx, fmt.Sprintf("SELECT COALESCE(MAX(id), 0) FROM %s", s.tenants())).Scan(&maxID); err != nil {
+				return err
+			}
+			switch {
+			case maxID < firstTenantID:
+				id = firstTenantID
+			case auto:
+				useAutoIncrement = true
+			default:
+				id = maxID + 1
+			}
+		}
+		var (
+			res sql.Result
+			err error
+		)
+		if useAutoIncrement {
+			res, err = tx.ExecContext(ctx, fmt.Sprintf(
+				"INSERT INTO %s(name, role, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?)", s.tenants()),
+				name, role, StatusActive, now, now)
+		} else {
+			res, err = tx.ExecContext(ctx, fmt.Sprintf(
+				"INSERT INTO %s(id, name, role, status, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?)", s.tenants()),
+				id, name, role, StatusActive, now, now)
+		}
 		if err != nil {
-			if isUnique(err) {
+			if !isUnique(err) {
+				return err
+			}
+			switch {
+			case useAutoIncrement:
+				// The id is unique by construction, so this is the name key:
+				// a concurrent request created the same tenant.
+				return openapi.Conflict("EntityAlreadyExists.User", "user %q already exists", name)
+			case derived:
+				// Somebody took the allocated id first.
+				return errTenantIDTaken
+			default:
 				return openapi.Conflict("EntityAlreadyExists.User", "user id %d already exists", id)
 			}
-			return err
+		}
+		if useAutoIncrement {
+			id, err = res.LastInsertId()
+			if err != nil {
+				return err
+			}
 		}
 		t = &Tenant{ID: id, Name: name, Role: role, Status: StatusActive, CreatedAt: db.Time(now), UpdatedAt: db.Time(now)}
 		return nil
@@ -124,9 +194,7 @@ func (s *Store) CreateTenant(ctx context.Context, name, role string, id int64) (
 	return t, err
 }
 
-func isUnique(err error) bool {
-	return err != nil && strings.Contains(strings.ToLower(err.Error()), "unique")
-}
+func isUnique(err error) bool { return db.IsUniqueViolation(err) }
 
 // EnsureTenant returns the tenant with the given name, creating it when it
 // does not exist. It is safe to call from every process bootstrapping the

@@ -32,6 +32,9 @@ import (
 //go:embed migrations/*.sql
 var migrationFS embed.FS
 
+//go:embed migrations-mysql/*.sql
+var mysqlMigrationFS embed.FS
+
 // Config is the MPS service configuration.
 type Config struct {
 	Server struct {
@@ -216,7 +219,11 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 		return nil, fmt.Errorf("mps: open database: %w", err)
 	}
 	ctx := context.Background()
-	if err := db.Migrate(ctx, d, migrationFS, "migrations"); err != nil {
+	migFS, migDir := migrationFS, "migrations"
+	if strings.EqualFold(cfg.Database.Driver, db.DriverMySQL) {
+		migFS, migDir = mysqlMigrationFS, "migrations-mysql"
+	}
+	if err := db.Migrate(ctx, d, migFS, migDir); err != nil {
 		d.Close()
 		return nil, fmt.Errorf("mps: migrate: %w", err)
 	}

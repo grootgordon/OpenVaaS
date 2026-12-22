@@ -34,7 +34,7 @@
 ### M1 公共基座
 
 - [x] M1.1 身份库共用 + VOD 接线 + 引导幂等 + worker 去引导（G-01/G-36）
-- [ ] M1.2 MySQL 驱动选择与双迁移脚本 + 构建期 SQL 检查（G-37/G-45）
+- [x] M1.2 MySQL 驱动选择与双迁移脚本 + 构建期 SQL 检查（G-37/G-45）**（真实服务器验证待办 T-2）**
 - [ ] M1.3 Redis 队列分发：分发器/回收器/对账/降级恢复/worker 心跳登记/能力类队列配置（G-43/G-46，7.3–7.6）
 - [ ] M1.4 桶按租户命名空间 + RegisterBucket 套件 + 隔离漏洞修复（G-30/G-31）
 - [ ] M1.5 限流（429 Throttling + Retry-After）与审计（DescribeOperationLogs）（G-04）
@@ -87,8 +87,33 @@
 - 证据：`make test` 与 `make test-minio` 全绿；一体化进程真实冒烟：`openvaas serve` 起后
   `scripts/demo.sh` 完整走通（上传→转码→边缘 HLS MISS/HIT→403→PlayAuth），身份解析正常。
 
+### M1.2 MySQL 驱动与双迁移脚本（2026-12-22）
+
+- 驱动：`github.com/go-sql-driver/mysql` v1.8.1；`database.driver: sqlite|mysql`，MySQL 用 `dsn`；
+  连接池默认 16（SQLite 仍为 1）。MySQL 路径不使用 multiStatements。
+- 迁移：mps / vod / identity 各有 `migrations-mysql/`，按 5.7 写法（TEXT 列不带默认值、短字段改 VARCHAR、
+  大字段 MEDIUMTEXT、索引不用 `IF NOT EXISTS`、utf8mb4_bin）。`db.Migrate` 按方言执行：SQLite 每文件一个事务；
+  MySQL 逐语句执行（DDL 会隐式提交），重跑时容忍"索引已存在"（1061），半截迁移可续跑。
+- `schema_migrations` 按方言建表（MySQL 不能用 TEXT 做主键）。
+- 租户 ID：MySQL 用 AUTO_INCREMENT（起始 1001）；两个方言都保证分配到的 ID ≥ 1001
+  （保留 ID 2 的服务账号不会把自增计数器拉到下限以下）。
+- 构建期检查 `internal/sqlcheck`（随 `make test` 运行，5 个测试）：
+  1. 禁止外键 / 锁读 / 命名锁 / 触发器 / 存储过程 / 定时事件（迁移脚本全查，Go 源码查不含易误报单词的规则）；
+  2. SQLite 与 MySQL 两套迁移的表、列顺序、主键、唯一键、索引一致；
+  3. MySQL 脚本符合 5.7 约束（TEXT 无默认值、键不用 TEXT、InnoDB、保留字、AUTO_INCREMENT 列位置）；
+  4. Go 源码里的 INSERT 覆盖 MySQL 侧所有 NOT NULL 且无默认值的列（SQLite 的默认值会掩盖漏列）。
+  2 与 4 经变异验证：删掉 MySQL 侧一列、漏掉 INSERT 里的 `last_error` 都会失败。
+- MySQL 测试轨道：`OPENVAAS_TEST_MYSQL_DSN` 门控（每个测试自建并清理 schema），`scripts/test-mysql.sh` / `make test-mysql`。
+- compose：`OPENVAAS_DB_DRIVER=mysql` 一键切到 MySQL 容器（默认 SQLite）；mps / mps-worker / vod 共享 `identity-data` 卷。
+- **未验证**：本机没有 mysqld（brew 的 formula API 不兼容、mysql CDN 全部 404、podman 的 vfkit 报
+  `unsupported macOS version`），MySQL 轨道**没有在真实服务器上跑过**。作为替代做了逐条静态复查，
+  发现并修掉两个在真实 MySQL 上必崩的问题：`schema_migrations` 用 TEXT 主键、DSN 注入 `charset`
+  （驱动会把未知参数当作 `SET charset=...` 发给服务器）。D1 的"MySQL 迁移过集成测试"因此仍缺证据。
+
 ### 待办
 
-- **T-1**：compose 容器端到端验证（需要能跑容器的机器；本机 podman vfkit 失败、qemu 未装）。D1 验收时解决。
-- **T-2**：本机无 MySQL 服务器（只有 5.7 客户端）。M1 的 MySQL 集成测试需要一个 mysqld：
-  尝试官方 macOS tarball（cdn.mysql.com）或装 qemu 后跑容器。
+- **T-1**：compose 容器端到端验证（需要能跑容器的机器；本机 podman 的 vfkit 在 macOS 12.7.6 上报
+  `unsupported macOS version`，qemu 未装）。D1 验收时解决。
+- **T-2**：在真实 MySQL 5.7 上跑 `make test-mysql`（或 `OPENVAAS_TEST_MYSQL_DSN=... scripts/test-mysql.sh`）。
+  预期可能暴露的问题：严格模式下的 INSERT、REPEATABLE READ 下的并发行为、utf8mb4_bin 的 PAD SPACE 比较差异。
+  需要用户提供一个 MySQL 实例或一台能跑容器的机器。

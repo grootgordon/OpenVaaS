@@ -150,6 +150,32 @@ func TestAccessKeys(t *testing.T) {
 	}
 }
 
+// TestTenantIDFloor pins the allocation rule shared by both dialects:
+// allocated ids never drop below 1001, even when bootstrap inserted a
+// reserved id first (the service account is 2).
+func TestTenantIDFloor(t *testing.T) {
+	ctx := context.Background()
+	st := newTestStore(t)
+
+	if _, err := st.CreateTenant(ctx, "vod-service", RoleService, 2); err != nil {
+		t.Fatal(err)
+	}
+	a, err := st.CreateTenant(ctx, "alice", RoleUser, 0)
+	if err != nil || a.ID != 1001 {
+		t.Fatalf("first allocated id = %d, %v; want 1001", a.ID, err)
+	}
+	b, err := st.CreateTenant(ctx, "bob", RoleUser, 0)
+	if err != nil || b.ID != 1002 {
+		t.Fatalf("second allocated id = %d, %v; want 1002", b.ID, err)
+	}
+	if c, err := st.CreateTenant(ctx, "carol", RoleUser, 5000); err != nil || c.ID != 5000 {
+		t.Fatalf("explicit id = %+v, %v", c, err)
+	}
+	if d, err := st.CreateTenant(ctx, "dave", RoleUser, 0); err != nil || d.ID != 5001 {
+		t.Fatalf("allocated id after an explicit one = %d, %v; want 5001", d.ID, err)
+	}
+}
+
 // TestSharedIdentityDatabase covers the M1 requirement that MPS and VOD
 // point at one identity database: two Store instances (two services) on the
 // same file see each other's tenants, and concurrent bootstrapping of the
