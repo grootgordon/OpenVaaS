@@ -40,7 +40,7 @@
 - [x] M1.5 限流（429 Throttling + Retry-After）与审计（DescribeOperationLogs）（G-04）
 - [x] M1.6 MPS 动作类型化 + 生成器（OpenAPI、Markdown、TS 类型、四语言 SDK、契约快照）（G-05/G-19）
 - [x] M1.7 AK 名称/范围/最后使用时间（G-02）
-- [ ] M1.8 作业超时 + 每路输出独立 State/Percent（G-32 部分）
+- [x] M1.8 作业超时 + 每路输出独立 State/Percent（G-32 部分）
 - [ ] M1.9 CLI `ovaas mps` 子命令（等待作业结束）（G-40）
 
 ### M2 引擎加固
@@ -192,6 +192,16 @@
 - 最后使用时间在鉴权时写入，每把密钥每进程每分钟一次。
 - 测试：`pkg/identity` 的 `TestAccessKeyAttributes`、`internal/mps` 的 `TestAccessKeyScopes`。
 - 证据：identity、mps、vod、e2e、openapi、sqlcheck 测试全绿（见提交记录）。
+
+### M1.8 作业超时与每路输出的状态 / 进度（2026-12-22）
+
+- 超时：`worker.job_timeout`（默认 6 小时）；超时的作业被终止，状态 `Fail`、错误码 `JobTimeout`、不重试、
+  并发位释放、回调发出。提交级超时参数按设计排在阶段 2。
+- 每路输出：`Output` 新增 `Percent`，每路有自己的 `State`；完成一路即落部分结果，作业后面失败或被取消时
+  已完成的输出仍可查询；重试从请求里的输出重新开始。契约与四语言 SDK 已重新生成。
+- 测试：`TestJobTimeout`（挂死的 ffmpeg、并发位释放、回调；变异验证：去掉超时判定即失败）、
+  `TestPerOutputState`（3 路输出第 3 路失败，前 2 路 Success/Percent 100/产物在桶里）。
+- 证据：internal/mps、internal/vod、internal/e2e 测试全绿（见提交记录）。
 
 ### 待办
 

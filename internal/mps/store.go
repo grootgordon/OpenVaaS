@@ -584,6 +584,7 @@ func scanJob(row rowScanner) (*Job, error) {
 	j.CancelRequested = cancel != 0
 	_ = json.Unmarshal([]byte(input), &j.Input)
 	_ = json.Unmarshal([]byte(outputs), &j.Outputs)
+	j.RequestOutputs = j.Outputs
 	if snapshotCfg != "" {
 		var sc SnapshotConfig
 		if json.Unmarshal([]byte(snapshotCfg), &sc) == nil {
@@ -824,6 +825,15 @@ func (s *Store) FinishJob(ctx context.Context, id, state string, result *JobResu
 		progress = CASE WHEN ? = ? THEN 100 ELSE progress END, worker_id = '', lease_until = 0, finished_at = ?, notify_pending = 1, updated_at = ?
 		WHERE id = ?`,
 		state, res, code, message, state, StateSuccess, now, now, id)
+	return err
+}
+
+// SavePartialResult stores the outputs finished so far of a running job,
+// so that a job that fails later still shows what it completed
+// (DESIGN-PLATFORM.md 9.1).
+func (s *Store) SavePartialResult(ctx context.Context, id string, result *JobResult) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE mps_jobs SET result = ?, updated_at = ? WHERE id = ? AND state = ?`,
+		jsonString(result), db.Now(), id, StateTranscoding)
 	return err
 }
 

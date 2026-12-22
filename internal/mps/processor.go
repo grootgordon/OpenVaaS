@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
 	"github.com/grootgordon/OpenVaaS/pkg/hlsutil"
@@ -30,6 +31,32 @@ type processor struct {
 	outStore  storage.Store
 	outBucket string
 	report    func(int)
+
+	// outputs holds the per-output state and progress of a transcode job;
+	// save persists it (throttled for progress, immediate for changes of
+	// state) so that finished outputs survive a later failure.
+	outputs  []Output
+	save     func()
+	lastSave time.Time
+}
+
+// setOutput records the state and progress of one output.
+func (p *processor) setOutput(index int, state string, percent int) {
+	if index < 0 || index >= len(p.outputs) {
+		return
+	}
+	changed := p.outputs[index].State != state
+	p.outputs[index].State = state
+	if percent > p.outputs[index].Percent {
+		p.outputs[index].Percent = percent
+	}
+	if p.save == nil {
+		return
+	}
+	if changed || time.Since(p.lastSave) >= time.Second {
+		p.lastSave = time.Now()
+		p.save()
+	}
 }
 
 func (w *Worker) process(ctx context.Context, job *Job, report func(int)) (*JobResult, error) {
@@ -64,6 +91,23 @@ func (w *Worker) process(ctx context.Context, job *Job, report func(int)) (*JobR
 	p := &processor{
 		w: w, job: job, dir: dir, inputPath: inputPath, outRoot: filepath.Join(dir, "out"),
 		inStore: inStore, inBucket: inBucket.Name, outStore: outStore, outBucket: outBucket.Name, report: report,
+	}
+	if job.Type == JobTypeTranscode {
+		requested := job.RequestOutputs
+		if requested == nil {
+			requested = job.Outputs
+		}
+		p.outputs = make([]Output, len(requested))
+		for i, o := range requested {
+			p.outputs[i] = o
+			p.outputs[i].State = StateSubmitted
+		}
+		p.save = func() {
+			if err := w.store.SavePartialResult(ctx, job.ID, &JobResult{Outputs: p.outputs}); err != nil && ctx.Err() == nil {
+				w.logger.Warn("mps: failed to save partial result", "job_id", job.ID, "error", err)
+			}
+		}
+		p.save()
 	}
 	switch job.Type {
 	case JobTypeTranscode:
@@ -211,7 +255,7 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 	}
 	var groups []*group
 	byObject := map[string]*group{}
-	for i, o := range p.job.Outputs {
+	for i, o := range p.outputs {
 		g := byObject[o.OutputObject]
 		if g == nil {
 			g = &group{object: o.OutputObject}
@@ -223,7 +267,7 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 
 	total := len(p.job.Outputs)
 	done := 0
-	results := make([]Output, total)
+	results := p.outputs
 	uploaded := map[string]bool{}
 
 	for _, g := range groups {
@@ -261,6 +305,8 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 			if err := os.MkdirAll(filepath.Dir(localOut), 0o755); err != nil {
 				return nil, err
 			}
+
+			p.setOutput(it.index, StateTranscoding, 0)
 
 			outDir := filepath.Dir(localOut)
 			before := listFiles(outDir)
@@ -308,12 +354,15 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 				}
 				if f > frac {
 					frac = f
+					p.setOutput(it.index, StateTranscoding, int(frac*100))
 					p.report(int((float64(done) + frac) / float64(total) * 100))
 				}
 			})
 			logf.Close()
 			if runErr != nil {
-				return nil, fmt.Errorf("output %d (%s): %w", it.index+1, o.OutputObject, runErr)
+				// Keep what the earlier outputs produced.
+				p.setOutput(it.index, StateFail, p.outputs[it.index].Percent)
+				return &JobResult{Outputs: p.outputs}, fmt.Errorf("output %d (%s): %w", it.index+1, o.OutputObject, runErr)
 			}
 			if _, err := os.Stat(localOut); err != nil {
 				return nil, fmt.Errorf("output %d: ffmpeg produced no output file", it.index+1)
@@ -340,6 +389,7 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 
 			res := o
 			res.State = StateSuccess
+			res.Percent = 100
 			res.Size = size
 			res.Files = files
 			res.Format = ffmpeg.NormalizeFormat(tpl.Container.Format)
@@ -365,6 +415,8 @@ func (p *processor) transcode(ctx context.Context) (*JobResult, error) {
 				res.Bitrate = int64(float64(res.Size) * 8 / res.Duration)
 			}
 			results[it.index] = res
+			p.outputs[it.index] = res
+			p.setOutput(it.index, StateSuccess, 100)
 			done++
 			p.report(done * 100 / total)
 

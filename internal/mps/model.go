@@ -63,18 +63,20 @@ type Output struct {
 	Encryption   *ffmpeg.Encryption `json:"Encryption,omitempty"`
 	UserData     string             `json:"UserData,omitempty"`
 	State        string             `json:"State,omitempty"`
-	Size         int64              `json:"Size,omitempty"`
-	Duration     float64            `json:"Duration,omitempty"`
-	Bitrate      int64              `json:"Bitrate,omitempty"`
-	Width        int                `json:"Width,omitempty"`
-	Height       int                `json:"Height,omitempty"`
-	Fps          float64            `json:"Fps,omitempty"`
-	Format       string             `json:"Format,omitempty"`
-	VideoCodec   string             `json:"VideoCodec,omitempty"`
-	AudioCodec   string             `json:"AudioCodec,omitempty"`
-	AudioBitrate int64              `json:"AudioBitrate,omitempty"`
-	Files        int                `json:"Files,omitempty"`
-	MasterObject string             `json:"MasterObject,omitempty"`
+	// Percent is the progress of this output, 0 to 100.
+	Percent      int     `json:"Percent,omitempty"`
+	Size         int64   `json:"Size,omitempty"`
+	Duration     float64 `json:"Duration,omitempty"`
+	Bitrate      int64   `json:"Bitrate,omitempty"`
+	Width        int     `json:"Width,omitempty"`
+	Height       int     `json:"Height,omitempty"`
+	Fps          float64 `json:"Fps,omitempty"`
+	Format       string  `json:"Format,omitempty"`
+	VideoCodec   string  `json:"VideoCodec,omitempty"`
+	AudioCodec   string  `json:"AudioCodec,omitempty"`
+	AudioBitrate int64   `json:"AudioBitrate,omitempty"`
+	Files        int     `json:"Files,omitempty"`
+	MasterObject string  `json:"MasterObject,omitempty"`
 	// VariantObject is the object actually produced for this output. It
 	// differs from OutputObject for renditions of a multi-variant HLS group.
 	VariantObject string `json:"VariantObject,omitempty"`
@@ -176,9 +178,14 @@ type Job struct {
 	FinishedAt          *time.Time             `json:"FinishTime,omitempty"`
 
 	// Internal scheduling state (never exposed).
-	WorkerID        string `json:"-"`
-	LeaseUntil      int64  `json:"-"`
-	CancelRequested bool   `json:"-"`
+	//
+	// RequestOutputs are the outputs as submitted. Outputs carries the
+	// submitted outputs merged with what the job has produced so far (the
+	// API view); a retry starts from RequestOutputs.
+	RequestOutputs  []Output `json:"-"`
+	WorkerID        string   `json:"-"`
+	LeaseUntil      int64    `json:"-"`
+	CancelRequested bool     `json:"-"`
 }
 
 // Template is a stored preset (transcode, snapshot or watermark).

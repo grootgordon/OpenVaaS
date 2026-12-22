@@ -335,6 +335,8 @@ export interface Output {
   Encryption?: Encryption | null;
   UserData?: string;
   State?: string;
+  /** Percent is the progress of this output, 0 to 100. */
+  Percent?: number;
   Size?: number;
   Duration?: number;
   Bitrate?: number;

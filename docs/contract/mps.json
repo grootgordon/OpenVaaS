@@ -2074,6 +2074,14 @@
                         }
                       },
                       {
+                        "name": "Percent",
+                        "doc": "Percent is the progress of this output, 0 to 100.",
+                        "type": {
+                          "kind": "int",
+                          "name": "int"
+                        }
+                      },
+                      {
                         "name": "Size",
                         "type": {
                           "kind": "int",
@@ -7348,6 +7356,14 @@
                 }
               },
               {
+                "name": "Percent",
+                "doc": "Percent is the progress of this output, 0 to 100.",
+                "type": {
+                  "kind": "int",
+                  "name": "int"
+                }
+              },
+              {
                 "name": "Size",
                 "type": {
                   "kind": "int",
@@ -8656,6 +8672,14 @@
           "type": {
             "kind": "string",
             "name": "string"
+          }
+        },
+        {
+          "name": "Percent",
+          "doc": "Percent is the progress of this output, 0 to 100.",
+          "type": {
+            "kind": "int",
+            "name": "int"
           }
         },
         {

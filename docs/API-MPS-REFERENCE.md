@@ -335,6 +335,7 @@ Submits a transcode job with a single output.
 | `Output.Encryption.IV` | string | 否 | IV: optional hex initialization vector. |
 | `Output.UserData` | string | 否 |  |
 | `Output.State` | string | 否 |  |
+| `Output.Percent` | integer | 否 | Percent is the progress of this output, 0 to 100. |
 | `Output.Size` | integer | 否 |  |
 | `Output.Duration` | number | 否 |  |
 | `Output.Bitrate` | integer | 否 |  |
@@ -1381,6 +1382,7 @@ Updates a media workflow.
 | `Encryption` | Encryption | 否 |  |
 | `UserData` | string | 否 |  |
 | `State` | string | 否 |  |
+| `Percent` | integer | 否 | Percent is the progress of this output, 0 to 100. |
 | `Size` | integer | 否 |  |
 | `Duration` | number | 否 |  |
 | `Bitrate` | integer | 否 |  |

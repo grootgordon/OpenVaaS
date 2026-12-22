@@ -195,7 +195,10 @@ type Config struct {
 		// HeartbeatInterval is how often the worker refreshes its registry
 		// row.
 		HeartbeatInterval time.Duration `yaml:"heartbeat_interval"`
-		Version           string        `yaml:"version"`
+		// JobTimeout bounds one attempt; a hung job is stopped and fails
+		// with JobTimeout. Zero disables the timeout.
+		JobTimeout time.Duration `yaml:"job_timeout"`
+		Version    string        `yaml:"version"`
 	} `yaml:"worker"`
 	Callback struct {
 		Timeout     time.Duration `yaml:"timeout"`
@@ -250,6 +253,7 @@ func DefaultConfig(dataDir string) Config {
 	c.Worker.PollInterval = 500 * time.Millisecond
 	c.Worker.LeaseDuration = 30 * time.Second
 	c.Worker.MaxAttempts = 3
+	c.Worker.JobTimeout = 6 * time.Hour
 	c.Dispatch.Mode = DispatchModeDB
 	c.Callback.Timeout = 10 * time.Second
 	c.Callback.MaxAttempts = 5
@@ -495,7 +499,7 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 			ID: cfg.Worker.ID, WorkDir: cfg.FFmpeg.WorkDir, Concurrency: cfg.Worker.Concurrency,
 			PollInterval: cfg.Worker.PollInterval, LeaseDuration: cfg.Worker.LeaseDuration, MaxAttempts: cfg.Worker.MaxAttempts,
 			Capability: cfg.Worker.Capability, Queue: queue, FallbackPoll: cfg.Worker.FallbackPollInterval,
-			HeartbeatInterval: cfg.Worker.HeartbeatInterval, Version: cfg.Worker.Version,
+			HeartbeatInterval: cfg.Worker.HeartbeatInterval, Version: cfg.Worker.Version, JobTimeout: cfg.Worker.JobTimeout,
 		}, store, svc, stores, runner, logger, metrics),
 		notifier: NewNotifier(store, box, webhook.NewSender(cfg.Callback.Timeout), cfg.Callback.Interval, cfg.Callback.MaxAttempts, logger),
 		wf:       NewWorkflowRunner(cfg.Worker.ID+"/workflow", store, svc, 500*time.Millisecond, 15*time.Second, logger),

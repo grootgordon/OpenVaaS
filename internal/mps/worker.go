@@ -43,6 +43,9 @@ type WorkerConfig struct {
 	HeartbeatInterval time.Duration
 	// Version is reported in the registry.
 	Version string
+	// JobTimeout bounds one attempt; a job that runs longer is stopped
+	// and fails with JobTimeout. Zero disables the timeout.
+	JobTimeout time.Duration
 }
 
 // Worker claims jobs, runs FFmpeg and writes results back. It is stateless:
@@ -262,6 +265,9 @@ func sleepCtx(ctx context.Context, d time.Duration) bool {
 func (w *Worker) runJob(ctx context.Context, job *Job) {
 	start := time.Now()
 	jobCtx, cancel := context.WithCancel(ctx)
+	if w.cfg.JobTimeout > 0 {
+		jobCtx, cancel = context.WithTimeout(ctx, w.cfg.JobTimeout)
+	}
 	defer cancel()
 
 	var canceled atomic.Bool
@@ -312,6 +318,9 @@ func (w *Worker) runJob(ctx context.Context, job *Job) {
 	}
 
 	result, err := w.process(jobCtx, job, report)
+	// A timeout of the job's own deadline (not of the worker shutting
+	// down) is a terminal failure: the job is not retried.
+	timedOut := w.cfg.JobTimeout > 0 && errors.Is(jobCtx.Err(), context.DeadlineExceeded) && ctx.Err() == nil
 	cancel()
 	<-hbDone
 
@@ -322,7 +331,6 @@ func (w *Worker) runJob(ctx context.Context, job *Job) {
 	switch {
 	case canceled.Load():
 		state, code, message = StateCanceled, "Canceled", "job canceled by user"
-		result = nil
 	case err != nil && ctx.Err() != nil:
 		// The worker is shutting down: hand the job back immediately.
 		if e := w.store.RequeueJob(fctx, job.ID, "worker shutdown, job requeued"); e != nil {
@@ -330,6 +338,9 @@ func (w *Worker) runJob(ctx context.Context, job *Job) {
 		}
 		w.logger.Info("mps: job requeued on shutdown", "job_id", job.ID)
 		return
+	case timedOut:
+		state, code = StateFail, "JobTimeout"
+		message = fmt.Sprintf("job exceeded its timeout of %s", w.cfg.JobTimeout)
 	case err != nil:
 		if isRetryable(err) && job.Attempts < w.cfg.MaxAttempts {
 			if e := w.store.RequeueJob(fctx, job.ID, "attempt "+fmt.Sprint(job.Attempts)+" failed: "+err.Error()); e != nil {
@@ -340,7 +351,15 @@ func (w *Worker) runJob(ctx context.Context, job *Job) {
 			return
 		}
 		state, code, message = StateFail, failureCode(job.Type, err), err.Error()
-		result = nil
+	}
+	// Outputs that were still running end in the job's terminal state;
+	// the ones that finished keep their result.
+	if result != nil && state != StateSuccess {
+		for i := range result.Outputs {
+			if result.Outputs[i].State == StateTranscoding {
+				result.Outputs[i].State = state
+			}
+		}
 	}
 	if e := w.store.FinishJob(fctx, job.ID, state, result, code, message); e != nil {
 		w.logger.Error("mps: failed to finish job", "job_id", job.ID, "error", e)

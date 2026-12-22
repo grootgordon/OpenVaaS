@@ -866,6 +866,11 @@
               "OutputObject": {
                 "type": "string"
               },
+              "Percent": {
+                "description": "Percent is the progress of this output, 0 to 100.",
+                "format": "int64",
+                "type": "integer"
+              },
               "Size": {
                 "format": "int64",
                 "type": "integer"
@@ -1636,6 +1641,11 @@
           },
           "OutputObject": {
             "type": "string"
+          },
+          "Percent": {
+            "description": "Percent is the progress of this output, 0 to 100.",
+            "format": "int64",
+            "type": "integer"
           },
           "Size": {
             "format": "int64",
@@ -6166,6 +6176,11 @@
                               },
                               "OutputObject": {
                                 "type": "string"
+                              },
+                              "Percent": {
+                                "description": "Percent is the progress of this output, 0 to 100.",
+                                "format": "int64",
+                                "type": "integer"
                               },
                               "Size": {
                                 "format": "int64",

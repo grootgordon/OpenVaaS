@@ -358,23 +358,25 @@ type Output struct {
 	// inline template JSON
 	Template string `json:"Template,omitempty"`
 	// variant directory name in multi-rendition HLS groups
-	Variant      string      `json:"Variant,omitempty"`
-	Watermarks   []Watermark `json:"Watermarks,omitempty"`
-	Encryption   Encryption  `json:"Encryption,omitempty"`
-	UserData     string      `json:"UserData,omitempty"`
-	State        string      `json:"State,omitempty"`
-	Size         int64       `json:"Size,omitempty"`
-	Duration     float64     `json:"Duration,omitempty"`
-	Bitrate      int64       `json:"Bitrate,omitempty"`
-	Width        int64       `json:"Width,omitempty"`
-	Height       int64       `json:"Height,omitempty"`
-	Fps          float64     `json:"Fps,omitempty"`
-	Format       string      `json:"Format,omitempty"`
-	VideoCodec   string      `json:"VideoCodec,omitempty"`
-	AudioCodec   string      `json:"AudioCodec,omitempty"`
-	AudioBitrate int64       `json:"AudioBitrate,omitempty"`
-	Files        int64       `json:"Files,omitempty"`
-	MasterObject string      `json:"MasterObject,omitempty"`
+	Variant    string      `json:"Variant,omitempty"`
+	Watermarks []Watermark `json:"Watermarks,omitempty"`
+	Encryption Encryption  `json:"Encryption,omitempty"`
+	UserData   string      `json:"UserData,omitempty"`
+	State      string      `json:"State,omitempty"`
+	// Percent is the progress of this output, 0 to 100.
+	Percent      int64   `json:"Percent,omitempty"`
+	Size         int64   `json:"Size,omitempty"`
+	Duration     float64 `json:"Duration,omitempty"`
+	Bitrate      int64   `json:"Bitrate,omitempty"`
+	Width        int64   `json:"Width,omitempty"`
+	Height       int64   `json:"Height,omitempty"`
+	Fps          float64 `json:"Fps,omitempty"`
+	Format       string  `json:"Format,omitempty"`
+	VideoCodec   string  `json:"VideoCodec,omitempty"`
+	AudioCodec   string  `json:"AudioCodec,omitempty"`
+	AudioBitrate int64   `json:"AudioBitrate,omitempty"`
+	Files        int64   `json:"Files,omitempty"`
+	MasterObject string  `json:"MasterObject,omitempty"`
 	// VariantObject is the object actually produced for this output. It differs from OutputObject for renditions of a multi-variant HLS group.
 	VariantObject string `json:"VariantObject,omitempty"`
 	Code          string `json:"Code,omitempty"`

@@ -52,6 +52,15 @@ API 版本 `2014-06-18`，动作命名与参数风格对齐阿里云 MPS。全�
 
 ## 作业
 
+超时与每路输出：
+
+- **作业超时**：一次尝试超过 `worker.job_timeout`（默认 6 小时）会被终止，作业状态 `Fail`、错误码 `JobTimeout`，
+  不重试，并发位释放，回调照常发出。
+- **每路输出**：`Outputs[]` 的每一路有自己的 `State`（与作业相同的取值）和 `Percent`（0–100）。已完成的输出
+  随完成即落库：作业在第 3 路失败时，接口仍能查到前 2 路的产物和指标，第 3 路是 `Fail`，没开始的输出是 `Submitted`。
+  作业整体 `Fail` 或 `Canceled` 时，正在跑的输出落到作业的终态。
+
+
 作业类型：`Transcode`、`Snapshot`、`MediaInfo`、`Analysis`。
 状态：`Submitted → Transcoding → Success | Fail`，任意阶段可 `Canceled`。
 

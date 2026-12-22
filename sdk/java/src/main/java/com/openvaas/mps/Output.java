@@ -24,6 +24,9 @@ public class Output {
 
     public String State;
 
+    /** Percent is the progress of this output, 0 to 100. */
+    public long Percent;
+
     public long Size;
 
     public double Duration;
@@ -92,6 +95,11 @@ public class Output {
 
     public Output state(String value) {
         this.State = value;
+        return this;
+    }
+
+    public Output percent(long value) {
+        this.Percent = value;
         return this;
     }
 
