@@ -41,7 +41,7 @@
 - [x] M1.6 MPS 动作类型化 + 生成器（OpenAPI、Markdown、TS 类型、四语言 SDK、契约快照）（G-05/G-19）
 - [x] M1.7 AK 名称/范围/最后使用时间（G-02）
 - [x] M1.8 作业超时 + 每路输出独立 State/Percent（G-32 部分）
-- [ ] M1.9 CLI `ovaas mps` 子命令（等待作业结束）（G-40）
+- [x] M1.9 CLI `ovaas mps` 子命令（等待作业结束）（G-40）
 
 ### M2 引擎加固
 
@@ -202,6 +202,18 @@
 - 测试：`TestJobTimeout`（挂死的 ffmpeg、并发位释放、回调；变异验证：去掉超时判定即失败）、
   `TestPerOutputState`（3 路输出第 3 路失败，前 2 路 Success/Percent 100/产物在桶里）。
 - 证据：internal/mps、internal/vod、internal/e2e 测试全绿（见提交记录）。
+
+### M1.9 CLI 的 mps 子命令（2026-12-22）
+
+- `ovaas mps <Action> [--Param value ...]`：默认用 MPS 的地址（`OPENVAAS_MPS_ENDPOINT`，否则
+  `127.0.0.1:8090`）和版本 `2014-06-18`；显式给的 `--endpoint` / `--version` 仍然优先。
+- `ovaas mps wait <jobId> [--poll 2s] [--max 30m]`：轮询 `QueryJob` 到终态后输出作业。
+- 证据：对一体化进程实跑 `ListBuckets`、`SubmitMediaInfoJob`、`wait`（Success，时长 2.000 秒）。
+
+### M1 收尾
+
+M1 的九项全部完成。里程碑回归：`make vet` 干净；`make test`、`make test-minio`、`make test-redis`
+三轨全绿；`make sdk-smoke` 4/4（见 M1 收尾提交）。
 
 ### 待办
 

@@ -6,6 +6,8 @@
 //	ovaas upload ./movie.mp4 --Title "My movie" --TemplateGroupId 1
 //	ovaas play <videoId> --auth
 //	ovaas wait <videoId>
+//	ovaas mps SubmitMediaInfoJob --Input.Bucket media --Input.Object src/movie.mp4
+//	ovaas mps wait <jobId>
 package main
 
 import (
@@ -53,18 +55,43 @@ func main() {
 
 	ctx := context.Background()
 	cmd, rest := args[0], args[1:]
+
+	// "ovaas mps ..." talks to OpenMPS: the endpoint and the version
+	// default to MPS unless they were given explicitly.
+	isMPS := cmd == "mps"
+	if isMPS {
+		explicit := map[string]bool{}
+		flag.Visit(func(f *flag.Flag) { explicit[f.Name] = true })
+		mpsEndpoint := envOr("OPENVAAS_MPS_ENDPOINT", "http://127.0.0.1:8090")
+		mpsVersion := "2014-06-18"
+		if !explicit["endpoint"] {
+			*endpoint = mpsEndpoint
+		}
+		if !explicit["version"] {
+			*version = mpsVersion
+		}
+		client = openapi.NewClient(*endpoint, *ak, *sk, *version)
+		client.HTTP = &http.Client{Timeout: *timeout}
+		if len(rest) == 0 || rest[0] == "help" {
+			fail("usage: ovaas mps <Action> [--Param value ...] | ovaas mps wait <jobId> [--poll 2s] [--max 30m]")
+		}
+		cmd, rest = rest[0], rest[1:]
+	}
+
 	params, err := parseParams(rest, *jsonParams)
 	if err != nil {
 		fail("%v", err)
 	}
 
 	var result any
-	switch cmd {
-	case "upload":
+	switch {
+	case isMPS && cmd == "wait":
+		result, err = cmdMPSWait(ctx, client, rest)
+	case cmd == "upload":
 		result, err = cmdUpload(ctx, client, *endpoint, rest, params)
-	case "play":
+	case cmd == "play":
 		result, err = cmdPlay(ctx, client, *endpoint, rest, params)
-	case "wait":
+	case cmd == "wait":
 		result, err = cmdWait(ctx, client, rest, params)
 	default:
 		result, err = client.Do(ctx, cmd, params)
@@ -83,6 +110,8 @@ Usage:
   ovaas [flags] upload <file> [--Title ...] [--TemplateGroupId ...] [--CategoryId ...]
   ovaas [flags] play <videoId> [--PlayDomain ...] [--auth]
   ovaas [flags] wait <videoId> [--TemplateGroupId ...] [--poll 2s] [--max 30m]
+  ovaas [flags] mps <Action> [--Param value ...]      (OpenMPS: endpoint and version default to MPS)
+  ovaas [flags] mps wait <jobId> [--poll 2s] [--max 30m]
 
 Flags:
 `)
@@ -91,6 +120,42 @@ Flags:
 Any --Name value pair after the action is sent as a request parameter.
 Complex parameters can be passed as JSON with --json '{"Outputs":[...]}'.
 `)
+}
+
+// cmdMPSWait polls QueryJob until the job reaches a terminal state.
+func cmdMPSWait(ctx context.Context, client *openapi.Client, args []string) (any, error) {
+	jobID := positional(args)
+	if jobID == "" {
+		return nil, fmt.Errorf("usage: ovaas mps wait <jobId> [--poll 2s] [--max 30m]")
+	}
+	poll, err := time.ParseDuration(flagValue(args, "poll", "2s"))
+	if err != nil {
+		return nil, fmt.Errorf("--poll is not a duration: %w", err)
+	}
+	max, err := time.ParseDuration(flagValue(args, "max", "30m"))
+	if err != nil {
+		return nil, fmt.Errorf("--max is not a duration: %w", err)
+	}
+	deadline := time.Now().Add(max)
+	for {
+		out, err := client.Do(ctx, "QueryJob", map[string]any{"JobId": jobID})
+		if err != nil {
+			return nil, err
+		}
+		job, _ := out["Job"].(map[string]any)
+		switch job["State"] {
+		case "Success", "Fail", "Canceled":
+			return job, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("job %s did not finish within %s", jobID, max)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(poll):
+		}
+	}
 }
 
 func envOr(name, def string) string {

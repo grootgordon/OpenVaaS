@@ -89,6 +89,11 @@ curl --resolve play-1001.openvod.local:8082:127.0.0.1 \
 ./bin/ovaas GetPlayInfo --VideoId <id> --Formats '["hls"]'
 ./bin/ovaas SubmitSnapshotJob --VideoId <id> --Count 3 --CoverSnapshot true
 ./bin/ovaas --json '{"Outputs":[{"OutputObject":"out/a.m3u8","TemplateId":"1"}]}' SubmitJobs ...
+
+# OpenMPS：mps 子命令默认用 MPS 的地址（OPENVAAS_MPS_ENDPOINT）和版本
+./bin/ovaas mps ListBuckets
+./bin/ovaas mps SubmitMediaInfoJob --Input.Bucket mps-1001 --Input.Object input/sample.mp4
+./bin/ovaas mps wait <jobId> --poll 2s --max 30m
 ```
 
 每个服务根路径 `GET /api/actions` 也会列出自己注册的全部动作。
