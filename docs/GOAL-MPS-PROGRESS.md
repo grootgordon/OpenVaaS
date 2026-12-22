@@ -3,7 +3,7 @@
 > 目标全文见 [GOAL-MPS.md](GOAL-MPS.md)。本文件是唯一的进度事实：DoD 勾选、里程碑清单、每项证据。
 > 每次开工先读本文件和 `git log` 恢复现场。证据缺失的 DoD 不算完成。
 
-**状态：M0–M3 的工作已做完；D2–D7 有证据，D1 缺真实 MySQL 与容器运行时的证据（T-1 / T-2）**（2026-12-22）
+**状态：M0–M3 的工作已做完；D2–D7 有证据；D1 的 MySQL 部分已在真实 MySQL 8.0.30 上跑通，整套拓扑已用宿主进程对真实 MySQL / Redis / MinIO 验证，只差容器（compose）内的端到端记录（T-1）**（2026-12-22）
 
 ## 基线（开工时）
 
@@ -14,7 +14,7 @@
 
 ## DoD 勾选（详见 GOAL-MPS.md 第 2 节）
 
-- [ ] D1 真实环境跑通 —— **未完成**：compose 拓扑与配置就位并经结构校验，但容器端到端未实测（T-1）；MySQL 迁移脚本未在真实 MySQL 上跑过（T-2）。已通过的部分：`make build && make test`、真实 MinIO（`make test-minio`）、真实 Redis（`make test-redis`）
+- [ ] D1 真实环境跑通 —— **未完成**：容器端到端未实测（T-1）。已通过的部分：`make build && make test`、真实 MinIO（`make test-minio`）、真实 Redis（`make test-redis`）、真实 MySQL 8.0.30（`make test-mysql`，18 包全绿）、`scripts/verify-topology.sh`（用 `deploy/config/*.yaml` 与 compose 的同名环境变量，以宿主进程起 openmps + 2 个 worker + openvod + edge，对真实 MySQL / Redis / MinIO 走通上传 → 转码 → 回调 → 边缘播放，见 M3.4）。MySQL 5.7 未实测（D-29）。
 - [x] D2 故障恢复 —— `internal/mps`：强杀 worker（`TestWorkerKilledMidTranscode`）、存储报错（`TestDownloadAndUploadRetry`）、ffmpeg 挂死（`TestJobTimeout`）、队列丢失后对账（`TestQueueReconcileAfterQueueLoss`）、Redis 不可用降级与恢复（`TestQueueDegradedWhenRedisIsDown`、`TestQueueSwitchesBackWhenRedisReturns`）、重复入队（`TestQueueDuplicateIDsAreHarmless`）、取消与租约回收的通知（`TestCancelNotifications`）；Redis 相关用例在 `make test-redis` 下跑
 - [x] D3 片源正确性 —— `internal/mps/media_test.go`：隔行、多音轨、HDR（PQ / HLG）、主播放列表 CODECS、可变帧率、非方形像素、带旋转、无音轨
 - [x] D4 性能基线 —— `cmd/openvaas-bench`（`make bench`）与 [BENCHMARK.md](BENCHMARK.md)：产出分钟 / worker 小时、CPU 秒 / 产出分钟，注明硬件，软件与硬件编码分开
@@ -34,7 +34,7 @@
 ### M1 公共基座
 
 - [x] M1.1 身份库共用 + VOD 接线 + 引导幂等 + worker 去引导（G-01/G-36）
-- [x] M1.2 MySQL 驱动选择与双迁移脚本 + 构建期 SQL 检查（G-37/G-45）**（真实服务器验证待办 T-2）**
+- [x] M1.2 MySQL 驱动选择与双迁移脚本 + 构建期 SQL 检查（G-37/G-45）**（已在真实 MySQL 8.0.30 上跑通，见 M3.4）**
 - [x] M1.3 Redis 队列分发：分发器/回收器/对账/降级恢复/worker 心跳登记/能力类队列配置（G-43/G-46，7.3–7.6）
 - [x] M1.4 桶按租户命名空间 + RegisterBucket 套件 + 隔离漏洞修复（G-30/G-31）
 - [x] M1.5 限流（429 Throttling + Retry-After）与审计（DescribeOperationLogs）（G-04）
@@ -51,7 +51,8 @@
 
 ### M3 交付验收（2026-12-22）
 
-- [x] M3.1 D1–D7 逐条留证（见上面的 DoD；D1 的两处缺口是环境限制）
+- [x] M3.1 D1–D7 逐条留证（见上面的 DoD；D1 的容器缺口是环境限制）
+- [x] M3.4 真实 MySQL 与拓扑验证（见下面 M3.4；修掉 3 个只在真实环境才暴露的问题）
 - [x] M3.2 D6 文档：[DEPLOY.md](DEPLOY.md)（部署形态、配置项、升级与排空、验收清单）、
       [OPERATIONS.md](OPERATIONS.md)（指标、Redis 失效、worker 假死、重跑语义、常见错误码）、[SDK.md](SDK.md)
 - [x] M3.3 D4 基线报告：[BENCHMARK.md](BENCHMARK.md) 与 `cmd/openvaas-bench`（`make bench`）
@@ -112,10 +113,10 @@
   2 与 4 经变异验证：删掉 MySQL 侧一列、漏掉 INSERT 里的 `last_error` 都会失败。
 - MySQL 测试轨道：`OPENVAAS_TEST_MYSQL_DSN` 门控（每个测试自建并清理 schema），`scripts/test-mysql.sh` / `make test-mysql`。
 - compose：`OPENVAAS_DB_DRIVER=mysql` 一键切到 MySQL 容器（默认 SQLite）；mps / mps-worker / vod 共享 `identity-data` 卷。
-- **未验证**：本机没有 mysqld（brew 的 formula API 不兼容、mysql CDN 全部 404、podman 的 vfkit 报
-  `unsupported macOS version`），MySQL 轨道**没有在真实服务器上跑过**。作为替代做了逐条静态复查，
-  发现并修掉两个在真实 MySQL 上必崩的问题：`schema_migrations` 用 TEXT 主键、DSN 注入 `charset`
-  （驱动会把未知参数当作 `SET charset=...` 发给服务器）。D1 的"MySQL 迁移过集成测试"因此仍缺证据。
+- **首轮真实运行之前**（本机没有 mysqld：brew 的 formula API 不兼容、mysql CDN 全部 404、podman 的 vfkit 报
+  `unsupported macOS version`）做了逐条静态复查，发现并修掉两个在真实 MySQL 上必崩的问题：
+  `schema_migrations` 用 TEXT 主键、DSN 注入 `charset`（驱动会把未知参数当作 `SET charset=...` 发给服务器）。
+  真实运行的结果见 M3.4。
 
 ### M1.3 Redis 队列分发（2026-12-22）
 
@@ -258,10 +259,35 @@ M1 的九项全部完成。里程碑回归：`make vet` 干净；`make test`、`
   以及 Redis 轨道里对分发器指标的断言。
 - 证据：`make vet` 干净；三轨回归与 SDK 冒烟见提交记录。指标清单见 D-25。
 
+### M3.4 真实 MySQL 与拓扑验证（2026-12-22）
+
+- **MySQL 轨道**：`MYSQLD_BIN=/tmp/mysql80/bin/mysqld MYSQLD_BASEDIR=/tmp/mysql80 make test-mysql`
+  （脚本自起一个 8.0.30 临时实例；conda-forge 的 `mysql-server=8.0.30` 装在临时目录，因为本机装不到 5.7，见 D-29）
+  **18 个包全绿**，含 e2e / vod / mps / identity。`OPENVAAS_TEST_MYSQL_DSN` 指向已有服务器时不需要起实例。
+- **拓扑验证**：`scripts/verify-topology.sh` 用 `deploy/config/*.yaml` 和 compose 的同名环境变量（含默认值），
+  以宿主进程起 openmps（API + 后台循环）、2 个 openmps-worker、openvod、openvaas-edge，对真实 MySQL / Redis / MinIO
+  走通 `ovaas upload → wait → play`：转码任务成功、视频 Normal、边缘返回主播放列表（首次回源、二次命中缓存）、
+  控制面与两个 worker 的指标都在。输出 `OK: topology verified on real MySQL, Redis and MinIO`。
+  它**不覆盖**镜像、healthcheck 与 compose 本身，所以 D1 仍未勾选。
+- 真实环境暴露并修掉的问题（每个都配了回归测试）：
+  1. **MySQL 的 `RowsAffected` 是改动行数**：幂等 UPDATE 写入相同的值返回 0，代码把它当作"没有这一行"，
+     接着 INSERT 就撞唯一键（e2e / vod 引导时 `access_keys.uq_access_keys_ak` 重复）。
+     修法：DSN 固定带 `clientFoundRows`（D-28）。
+  2. **VOD 的迁移与 MPS 同名**（都是 `0001_init.sql`）：共享 `schema_migrations` 时 VOD 的迁移被跳过，
+     VOD 一启动就 `Table 'vod_tenant_settings' doesn't exist`。修法：改名 `0001_vod_init.sql`，
+     并加构建期检查"同一方言下三个服务的迁移文件名互不相同"（D-30）。
+  3. **API 与 worker 同时启动、各自跑迁移**：后写入版本行的一方撞主键，进程起不来。
+     修法：SQLite 在写锁内复查版本，MySQL 把版本行的重复键当作"已应用"（D-30）。
+     `TestConcurrentMigrations`（6 个副本同时迁移）SQLite 连跑 50 次、MySQL 连跑 20 次通过。
+- 另有一处是测试自身的问题：`TestWorkerHTTPMetrics` 在首个心跳之前读指标，改成轮询 10 秒。
+- 脚本自身的两处（拓扑脚本第一版没带 compose 的默认 AK 变量，签名不匹配；同机两个 worker 抢同一个监听端口）。
+- 回归：`make vet` 干净；`make test` / `make test-minio` / `make test-redis` / `make test-mysql` 四轨各 18 包全绿；
+  `make sdk-smoke` 4/4。
+
 ### 待办
 
 - **T-1**：compose 容器端到端验证（需要能跑容器的机器；本机 podman 的 vfkit 在 macOS 12.7.6 上报
-  `unsupported macOS version`，qemu 未装）。D1 验收时解决。
-- **T-2**：在真实 MySQL 5.7 上跑 `make test-mysql`（或 `OPENVAAS_TEST_MYSQL_DSN=... scripts/test-mysql.sh`）。
-  预期可能暴露的问题：严格模式下的 INSERT、REPEATABLE READ 下的并发行为、utf8mb4_bin 的 PAD SPACE 比较差异。
-  需要用户提供一个 MySQL 实例或一台能跑容器的机器。
+  `unsupported macOS version`，qemu 未装）。D1 只差这一项。
+- **T-2（已解决，2026-12-22）**：在真实 MySQL 上跑 `make test-mysql` —— 8.0.30 上 18 包全绿（M3.4）。
+  5.7 仍未实测（D-29）；严格模式下的 INSERT、REPEATABLE READ 下的并发行为、utf8mb4_bin 的 PAD SPACE 比较差异
+  在 8.0 上没有出问题。

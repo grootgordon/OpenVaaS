@@ -108,6 +108,11 @@ func TestNormalizeMySQLDSN(t *testing.T) {
 	if cfg.MultiStatements {
 		t.Error("multiStatements must stay off")
 	}
+	// RowsAffected must count matched rows, not changed rows (see
+	// normalizeMySQLDSN).
+	if !cfg.ClientFoundRows {
+		t.Error("clientFoundRows must be on")
+	}
 	if cfg.Collation != "" && cfg.Collation != "utf8mb4_general_ci" {
 		t.Errorf("connection collation = %q", cfg.Collation)
 	}

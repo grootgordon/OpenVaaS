@@ -22,6 +22,12 @@ if [ -n "${OPENVAAS_TEST_MYSQL_DSN:-}" ]; then
 fi
 
 MYSQLD_BIN="${MYSQLD_BIN:-mysqld}"
+# Relocated builds (conda-forge, tarballs) cannot find their share
+# directory on their own: MYSQLD_BASEDIR=/path/to/mysql is passed through.
+MYSQLD_ARGS=""
+if [ -n "${MYSQLD_BASEDIR:-}" ]; then
+    MYSQLD_ARGS="--basedir=$MYSQLD_BASEDIR --lc-messages-dir=$MYSQLD_BASEDIR/share/mysql"
+fi
 PORT="${OPENVAAS_TEST_MYSQL_PORT:-33890}"
 DATA="$(mktemp -d "${TMPDIR:-/tmp}/openvaas-mysql.XXXXXX")"
 SOCK="$DATA/mysql.sock"
@@ -40,13 +46,13 @@ fi
 
 echo "initializing mysqld data directory $DATA/data"
 mkdir -p "$DATA/data"
-"$MYSQLD_BIN" --no-defaults --initialize-insecure --datadir="$DATA/data" >/dev/null 2>&1 || {
+"$MYSQLD_BIN" --no-defaults $MYSQLD_ARGS --initialize-insecure --datadir="$DATA/data" >/dev/null 2>&1 || {
     echo "mysqld --initialize-insecure failed" >&2
     exit 1
 }
 
 echo "starting mysqld on 127.0.0.1:$PORT"
-"$MYSQLD_BIN" --no-defaults \
+"$MYSQLD_BIN" --no-defaults $MYSQLD_ARGS \
     --datadir="$DATA/data" \
     --bind-address=127.0.0.1 --port="$PORT" --socket="$SOCK" \
     --log-error="$LOG" &

@@ -24,11 +24,14 @@ func (e *testEnv) submitMediaInfo(t *testing.T, object string, extra map[string]
 }
 
 // callbackRecorder is a webhook receiver that records the events it gets.
+// A recorder with a gate holds every request open until the gate is closed;
+// a recorder with a delay answers that much later.
 type callbackRecorder struct {
 	mu     sync.Mutex
 	events []map[string]any
 	status int
 	delay  time.Duration
+	gate   chan struct{}
 }
 
 func (r *callbackRecorder) server(t *testing.T) *httptest.Server {
@@ -36,7 +39,9 @@ func (r *callbackRecorder) server(t *testing.T) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		var payload map[string]any
 		_ = json.NewDecoder(req.Body).Decode(&payload)
-		if r.delay > 0 {
+		if r.gate != nil {
+			<-r.gate
+		} else if r.delay > 0 {
 			time.Sleep(r.delay)
 		}
 		r.mu.Lock()
@@ -170,7 +175,14 @@ func TestIdempotencyRace(t *testing.T) {
 func TestNotificationDeliveryIsConcurrent(t *testing.T) {
 	e := newTunedMPS(t, func(c *Config) { c.Callback.Interval = 50 * time.Millisecond })
 	e.uploadSample(t, "input/sample.mp4")
-	slow, fast := &callbackRecorder{delay: 3 * time.Second}, &callbackRecorder{}
+	// The slow receiver answers only when the test releases it. A fixed
+	// delay made this test depend on the machine's load: on a busy machine
+	// the fast callback arrived after the slow one had already answered.
+	gate := make(chan struct{})
+	var once sync.Once
+	release := func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(release) // before the receivers' Close, which waits for the request
+	slow, fast := &callbackRecorder{gate: gate}, &callbackRecorder{}
 	slowPipe := e.notifyPipeline(t, "slow", slow)
 	fastPipe := e.notifyPipeline(t, "fast", fast)
 
@@ -179,11 +191,13 @@ func TestNotificationDeliveryIsConcurrent(t *testing.T) {
 	e.waitJob(t, e.client, slowJob)
 	e.waitJob(t, e.client, fastJob)
 
-	// The fast callback arrives long before the slow one has answered.
+	// The fast callback arrives while the slow one is still unanswered.
 	fast.waitFor(t, fastJob)
 	if slow.count() != 0 {
 		t.Error("the slow callback already completed")
 	}
+	release()
+	slow.waitFor(t, slowJob)
 }
 
 // TestListAndResendNotifications: a failed delivery can be found and sent

@@ -43,6 +43,7 @@ const (
 	mysqlErrDupEntry     = 1062 // unique constraint violation
 	mysqlErrDupKeyName   = 1061 // CREATE INDEX on an index that already exists
 	mysqlErrDupFieldName = 1060 // ALTER TABLE ADD COLUMN on a column that already exists
+	mysqlErrTableExists  = 1050 // CREATE TABLE IF NOT EXISTS lost a race against a concurrent run
 )
 
 // Config configures the database.
@@ -130,7 +131,14 @@ func openDB(driver, dsn string, cfg Config) (*sql.DB, error) {
 
 // normalizeMySQLDSN validates the DSN and returns its canonical form.
 //
-// It deliberately adds nothing. The driver already negotiates utf8mb4 in the
+// It sets exactly one option: clientFoundRows. Without it MySQL reports the
+// number of rows an UPDATE *changed*, so an UPDATE that writes the values a
+// row already has affects 0 rows — and the code that reads "0 rows" as "no
+// such row" (idempotent upserts, "enable an already enabled key") would
+// go on to insert or to answer NotFound. With it the server reports the
+// rows that matched, which is what SQLite does and what the code expects.
+//
+// Nothing else is injected. The driver already negotiates utf8mb4 in the
 // handshake (defaultCollation), and every DSN parameter that is not a known
 // option is sent to the server as "SET <name> = <value>" — so injecting
 // something like charset=utf8mb4 would fail every connection with "Unknown
@@ -141,6 +149,7 @@ func normalizeMySQLDSN(dsn string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("db: parse mysql dsn: %w", err)
 	}
+	cfg.ClientFoundRows = true
 	return cfg.FormatDSN(), nil
 }
 
@@ -190,6 +199,13 @@ func ensureDir(path string) error {
 // there the statements run one by one; a CREATE INDEX that an interrupted
 // earlier run already created is skipped, which makes a half-applied file
 // safe to re-run.
+//
+// Several replicas of a service may start at once and each calls Migrate
+// (the API and its workers start together). On SQLite the version is
+// checked again under the write lock. On MySQL every file is written to be
+// re-runnable, so two runs can only collide on the version row: the replica
+// that records a version second treats the duplicate key as "already
+// applied" instead of failing to start.
 func Migrate(ctx context.Context, d *sql.DB, fsys fs.FS, dir string) error {
 	isMySQL := DriverOf(d) == DriverMySQL
 	if err := ensureMigrationsTable(ctx, d, isMySQL); err != nil {
@@ -246,13 +262,33 @@ func ensureMigrationsTable(ctx context.Context, d *sql.DB, isMySQL bool) error {
 		) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin`
 	}
 	_, err := d.ExecContext(ctx, ddl)
+	// MySQL 5.7 checks "IF NOT EXISTS" before taking the lock, so two
+	// replicas creating the table together can make one of them fail here.
+	if isMySQLError(err, mysqlErrTableExists) {
+		return nil
+	}
 	return err
 }
 
 func applySQLite(ctx context.Context, d *sql.DB, name, body string) error {
+	// The transaction starts IMMEDIATE (see Config.dsn), so it holds the
+	// write lock: no other process can be applying a migration meanwhile.
+	// The version is therefore checked again inside the transaction — a
+	// replica that started at the same time may have applied the file
+	// between the check in Migrate and the lock, and the files are not all
+	// re-runnable on SQLite (ALTER TABLE ADD COLUMN fails on a second run).
 	tx, err := d.BeginTx(ctx, nil)
 	if err != nil {
 		return err
+	}
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM schema_migrations WHERE version = ?`, name).Scan(&exists); err != nil {
+		tx.Rollback()
+		return err
+	}
+	if exists > 0 {
+		tx.Rollback()
+		return nil
 	}
 	if _, err := tx.ExecContext(ctx, body); err != nil {
 		tx.Rollback()
@@ -271,15 +307,20 @@ func applySQLite(ctx context.Context, d *sql.DB, name, body string) error {
 func applyMySQL(ctx context.Context, d *sql.DB, name, body string) error {
 	for _, stmt := range SplitStatements(body) {
 		if _, err := d.ExecContext(ctx, stmt); err != nil {
-			// An interrupted earlier run may have applied part of the file:
-			// the index or the column already exists, the rest still runs.
-			if isMySQLError(err, mysqlErrDupKeyName) || isMySQLError(err, mysqlErrDupFieldName) {
+			// An interrupted earlier run — or a replica that started at the
+			// same time — may have applied part of the file: the table, the
+			// index or the column already exists, the rest still runs.
+			if isMySQLError(err, mysqlErrDupKeyName) || isMySQLError(err, mysqlErrDupFieldName) ||
+				isMySQLError(err, mysqlErrTableExists) {
 				continue
 			}
 			return fmt.Errorf("db: migration %s failed: %w\nstatement: %s", name, err, stmt)
 		}
 	}
 	if _, err := d.ExecContext(ctx, `INSERT INTO schema_migrations(version, applied_at) VALUES(?, ?)`, name, Now()); err != nil {
+		if IsUniqueViolation(err) {
+			return nil // a replica that started at the same time recorded it first
+		}
 		return fmt.Errorf("db: migration %s failed: %w", name, err)
 	}
 	return nil

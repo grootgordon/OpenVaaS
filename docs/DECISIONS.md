@@ -221,24 +221,49 @@ SET NX；Redis 不可达时退回进程内 Nonce——接口不中断，但防�
 - 硬件编码器通过 `Video.Codec` 直接写编码器名（如 `h264_videotoolbox`）传给 ffmpeg，参数构建器对
   未知编码器透传码率、像素格式和 GOP。软件与硬件的数字分开列；硬件的 CPU 时间只含 CPU 侧。
 
-## D-27 D1 的两处证据缺口是环境限制（M3）
+## D-27 D1 的容器证据缺口是环境限制（M3，M3.4 更新）
 
-本机没有 MySQL 服务器（brew 的 formula API 不兼容、官方 CDN 与镜像都取不到包、podman 的 vfkit 在
-macOS 12.7.6 上报 `unsupported macOS version`），也没有可用的容器运行时。所以：
+本机没有可用的容器运行时（podman 的 vfkit 在 macOS 12.7.6 上报 `unsupported macOS version`，qemu 未装）。
+compose 拓扑只做了结构校验（YAML 解析与断言、部署配置的严格加载测试）。
 
-- MySQL 迁移脚本只做了静态保证：`internal/sqlcheck` 的方言一致性、5.7 规则、INSERT 覆盖检查，
-  每项都做了变异验证（回归中确实抓到过两个真实 MySQL 上必崩的问题：TEXT 主键、`ffmpeg_log`
-  没写进 INSERT）。
-- compose 拓扑只做了结构校验（YAML 解析与断言、部署配置的严格加载测试）。
+作为替代，`scripts/verify-topology.sh` 用同一份 `deploy/config/*.yaml` 和 compose 的同名环境变量（含默认值），
+以宿主进程把整套拓扑跑在真实 MySQL / Redis / MinIO 上（结果见进度文件 M3.4）。它不覆盖镜像、healthcheck
+与 compose 本身，所以不算 D1 的证据。拿到能跑容器的机器后一条命令补上：
+`docker compose -f deploy/docker-compose.yaml up --build`。
 
-两项都不算 D1 的证据，列在"待用户确认"；拿到环境后各跑一条命令即可补上（`make test-mysql`、
-`docker compose -f deploy/docker-compose.yaml up --build`）。
+MySQL 一侧不再有缺口（D-28 / D-29 / D-30）。
+
+## D-28 MySQL 连接固定带 clientFoundRows（M3.4）
+
+- MySQL 的 `RowsAffected` 是"改动行数"：UPDATE 写入与现值相同的值时返回 0，SQLite 返回的则是"匹配行数"。
+  代码把 0 行当作"没有这一行"（幂等 upsert 之后的 INSERT、worker 登记、把密钥置为已启用），在 MySQL 上就
+  撞唯一键或误报 NotFound。`normalizeMySQLDSN` 因此固定设置 `clientFoundRows=true`，让两个方言语义一致。
+- 全仓库的 `RowsAffected` 调用点都按"匹配数"理解（带状态条件的 UPDATE 条件不满足时匹配数同样是 0），
+  没有依赖"改动数"的地方。
+- 已在 `pkg/db` 的 DSN 测试里断言。
+
+## D-29 真实 MySQL 用 8.0.30 验证，5.7 仍只有静态保证（M3.4）
+
+- 本机装不到 MySQL 5.7（brew 的 formula API 不兼容、官方 CDN 与镜像都取不到包、conda-forge 没有 5.7 构建），
+  用 conda-forge 的 `mysql-server=8.0.30` 装在临时目录跑的 `make test-mysql`。
+- 脚本仍按 5.7 写（`internal/sqlcheck` 的 5.7 规则检查照旧），compose 里也仍是 mysql:5.7。8.0 与 5.7 的差异
+  （默认字符集、保留字、JSON 函数、utf8mb4_bin 的 PAD SPACE 语义）没有在 5.7 上实测。
+- 上线前应在目标版本的 MySQL 上重跑 `make test-mysql`（一条命令）。
+
+## D-30 共享库的迁移：文件名跨服务唯一，并发启动不失败（M3.4）
+
+- 部署拓扑把 MPS、VOD、身份库指向同一个 MySQL 库，三者共用一张 `schema_migrations`，版本就是文件名。
+  同一方言下三个服务的迁移文件名必须互不相同：VOD 的 `0001_init.sql` 改名为 `0001_vod_init.sql`
+  （身份库当初已为此加了 `identity` 前缀），`internal/sqlcheck` 把它变成构建期检查。
+  改名的迁移在旧库上会再跑一次；两个方言的 VOD 迁移都可重入（`IF NOT EXISTS`，索引重复由迁移器容忍）。
+- API 与 worker 同时启动、各自执行迁移：SQLite 在写锁内（事务为 IMMEDIATE）复查版本；MySQL 逐语句可重入，
+  版本行的重复键按"已应用"处理，并容忍并发建表的 1050。不用命名锁（硬约束 1）。
+- 两个行为各有一个回归测试：`TestSharedDatabaseMigrations`、`TestConcurrentMigrations`。
 
 ## 待用户确认
 
-1. **MySQL 实例或可跑容器的机器**（D-07 / D-27）：需要一个 MySQL 5.7 实例（或容器运行时）来跑
-   `make test-mysql` 和 compose 验证，这是 D1 的证据缺口。本机三条路都不通（brew formula API 不兼容、
-   cdn.mysql.com 与镜像全部 404/403、podman vfkit 报 `unsupported macOS version`）。
+1. **能跑容器的机器**（D-27）：D1 只差 compose 容器内的端到端记录。MySQL 一侧已在真实 8.0.30 上跑通
+   （D-29）；如果生产用的是 5.7，也欢迎提供一个 5.7 实例重跑 `make test-mysql`。
 2. **云厂商对象存储的凭证**（M0.4）：选业务方实际会用的那一家，按 [S3-COMPAT.md](S3-COMPAT.md) 第 5 节
    的清单逐项复核后回填；不影响当前交付。
 3. **生产 Redis 集群的注入方式**（7.8.1）：环境变量名（建议 `OPENVAAS_REDIS_ADDR` /

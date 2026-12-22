@@ -50,12 +50,22 @@ func TestWorkerHTTPMetrics(t *testing.T) {
 		t.Errorf("healthz = %d %s", resp.StatusCode, body)
 	}
 
-	resp, err = http.Get("http://" + addr + "/metrics")
-	if err != nil {
-		t.Fatal(err)
+	// The worker writes its first heartbeat right after it starts; the
+	// gauges appear with it.
+	var metrics []byte
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		resp, err = http.Get("http://" + addr + "/metrics")
+		if err != nil {
+			t.Fatal(err)
+		}
+		metrics, _ = io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if strings.Contains(string(metrics), "openvaas_mps_worker_status") || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
-	metrics, _ := io.ReadAll(resp.Body)
-	resp.Body.Close()
 	for _, want := range []string{"openvaas_mps_worker_running", "openvaas_mps_worker_concurrency", "openvaas_mps_worker_status"} {
 		if !strings.Contains(string(metrics), want) {
 			t.Errorf("worker metrics lack %s", want)

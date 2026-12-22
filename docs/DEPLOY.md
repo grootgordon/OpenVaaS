@@ -152,7 +152,10 @@ make sdk-smoke                                       # 四个 SDK 的"提交 →
 
 ## 7. 已知限制
 
-- 容器编排（compose）尚未在带容器运行时的机器上实测；MySQL 路径尚未在真实 MySQL 上跑过
-  （`make test-mysql`）。两项都列在 `docs/GOAL-MPS-PROGRESS.md` 的待办里。
-- MySQL 目标版本是 5.7（依赖 DYNAMIC 行格式），不支持 5.6。
+- 容器编排（compose）尚未在带容器运行时的机器上实测，列在 `docs/GOAL-MPS-PROGRESS.md` 的待办 T-1 里。
+  替代验证是 `scripts/verify-topology.sh`：用同一份 `deploy/config/*.yaml` 和 compose 的同名环境变量，
+  以宿主进程把整套拓扑跑在真实 MySQL / Redis / MinIO 上（上传 → 转码 → 回调 → 边缘播放）；它不覆盖
+  镜像、healthcheck 与 compose 本身。
+- MySQL 路径已在真实 MySQL 8.0.30 上跑通（`make test-mysql`，18 个包全绿）。目标版本是 5.7
+  （依赖 DYNAMIC 行格式），不支持 5.6；5.7 上仍只有静态保证，上线前请在目标版本上重跑一次 `make test-mysql`。
 - worker 重启或崩溃后，作业从零重跑（没有断点续转）。
