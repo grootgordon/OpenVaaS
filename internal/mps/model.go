@@ -209,8 +209,11 @@ type Pipeline struct {
 	Name         string       `json:"Name"`
 	State        string       `json:"State"`
 	NotifyConfig NotifyConfig `json:"NotifyConfig"`
-	CreatedAt    time.Time    `json:"CreateTime"`
-	UpdatedAt    time.Time    `json:"UpdateTime"`
+	// CapabilityClass selects the worker class that runs this pipeline's
+	// jobs (DESIGN-PLATFORM.md 7.4). Empty means the default class.
+	CapabilityClass string    `json:"CapabilityClass,omitempty"`
+	CreatedAt       time.Time `json:"CreateTime"`
+	UpdatedAt       time.Time `json:"UpdateTime"`
 }
 
 // Bucket registers an object store bucket that jobs may reference.

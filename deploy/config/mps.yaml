@@ -50,10 +50,43 @@ bootstrap:
     access_key_id: "${OPENMPS_SERVICE_AK}"
     access_key_secret: "${OPENMPS_SERVICE_SK}"
 
+# Roles of this process. The API may run in several replicas; the background
+# loops must run in exactly one process.
+roles: [api, dispatcher, reaper, notifier, workflow]
+
+# Job dispatch. db (default): workers poll the database, no dependency.
+# queue: the dispatcher puts job ids into one Redis queue per capability
+# class and workers claim them by id (OPENVAAS_DISPATCH_MODE=queue).
+dispatch:
+  mode: "${OPENVAAS_DISPATCH_MODE:-db}"
+  redis:
+    mode: "${OPENVAAS_REDIS_MODE:-standalone}"   # standalone | cluster
+    addr: "${OPENVAAS_REDIS_ADDR:-}"             # host:port; cluster: comma separated
+    password: "${OPENVAAS_REDIS_PASSWORD:-}"
+    tls: ${OPENVAAS_REDIS_TLS:-false}
+  queue_prefix: "openvaas:mps:queue:"
+  interval: 200ms
+  reconcile_interval: 15s
+  reconcile_after: 30s
+  worker_stale_after: 30s
+  min_queue_length: 16
+  queue_factor: 2
+
 worker:
   enabled: false       # the mps-worker container runs the workers
   lease_duration: 30s
   max_attempts: 3
+  fallback_poll_interval: 2s     # database polling while the queue is unreachable
+  heartbeat_interval: 10s
+  # Capability class from container labels: the platform injects the label
+  # value into label_env (label_key documents which label it comes from).
+  capability:
+    label_key: "${OPENVAAS_WORKER_LABEL_KEY:-}"
+    label_env: OPENVAAS_WORKER_CAPABILITY
+    gpu_values: [gpu]
+    gpu_prefixes: [gpu-]
+    class_template: "gpu-{spec}"
+    default_class: default
 
 callback:
   timeout: 10s

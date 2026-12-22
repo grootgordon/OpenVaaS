@@ -11,20 +11,38 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/grootgordon/OpenVaaS/pkg/db"
 	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
 	"github.com/grootgordon/OpenVaaS/pkg/httpx"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
+// popTimeout is how long a worker waits on an empty queue before looping.
+// One second is the shortest blocking pop Redis accepts; the loop then
+// re-checks the context and its own state.
+const popTimeout = time.Second
+
 // WorkerConfig configures a transcode worker.
 type WorkerConfig struct {
 	ID            string
 	WorkDir       string
 	Concurrency   int
-	PollInterval  time.Duration
+	PollInterval  time.Duration // database polling mode
 	LeaseDuration time.Duration
 	MaxAttempts   int
+	// Capability maps container labels to the worker's capability class.
+	Capability CapabilityConfig
+	// Queue is the ready queue. nil selects database polling
+	// (dispatch.mode=db).
+	Queue JobQueue
+	// FallbackPoll is the database polling interval while the queue is
+	// unreachable (DESIGN-PLATFORM.md 7.4).
+	FallbackPoll time.Duration
+	// HeartbeatInterval is how often the worker refreshes its registry row.
+	HeartbeatInterval time.Duration
+	// Version is reported in the registry.
+	Version string
 }
 
 // Worker claims jobs, runs FFmpeg and writes results back. It is stateless:
@@ -37,6 +55,12 @@ type Worker struct {
 	runner  *ffmpeg.Runner
 	logger  *slog.Logger
 	metrics *httpx.Metrics
+
+	class     string
+	gpuSpec   string
+	startedAt int64
+	running   atomic.Int64
+	degraded  atomic.Bool
 }
 
 func NewWorker(cfg WorkerConfig, store *Store, svc *Service, stores *storage.Registry, runner *ffmpeg.Runner, logger *slog.Logger, metrics *httpx.Metrics) *Worker {
@@ -52,20 +76,47 @@ func NewWorker(cfg WorkerConfig, store *Store, svc *Service, stores *storage.Reg
 	if cfg.MaxAttempts <= 0 {
 		cfg.MaxAttempts = 3
 	}
-	return &Worker{cfg: cfg, store: store, svc: svc, stores: stores, runner: runner, logger: logger, metrics: metrics}
+	if cfg.FallbackPoll <= 0 {
+		cfg.FallbackPoll = 2 * time.Second
+	}
+	if cfg.HeartbeatInterval <= 0 {
+		cfg.HeartbeatInterval = 10 * time.Second
+	}
+	class, gpuSpec := cfg.Capability.Resolve(os.Getenv)
+	if class == "" {
+		class = DefaultCapabilityClass
+	}
+	return &Worker{
+		cfg: cfg, store: store, svc: svc, stores: stores, runner: runner, logger: logger, metrics: metrics,
+		class: class, gpuSpec: gpuSpec, startedAt: db.Now(),
+	}
 }
 
-// Run polls for jobs until the context is canceled. It returns after all
+// CapabilityClass returns the class of queue this worker takes jobs from.
+func (w *Worker) CapabilityClass() string { return w.class }
+
+// Run takes jobs until the context is canceled. It returns after all
 // in-flight jobs have been released.
 func (w *Worker) Run(ctx context.Context) error {
 	if err := os.MkdirAll(w.cfg.WorkDir, 0o755); err != nil {
 		return err
 	}
+	mode := "db"
+	if w.cfg.Queue != nil {
+		mode = "queue"
+	}
+	w.logger.Info("mps worker started", "worker_id", w.cfg.ID, "concurrency", w.cfg.Concurrency,
+		"work_dir", w.cfg.WorkDir, "dispatch_mode", mode, "capability_class", w.class)
+
+	hbCtx, stopHeartbeat := context.WithCancel(ctx)
+	defer stopHeartbeat()
+	w.heartbeat(hbCtx)
+	go w.heartbeatLoop(hbCtx)
+
 	sem := make(chan struct{}, w.cfg.Concurrency)
 	var wg sync.WaitGroup
 	defer wg.Wait()
 
-	w.logger.Info("mps worker started", "worker_id", w.cfg.ID, "concurrency", w.cfg.Concurrency, "work_dir", w.cfg.WorkDir)
 	for {
 		if ctx.Err() != nil {
 			return nil
@@ -75,9 +126,12 @@ func (w *Worker) Run(ctx context.Context) error {
 		case <-ctx.Done():
 			return nil
 		}
-		job, err := w.store.ClaimJob(ctx, w.cfg.ID, w.cfg.LeaseDuration)
+		job, err := w.next(ctx)
 		if err != nil {
 			<-sem
+			if ctx.Err() != nil {
+				return nil
+			}
 			w.logger.Error("mps: failed to claim job", "error", err)
 			if !sleepCtx(ctx, w.cfg.PollInterval) {
 				return nil
@@ -86,7 +140,7 @@ func (w *Worker) Run(ctx context.Context) error {
 		}
 		if job == nil {
 			<-sem
-			if !sleepCtx(ctx, w.cfg.PollInterval) {
+			if w.cfg.Queue == nil && !sleepCtx(ctx, w.cfg.PollInterval) {
 				return nil
 			}
 			continue
@@ -95,8 +149,101 @@ func (w *Worker) Run(ctx context.Context) error {
 		go func(j *Job) {
 			defer wg.Done()
 			defer func() { <-sem }()
+			w.running.Add(1)
+			defer w.running.Add(-1)
 			w.runJob(ctx, j)
 		}(job)
+	}
+}
+
+// next returns the next job to run, or nil when there is nothing to do.
+//
+// With a queue it blocks on the queue and claims the id it gets by
+// conditional update. When the queue cannot be reached it falls back to
+// database polling at the (longer) fallback interval and switches back by
+// itself once the queue answers again.
+func (w *Worker) next(ctx context.Context) (*Job, error) {
+	if w.cfg.Queue == nil {
+		return w.store.ClaimJob(ctx, w.cfg.ID, w.class, w.cfg.LeaseDuration)
+	}
+	start := time.Now()
+	id, err := w.cfg.Queue.Pop(ctx, w.class, popTimeout)
+	switch {
+	case err == nil:
+		w.setDegraded(false, nil)
+		if id == "" {
+			return nil, nil
+		}
+		job, err := w.store.ClaimJobByID(ctx, id, w.cfg.ID, w.cfg.LeaseDuration)
+		if err != nil {
+			return nil, err
+		}
+		if job == nil {
+			// Taken by another worker, canceled, or the pipeline was
+			// paused: all expected, the id is simply dropped.
+			if w.metrics != nil {
+				w.metrics.Inc("openvaas_mps_claim_failures_total", "Queue ids that could not be claimed", 1, "class", w.class)
+			}
+			return nil, nil
+		}
+		return job, nil
+	case ctx.Err() != nil:
+		return nil, ctx.Err()
+	default:
+		w.setDegraded(true, err)
+		// Keep database polling at the fallback interval even when the
+		// failed pop returned immediately.
+		if wait := w.cfg.FallbackPoll - time.Since(start); wait > 0 && !sleepCtx(ctx, wait) {
+			return nil, ctx.Err()
+		}
+		return w.store.ClaimJob(ctx, w.cfg.ID, w.class, w.cfg.LeaseDuration)
+	}
+}
+
+func (w *Worker) setDegraded(degraded bool, cause error) {
+	if w.degraded.Swap(degraded) == degraded {
+		return
+	}
+	if degraded {
+		w.logger.Warn("mps: queue unreachable, falling back to database polling",
+			"worker_id", w.cfg.ID, "interval", w.cfg.FallbackPoll.String(), "error", cause)
+	} else {
+		w.logger.Info("mps: queue reachable again, back to queue mode", "worker_id", w.cfg.ID)
+	}
+	if w.metrics != nil {
+		v := 0.0
+		if degraded {
+			v = 1
+		}
+		w.metrics.Set("openvaas_mps_worker_degraded", "1 while a worker polls the database because its queue is unreachable", v, "worker_id", w.cfg.ID)
+	}
+}
+
+// Degraded reports whether the worker currently polls the database because
+// its queue is unreachable.
+func (w *Worker) Degraded() bool { return w.degraded.Load() }
+
+func (w *Worker) heartbeatLoop(ctx context.Context) {
+	t := time.NewTicker(w.cfg.HeartbeatInterval)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			w.heartbeat(ctx)
+		}
+	}
+}
+
+func (w *Worker) heartbeat(ctx context.Context) {
+	reg := WorkerRegistration{
+		ID: w.cfg.ID, CapabilityClass: w.class, GPUSpec: w.gpuSpec,
+		Concurrency: w.cfg.Concurrency, Running: int(w.running.Load()),
+		Status: WorkerNormal, Version: w.cfg.Version, StartedAt: w.startedAt,
+	}
+	if err := w.store.HeartbeatWorker(ctx, reg); err != nil && ctx.Err() == nil {
+		w.logger.Warn("mps: worker heartbeat failed", "worker_id", w.cfg.ID, "error", err)
 	}
 }
 

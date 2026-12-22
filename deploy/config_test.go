@@ -56,6 +56,26 @@ func TestContainerConfigs(t *testing.T) {
 	if mc.Worker.Enabled {
 		t.Error("the mps container must not run the worker: mps-worker does")
 	}
+	if mc.Dispatch.Mode != "db" || !mc.Dispatch.Redis.IsZero() {
+		t.Errorf("mps dispatch default = %+v", mc.Dispatch)
+	}
+	if got := mc.Roles; len(got) != 5 {
+		t.Errorf("mps roles = %v", got)
+	}
+	if mc.Worker.Capability.LabelEnv == "" || mc.Worker.Capability.DefaultClass != "default" {
+		t.Errorf("mps worker capability = %+v", mc.Worker.Capability)
+	}
+
+	// Queue dispatch is one variable, and the Redis address is injected.
+	t.Setenv("OPENVAAS_DISPATCH_MODE", "queue")
+	t.Setenv("OPENVAAS_REDIS_ADDR", "redis:6379")
+	var mcq mps.Config
+	loadStrict(t, "mps.yaml", &mcq)
+	if mcq.Dispatch.Mode != "queue" || mcq.Dispatch.Redis.Addr != "redis:6379" || mcq.Dispatch.QueuePrefix == "" {
+		t.Errorf("mps dispatch on queue = %+v", mcq.Dispatch)
+	}
+	t.Setenv("OPENVAAS_DISPATCH_MODE", "db")
+	t.Setenv("OPENVAAS_REDIS_ADDR", "")
 
 	var vc vod.Config
 	loadStrict(t, "vod.yaml", &vc)

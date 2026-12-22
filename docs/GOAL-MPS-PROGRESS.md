@@ -35,7 +35,7 @@
 
 - [x] M1.1 身份库共用 + VOD 接线 + 引导幂等 + worker 去引导（G-01/G-36）
 - [x] M1.2 MySQL 驱动选择与双迁移脚本 + 构建期 SQL 检查（G-37/G-45）**（真实服务器验证待办 T-2）**
-- [ ] M1.3 Redis 队列分发：分发器/回收器/对账/降级恢复/worker 心跳登记/能力类队列配置（G-43/G-46，7.3–7.6）
+- [x] M1.3 Redis 队列分发：分发器/回收器/对账/降级恢复/worker 心跳登记/能力类队列配置（G-43/G-46，7.3–7.6）
 - [ ] M1.4 桶按租户命名空间 + RegisterBucket 套件 + 隔离漏洞修复（G-30/G-31）
 - [ ] M1.5 限流（429 Throttling + Retry-After）与审计（DescribeOperationLogs）（G-04）
 - [ ] M1.6 43 个动作类型化 + 生成器（OpenAPI、Markdown、TS 类型、四语言 SDK、契约快照）（G-05/G-19）
@@ -109,6 +109,28 @@
   `unsupported macOS version`），MySQL 轨道**没有在真实服务器上跑过**。作为替代做了逐条静态复查，
   发现并修掉两个在真实 MySQL 上必崩的问题：`schema_migrations` 用 TEXT 主键、DSN 注入 `charset`
   （驱动会把未知参数当作 `SET charset=...` 发给服务器）。D1 的"MySQL 迁移过集成测试"因此仍缺证据。
+
+### M1.3 Redis 队列分发（2026-12-22）
+
+- `dispatch.mode: db|queue`（默认 `db`，一体化与单机零依赖）；`queue` 模式用 go-redis v9（standalone / cluster，
+  只做单键操作：LPUSH / BRPOP / LLEN）。`pkg/redisx` 负责连接，DSN 不注入任何额外参数。
+- 分发器（`internal/mps/dispatcher.go`，队列唯一写入者）：每 200ms 一轮，按在线正常 worker 的总并发 ×2（最低 16）
+  补队列；每 15s 对账一次，把"排队中且上次入队超过 30s"的作业重新入队（上限同队列上限，重复无害）。
+  排空中 / 超 30s 无心跳的 worker 不计入上限；没有健康 worker 的能力类上限为 0，作业等着。
+- worker：阻塞弹出 ID → 按主键条件更新认领（`ClaimJobByID`，无锁读）；认领失败（已被领、已取消、管道暂停）丢弃 ID；
+  队列不可达时降级为数据库轮询（2s），恢复后自动切回；每 10s 写心跳登记表 `mps_workers`。
+- 能力类：标签 → 能力类的映射全部做成配置（`worker.capability.*`：标签环境变量、算作 GPU 的取值与前缀、类名模板）；
+  管道新增 `CapabilityClass`（只加不改），作业提交时从管道固化到作业行。
+- 角色：`roles: [api, dispatcher, reaper, notifier, workflow]`，后台循环只在一个进程跑；`openmps -roles`。
+- 迁移 0002（两方言）：`mps_jobs.capability_class / enqueued_at`、`mps_pipelines.capability_class`、`mps_workers`、两个索引；
+  `internal/sqlcheck` 已扩展到解析 ALTER TABLE 并比较目录内全部迁移文件（变异验证通过）。
+- 测试：`internal/mps/dispatch_test.go` 14 个用例，对真实 Redis 跑（`make test-redis`，脚本起无持久化的临时实例）：
+  端到端、重复 ID 无害、三种认领失败被丢弃、队列丢失后对账补回、Redis 不可用降级、恢复后切回且经队列认领、
+  登记表驱动队列上限（无 worker / 过期 worker / 排空 worker）、能力类路由、配置校验、角色门控、管道参数校验。
+  首次运行即 13/14 通过；失败的一条是测试自身缺在线 worker（分发器正确地未入队），补"幽灵 worker"后通过。
+- 证据：`make test-redis ./internal/mps/ -race` 通过（无数据竞争）；默认轨道 `make test` 全绿。
+- 范围外（按目标归 M2）：管道并发配额与租户公平（9.1）、退出先排空（7.6/9.1）、worker 暴露 HTTP 指标（9.4）、
+  硬件编码器探测登记（9.3）、`ListWorkers` 接口（阶段 2）。
 
 ### 待办
 

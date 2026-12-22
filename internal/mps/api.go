@@ -520,14 +520,15 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 			return nil, err
 		}
 		var in struct {
-			Name         string       `json:"Name" validate:"required"`
-			State        string       `json:"State"`
-			NotifyConfig NotifyConfig `json:"NotifyConfig"`
+			Name            string       `json:"Name" validate:"required"`
+			State           string       `json:"State"`
+			NotifyConfig    NotifyConfig `json:"NotifyConfig"`
+			CapabilityClass string       `json:"CapabilityClass"`
 		}
 		if err := req.Bind(&in); err != nil {
 			return nil, err
 		}
-		p, err := svc.CreatePipeline(ctx, tenantID, PipelineInput{Name: in.Name, State: in.State, NotifyConfig: in.NotifyConfig})
+		p, err := svc.CreatePipeline(ctx, tenantID, PipelineInput{Name: in.Name, State: in.State, NotifyConfig: in.NotifyConfig, CapabilityClass: in.CapabilityClass})
 		if err != nil {
 			return nil, err
 		}
@@ -540,15 +541,16 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 			return nil, err
 		}
 		var in struct {
-			PipelineID   openapi.FlexInt64 `json:"PipelineId" validate:"required"`
-			Name         string            `json:"Name"`
-			State        string            `json:"State"`
-			NotifyConfig NotifyConfig      `json:"NotifyConfig"`
+			PipelineID      openapi.FlexInt64 `json:"PipelineId" validate:"required"`
+			Name            string            `json:"Name"`
+			State           string            `json:"State"`
+			NotifyConfig    NotifyConfig      `json:"NotifyConfig"`
+			CapabilityClass string            `json:"CapabilityClass"`
 		}
 		if err := req.Bind(&in); err != nil {
 			return nil, err
 		}
-		p, err := svc.UpdatePipeline(ctx, tenantID, PipelineInput{ID: in.PipelineID.Int64(), Name: in.Name, State: in.State, NotifyConfig: in.NotifyConfig})
+		p, err := svc.UpdatePipeline(ctx, tenantID, PipelineInput{ID: in.PipelineID.Int64(), Name: in.Name, State: in.State, NotifyConfig: in.NotifyConfig, CapabilityClass: in.CapabilityClass})
 		if err != nil {
 			return nil, err
 		}
@@ -796,12 +798,13 @@ func pipelineDTO(p *Pipeline) map[string]any {
 		notify.Secret = "******"
 	}
 	return map[string]any{
-		"PipelineId":   strconv.FormatInt(p.ID, 10),
-		"Name":         p.Name,
-		"State":        p.State,
-		"NotifyConfig": notify,
-		"CreateTime":   p.CreatedAt,
-		"UpdateTime":   p.UpdatedAt,
+		"PipelineId":      strconv.FormatInt(p.ID, 10),
+		"Name":            p.Name,
+		"State":           p.State,
+		"NotifyConfig":    notify,
+		"CapabilityClass": p.CapabilityClass,
+		"CreateTime":      p.CreatedAt,
+		"UpdateTime":      p.UpdatedAt,
 	}
 }
 

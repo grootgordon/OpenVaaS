@@ -29,6 +29,9 @@ test-minio:
 test-mysql:
 	./scripts/test-mysql.sh ./...
 
+test-redis:
+	./scripts/test-redis.sh ./...
+
 test-unit:
 	$(GO) test ./pkg/... -count=1
 

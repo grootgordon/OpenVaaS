@@ -269,13 +269,13 @@ func clampPage(pageNo, pageSize int) (int, int) {
 
 // ---------------------------------------------------------------- pipelines
 
-const pipelineCols = `id, tenant_id, name, state, notify_config, created_at, updated_at`
+const pipelineCols = `id, tenant_id, name, state, notify_config, capability_class, created_at, updated_at`
 
 func scanPipeline(row interface{ Scan(...any) error }) (*Pipeline, error) {
 	var p Pipeline
 	var notify string
 	var created, updated int64
-	if err := row.Scan(&p.ID, &p.TenantID, &p.Name, &p.State, &notify, &created, &updated); err != nil {
+	if err := row.Scan(&p.ID, &p.TenantID, &p.Name, &p.State, &notify, &p.CapabilityClass, &created, &updated); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, sql.ErrNoRows
 		}
@@ -288,9 +288,12 @@ func scanPipeline(row interface{ Scan(...any) error }) (*Pipeline, error) {
 
 func (s *Store) CreatePipeline(ctx context.Context, p *Pipeline) error {
 	now := db.Now()
+	if p.CapabilityClass == "" {
+		p.CapabilityClass = DefaultCapabilityClass
+	}
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO mps_pipelines(tenant_id, name, state, notify_config, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?)`,
-		p.TenantID, p.Name, p.State, jsonString(p.NotifyConfig), now, now)
+		`INSERT INTO mps_pipelines(tenant_id, name, state, notify_config, capability_class, created_at, updated_at) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+		p.TenantID, p.Name, p.State, jsonString(p.NotifyConfig), p.CapabilityClass, now, now)
 	if err != nil {
 		if isUnique(err) {
 			return openapi.Conflict("EntityAlreadyExists.Pipeline", "pipeline %q already exists", p.Name)
@@ -305,8 +308,9 @@ func (s *Store) CreatePipeline(ctx context.Context, p *Pipeline) error {
 func (s *Store) UpdatePipeline(ctx context.Context, p *Pipeline) error {
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE mps_pipelines SET name = COALESCE(NULLIF(?, ''), name), state = COALESCE(NULLIF(?, ''), state),
-		 notify_config = COALESCE(NULLIF(?, ''), notify_config), updated_at = ? WHERE id = ? AND tenant_id = ?`,
-		p.Name, p.State, jsonString(p.NotifyConfig), db.Now(), p.ID, p.TenantID)
+		 notify_config = COALESCE(NULLIF(?, ''), notify_config), capability_class = COALESCE(NULLIF(?, ''), capability_class),
+		 updated_at = ? WHERE id = ? AND tenant_id = ?`,
+		p.Name, p.State, jsonString(p.NotifyConfig), p.CapabilityClass, db.Now(), p.ID, p.TenantID)
 	if err != nil {
 		return err
 	}
@@ -577,10 +581,20 @@ func (s *Store) CreateJob(ctx context.Context, j *Job) (created bool, existing *
 		if j.AnalysisConfig != nil {
 			analysisJSON = jsonString(j.AnalysisConfig)
 		}
-		_, e := tx.ExecContext(ctx, `INSERT INTO mps_jobs(`+jobCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		// The capability class is fixed at submission: it decides which
+		// queue the dispatcher puts the job id into.
+		class := DefaultCapabilityClass
+		if j.PipelineID != 0 {
+			var c string
+			if e := tx.QueryRowContext(ctx, `SELECT capability_class FROM mps_pipelines WHERE id = ?`, j.PipelineID).Scan(&c); e == nil && c != "" {
+				class = c
+			}
+		}
+		_, e := tx.ExecContext(ctx, `INSERT INTO mps_jobs(`+jobCols+`, capability_class, enqueued_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			j.ID, j.TenantID, j.Type, j.State, j.PipelineID, jsonString(j.Input), jsonString(j.Outputs), j.OutputBucket,
 			j.OutputLocation, snapshotJSON, analysisJSON, "", 0, "", "", j.UserData,
-			j.ClientRequestID, j.Priority, 0, "", 0, 0, j.WorkflowExecutionID, j.WorkflowNodeID, now, 0, 0, now)
+			j.ClientRequestID, j.Priority, 0, "", 0, 0, j.WorkflowExecutionID, j.WorkflowNodeID, now, 0, 0, now,
+			class, 0)
 		if e != nil {
 			return e
 		}
@@ -663,15 +677,21 @@ func (s *Store) RequestCancel(ctx context.Context, id string, tenantID int64) (*
 	return s.GetJob(ctx, id)
 }
 
-// ClaimJob atomically assigns the next runnable job to a worker.
-func (s *Store) ClaimJob(ctx context.Context, workerID string, lease time.Duration) (*Job, error) {
+// ClaimJob assigns the next runnable job of the worker's capability class to
+// a worker (database polling mode: dispatch.mode=db, and the degraded mode
+// of queue dispatch). It is correct without locking reads: two workers that
+// pick the same row race on the conditional update and only one wins.
+func (s *Store) ClaimJob(ctx context.Context, workerID, class string, lease time.Duration) (*Job, error) {
 	now := db.Now()
+	if class == "" {
+		class = DefaultCapabilityClass
+	}
 	var claimed *Job
 	err := db.InTx(ctx, s.db, func(tx *sql.Tx) error {
 		row := tx.QueryRowContext(ctx, `SELECT `+jobCols+` FROM mps_jobs j
-			WHERE j.state = ? AND j.cancel_requested = 0
+			WHERE j.state = ? AND j.cancel_requested = 0 AND j.capability_class = ?
 			  AND NOT EXISTS (SELECT 1 FROM mps_pipelines p WHERE p.id = j.pipeline_id AND p.state = ?)
-			ORDER BY j.priority DESC, j.created_at ASC LIMIT 1`, StateSubmitted, PipelinePaused)
+			ORDER BY j.priority DESC, j.created_at ASC LIMIT 1`, StateSubmitted, class, PipelinePaused)
 		j, err := scanJob(row)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {

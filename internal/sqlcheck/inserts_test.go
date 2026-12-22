@@ -26,9 +26,9 @@ var (
 // insertSources maps a package directory to the MySQL schema its INSERT
 // statements write to.
 var insertSources = []struct{ dir, schema string }{
-	{"internal/mps", "internal/mps/migrations-mysql/0001_init.sql"},
-	{"internal/vod", "internal/vod/migrations-mysql/0001_init.sql"},
-	{"pkg/identity", "pkg/identity/migrations-mysql/0001_identity_init.sql"},
+	{"internal/mps", "internal/mps/migrations-mysql"},
+	{"internal/vod", "internal/vod/migrations-mysql"},
+	{"pkg/identity", "pkg/identity/migrations-mysql"},
 }
 
 func TestMySQLInsertsCoverRequiredColumns(t *testing.T) {

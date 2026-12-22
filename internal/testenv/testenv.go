@@ -143,6 +143,15 @@ func FakeS3Server(t *testing.T) storage.S3Config {
 	}
 }
 
+// RedisAddr returns the address of the Redis server the queue dispatch
+// tests run against (OPENVAAS_TEST_REDIS_ADDR), or "" when none is
+// configured — those tests skip. scripts/test-redis.sh sets it against a
+// scratch server. OPENVAAS_TEST_REDIS_PASSWORD is passed on when set.
+func RedisAddr() string { return strings.TrimSpace(os.Getenv("OPENVAAS_TEST_REDIS_ADDR")) }
+
+// RedisPassword returns the password for the test Redis server, if any.
+func RedisPassword() string { return os.Getenv("OPENVAAS_TEST_REDIS_PASSWORD") }
+
 // StoreConfig resolves the object store configuration for a test:
 // a real S3 endpoint when configured, the protocol fake when OPENVAAS_TEST_S3
 // is set, otherwise the filesystem backend under dir.

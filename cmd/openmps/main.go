@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/grootgordon/OpenVaaS/internal/mps"
@@ -19,6 +20,7 @@ func main() {
 	cfgPath := flag.String("config", "", "path to the MPS configuration file (YAML)")
 	listen := flag.String("listen", "", "override the HTTP listen address")
 	noWorker := flag.Bool("no-worker", false, "run the control plane without an embedded worker")
+	roles := flag.String("roles", "", "comma separated roles of this process: api, dispatcher, reaper, notifier, workflow (default: all)")
 	logLevel := flag.String("log-level", "info", "log level: debug, info, warn, error")
 	flag.Parse()
 
@@ -35,6 +37,9 @@ func main() {
 	}
 	if *noWorker {
 		cfg.Worker.Enabled = false
+	}
+	if *roles != "" {
+		cfg.Roles = strings.Split(*roles, ",")
 	}
 
 	srv, err := mps.New(cfg, logger)

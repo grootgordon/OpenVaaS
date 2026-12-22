@@ -388,6 +388,10 @@ type PipelineInput struct {
 	Name         string
 	State        string
 	NotifyConfig NotifyConfig
+	// CapabilityClass selects the worker class that runs the pipeline's
+	// jobs. Empty keeps the default class (create) or the current one
+	// (update).
+	CapabilityClass string
 }
 
 func (s *Service) CreatePipeline(ctx context.Context, tenantID int64, in PipelineInput) (*Pipeline, error) {
@@ -403,7 +407,14 @@ func (s *Service) CreatePipeline(ctx context.Context, tenantID int64, in Pipelin
 	if err := validateNotify(in.NotifyConfig); err != nil {
 		return nil, err
 	}
-	p := &Pipeline{ID: in.ID, TenantID: tenantID, Name: in.Name, State: in.State, NotifyConfig: in.NotifyConfig}
+	class := in.CapabilityClass
+	if class == "" {
+		class = DefaultCapabilityClass
+	}
+	if !ValidCapabilityClass(class) {
+		return nil, openapi.InvalidParameter("CapabilityClass must be 1-64 characters of lowercase letters, digits, '.', '_' and '-'")
+	}
+	p := &Pipeline{ID: in.ID, TenantID: tenantID, Name: in.Name, State: in.State, NotifyConfig: in.NotifyConfig, CapabilityClass: class}
 	p.NotifyConfig.Secret, _ = s.box.Encrypt(p.NotifyConfig.Secret)
 	if err := s.store.CreatePipeline(ctx, p); err != nil {
 		return nil, err
@@ -422,7 +433,10 @@ func (s *Service) UpdatePipeline(ctx context.Context, tenantID int64, in Pipelin
 	if err != nil {
 		return nil, err
 	}
-	p := &Pipeline{ID: in.ID, TenantID: tenantID, Name: in.Name, State: in.State}
+	if in.CapabilityClass != "" && !ValidCapabilityClass(in.CapabilityClass) {
+		return nil, openapi.InvalidParameter("CapabilityClass must be 1-64 characters of lowercase letters, digits, '.', '_' and '-'")
+	}
+	p := &Pipeline{ID: in.ID, TenantID: tenantID, Name: in.Name, State: in.State, CapabilityClass: in.CapabilityClass}
 	if in.NotifyConfig.Type != "" {
 		if err := validateNotify(in.NotifyConfig); err != nil {
 			return nil, err

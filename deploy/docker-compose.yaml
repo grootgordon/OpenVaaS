@@ -17,8 +17,9 @@
 # The image is built from deploy/Dockerfile (context: repository root).
 #
 # MySQL is used when OPENVAAS_DB_DRIVER=mysql (the default is SQLite files in
-# the container volumes). Redis is consumed by the queue dispatcher and the
-# nonce / rate limit stores from M1.3 on (DESIGN-PLATFORM.md sections 7-8).
+# the container volumes). Redis is used when OPENVAAS_DISPATCH_MODE=queue
+# (the default is database polling) and by the rate limiter and the nonce
+# store from M1.5 on (DESIGN-PLATFORM.md sections 7-8).
 
 name: openvaas
 
@@ -34,6 +35,13 @@ x-openvaas-env: &openvaas-env
   # default matches the container's default root password — development only.
   OPENVAAS_DB_DRIVER: "${OPENVAAS_DB_DRIVER:-sqlite}"
   OPENVAAS_MYSQL_DSN: "${OPENVAAS_MYSQL_DSN:-root:openvaas-dev-root@tcp(mysql:3306)/openvaas}"
+  # Job dispatch: db (default, database polling) or queue (Redis). The
+  # address must be injected into the control plane and the workers alike.
+  OPENVAAS_DISPATCH_MODE: "${OPENVAAS_DISPATCH_MODE:-db}"
+  OPENVAAS_REDIS_MODE: "${OPENVAAS_REDIS_MODE:-standalone}"
+  OPENVAAS_REDIS_ADDR: "${OPENVAAS_REDIS_ADDR:-redis:6379}"
+  OPENVAAS_REDIS_PASSWORD: "${OPENVAAS_REDIS_PASSWORD:-}"
+  OPENVAAS_REDIS_TLS: "${OPENVAAS_REDIS_TLS:-false}"
   # Secrets
   OPENVAAS_MASTER_KEY: "${OPENVAAS_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
   OPENVAAS_ROOT_AK: "${OPENVAAS_ROOT_AK:-openvaas-root}"
@@ -136,6 +144,8 @@ services:
         condition: service_healthy
       mysql:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     restart: unless-stopped
 
   # No host ports and no container_name: scale with --scale mps-worker=N.
@@ -155,6 +165,8 @@ services:
       minio:
         condition: service_healthy
       mysql:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     restart: unless-stopped
 

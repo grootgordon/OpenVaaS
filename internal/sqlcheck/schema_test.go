@@ -1,6 +1,7 @@
 package sqlcheck
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -56,6 +57,7 @@ func (s *schema) columnNames(t *table) []string {
 var (
 	reCreateTable = regexp.MustCompile(`(?is)^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
 	reCreateIndex = regexp.MustCompile(`(?is)^CREATE\s+(UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+ON\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)`)
+	reAlterTable  = regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.*)$`)
 )
 
 // textTypes are the types MySQL cannot index without a prefix length and
@@ -118,8 +120,21 @@ func parseSchema(t *testing.T, name, body string) *schema {
 			s.Indexes = append(s.Indexes, index{
 				Name: strings.ToLower(m[2]), Table: strings.ToLower(m[3]), Columns: keyColumns("(" + m[4] + ")"),
 			})
+		case reAlterTable.MatchString(stmt):
+			m := reAlterTable.FindStringSubmatch(stmt)
+			tbl, ok := s.Tables[strings.ToLower(m[1])]
+			if !ok {
+				t.Fatalf("%s: ALTER TABLE on unknown table %s", name, m[1])
+			}
+			for _, item := range splitTopLevel(m[2]) {
+				const prefix = "ADD COLUMN "
+				if !strings.HasPrefix(strings.ToUpper(item), prefix) {
+					t.Fatalf("%s: %s: only ADD COLUMN is used in ALTER TABLE: %s", name, tbl.Name, item)
+				}
+				tbl.Columns = append(tbl.Columns, parseColumn(t, name, tbl.Name, strings.TrimSpace(item[len(prefix):])))
+			}
 		default:
-			t.Fatalf("%s: statement is neither CREATE TABLE nor CREATE INDEX: %s", name, stmt)
+			t.Fatalf("%s: statement is neither CREATE TABLE, CREATE INDEX nor ALTER TABLE: %s", name, stmt)
 		}
 	}
 	return s
@@ -205,20 +220,41 @@ func parseColumn(t *testing.T, file, tbl, item string) column {
 	return c
 }
 
-// dialectPairs are the SQLite / MySQL script pairs that must agree.
+// dialectPairs are the SQLite / MySQL migration directories that must
+// describe the same schema.
 var dialectPairs = []struct{ name, sqlite, mysql string }{
-	{"mps", "internal/mps/migrations/0001_init.sql", "internal/mps/migrations-mysql/0001_init.sql"},
-	{"vod", "internal/vod/migrations/0001_init.sql", "internal/vod/migrations-mysql/0001_init.sql"},
-	{"identity", "pkg/identity/migrations/0001_identity_init.sql", "pkg/identity/migrations-mysql/0001_identity_init.sql"},
+	{"mps", "internal/mps/migrations", "internal/mps/migrations-mysql"},
+	{"vod", "internal/vod/migrations", "internal/vod/migrations-mysql"},
+	{"identity", "pkg/identity/migrations", "pkg/identity/migrations-mysql"},
 }
 
+// loadSchema applies every *.sql file of a migration directory in name
+// order, the way the migration runner does.
 func loadSchema(t *testing.T, root, rel string) *schema {
 	t.Helper()
-	body, err := os.ReadFile(filepath.Join(root, rel))
+	entries, err := os.ReadDir(filepath.Join(root, rel))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return parseSchema(t, rel, string(body))
+	var names []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), ".sql") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+	if len(names) == 0 {
+		t.Fatalf("%s: no migration files", rel)
+	}
+	var scripts strings.Builder
+	for _, n := range names {
+		body, err := os.ReadFile(filepath.Join(root, rel, n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&scripts, "-- file: %s\n%s\n", n, body)
+	}
+	return parseSchema(t, rel, scripts.String())
 }
 
 func TestMigrationDialectsMatch(t *testing.T) {
@@ -275,16 +311,25 @@ func TestMySQLMigrationRules(t *testing.T) {
 	root := repoRoot(t)
 	for _, p := range dialectPairs {
 		t.Run(p.name, func(t *testing.T) {
-			body, err := os.ReadFile(filepath.Join(root, p.mysql))
+			entries, err := os.ReadDir(filepath.Join(root, p.mysql))
 			if err != nil {
 				t.Fatal(err)
 			}
-			for _, stmt := range db.SplitStatements(string(body)) {
-				if strings.Contains(strings.ToUpper(stmt), "INDEX IF NOT EXISTS") {
-					t.Errorf("%s: MySQL has no CREATE INDEX IF NOT EXISTS: %s", p.mysql, stmt)
+			for _, e := range entries {
+				if e.IsDir() || !strings.HasSuffix(e.Name(), ".sql") {
+					continue
+				}
+				body, err := os.ReadFile(filepath.Join(root, p.mysql, e.Name()))
+				if err != nil {
+					t.Fatal(err)
+				}
+				for _, stmt := range db.SplitStatements(string(body)) {
+					if strings.Contains(strings.ToUpper(stmt), "INDEX IF NOT EXISTS") {
+						t.Errorf("%s/%s: MySQL has no CREATE INDEX IF NOT EXISTS: %s", p.mysql, e.Name(), stmt)
+					}
 				}
 			}
-			s := parseSchema(t, p.mysql, string(body))
+			s := loadSchema(t, root, p.mysql)
 			if len(s.Tables) == 0 {
 				t.Fatalf("%s: no tables parsed", p.mysql)
 			}

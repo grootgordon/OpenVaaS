@@ -40,8 +40,9 @@ const (
 
 // MySQL error numbers the package reacts to.
 const (
-	mysqlErrDupEntry   = 1062 // unique constraint violation
-	mysqlErrDupKeyName = 1061 // CREATE INDEX on an index that already exists
+	mysqlErrDupEntry     = 1062 // unique constraint violation
+	mysqlErrDupKeyName   = 1061 // CREATE INDEX on an index that already exists
+	mysqlErrDupFieldName = 1060 // ALTER TABLE ADD COLUMN on a column that already exists
 )
 
 // Config configures the database.
@@ -270,8 +271,9 @@ func applySQLite(ctx context.Context, d *sql.DB, name, body string) error {
 func applyMySQL(ctx context.Context, d *sql.DB, name, body string) error {
 	for _, stmt := range SplitStatements(body) {
 		if _, err := d.ExecContext(ctx, stmt); err != nil {
-			if isMySQLError(err, mysqlErrDupKeyName) {
-				// An interrupted earlier run got this far; the index exists.
+			// An interrupted earlier run may have applied part of the file:
+			// the index or the column already exists, the rest still runs.
+			if isMySQLError(err, mysqlErrDupKeyName) || isMySQLError(err, mysqlErrDupFieldName) {
 				continue
 			}
 			return fmt.Errorf("db: migration %s failed: %w\nstatement: %s", name, err, stmt)
