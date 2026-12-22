@@ -1,13 +1,15 @@
 # GOAL：OpenMPS 达到可独立交付部署，并可作为 OpenVOD 的底座
 
+> **历史记录** · 保留当时的方案、编号与结论。当前约定见[文档中心](../README.md)。
+
 ## 0. 背景与权威文档
 
 本仓库是 OpenVaaS：OpenMPS（媒体处理）+ OpenVOD（视频点播）+ 边缘节点。
 路线是 MPS 先独立交付，VOD 保持可用、随后以 MPS 为底座接入。
 冲突时以下列文档为准，目标里已摘录的关键约束同样有效：
-- `docs/DESIGN-PLATFORM.md` —— 平台设计与路线图（主要依据，覆盖其第 3 节阶段 0–3）
-- `docs/ARCHITECTURE.md` —— 服务划分、数据模型、可靠性
-- `docs/GAP-ALIYUN.md` —— 差距清单（G-xx 编号）
+- `docs/archive/DESIGN-PLATFORM.md` —— 平台设计与路线图（主要依据，覆盖其第 3 节阶段 0–3）
+- `docs/design/ARCHITECTURE.md` —— 服务划分、数据模型、可靠性
+- `docs/archive/GAP-ALIYUN.md` —— 差距清单（G-xx 编号）
 
 ## 1. 目标陈述
 
@@ -80,13 +82,13 @@ DESIGN-PLATFORM.md 1.3 节的五条成熟标准，产出可部署的交付物与
 ## 5. 待定事项的处理规则
 
 DESIGN-PLATFORM.md 第 14 节与 7.8 的待定项一律不阻塞：按文档"建议"列实施并做成
-配置（环境变量沿用 `OPENVAAS_` 前缀）；每个假设记入 `docs/DECISIONS.md`（新建）；
+配置（环境变量沿用 `OPENVAAS_` 前缀）；每个假设记入 `docs/archive/DECISIONS.md`（新建）；
 真正需要用户的（云厂商选型与凭证、生产 Redis 集群、扩缩容阈值）汇总到其
 "待用户确认"一节，期间继续做不受影响的部分；MySQL 迁移脚本按 5.7 兼容写法。
 
 ## 6. 工作方式
 
-- 维护 `docs/GOAL-MPS-PROGRESS.md`：DoD 勾选 + 里程碑清单 + 每项证据（命令与期望
+- 维护 `docs/archive/GOAL-MPS-PROGRESS.md`：DoD 勾选 + 里程碑清单 + 每项证据（命令与期望
   输出、产物路径）。每次开始先读它和 `git log` 恢复现场。
 - 小步提交，每个提交自洽且测试全绿，提交信息说明"为什么"；修 bug 先写复现测试再修。
 - 设计有歧义时，选最简单可行、与文档不冲突的方案，在 DECISIONS.md 记一句理由；

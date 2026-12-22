@@ -19,12 +19,9 @@
 | 一体化 | `openvaas` | 单进程启动以上全部组件（开发/演示用） |
 | CLI（平台共用） | `ovaas` | 阿里云 V1 签名的命令行客户端：调用任意动作、上传、等转码、取播放地址 |
 
-设计文档见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 文档见 [docs/API-MPS.md](docs/API-MPS.md)、[docs/API-VOD.md](docs/API-VOD.md)、[docs/API-ACTIONS.md](docs/API-ACTIONS.md)（动作索引）。
-**同一账号的 AK/SK 可以调用 MPS 和 VOD。** 只需为客户端指定服务地址，业务请求会自动使用签名密钥所属账号。一个账号可以有多把密钥，轮换密钥不会改变作业和媒资的归属。
+从[文档中心](docs/README.md)查阅需求、架构、决策记录和部署说明。接入服务请看 [MPS](docs/api/API-MPS.md)、[VOD](docs/api/API-VOD.md) 和[多语言 SDK](docs/api/SDK.md)。
 
-[Go、Java、Python 和 TypeScript SDK](docs/SDK.md) 由契约生成器产出，覆盖 [MPS 用户接口](docs/API-MPS-REFERENCE.md) 以及 [VOD 上传、视频查询和播放接口](docs/API-VOD-REFERENCE.md)。
-部署见 [docs/DEPLOY.md](docs/DEPLOY.md)，运维处置见 [docs/OPERATIONS.md](docs/OPERATIONS.md)，性能基线见 [docs/BENCHMARK.md](docs/BENCHMARK.md)。
-对标阿里云 MPS / VOD 的差距与取舍见 [docs/GAP-ALIYUN.md](docs/GAP-ALIYUN.md)，MPS 优先的路线图与平台设计（多租户接入、存储接入、作业分发、MySQL 改造、SDK、控制台）见 [docs/DESIGN-PLATFORM.md](docs/DESIGN-PLATFORM.md)，MPS 独立交付的目标与验收标准见 [docs/GOAL-MPS.md](docs/GOAL-MPS.md)。
+**同一账号的 AK/SK 可以调用 MPS 和 VOD。** 只需为客户端指定服务地址，业务请求会自动使用签名密钥所属账号。一个账号可以有多把密钥，轮换密钥不会改变作业和媒资的归属。
 
 ---
 
@@ -37,13 +34,15 @@ make build                      # 编译全部二进制到 ./bin
 ./bin/openvaas serve --data ./data
 ```
 
+需要真实存储与数据库时，按[本地联调](docs/ops/DEPLOY.md#本地联调)直接运行 MinIO 和 MySQL 二进制。部署环境使用[容器拓扑](docs/ops/DEPLOY.md#3-容器拓扑)。
+
 启动后：
 
 | 入口 | 地址 |
 |---|---|
 | OpenVOD OpenAPI / 上传网关 / 播放器页 | http://127.0.0.1:8080/ |
 | OpenMPS OpenAPI | http://127.0.0.1:8090/ |
-| [OpenMPS 控制台](web/console/README.md) | http://127.0.0.1:8090/console/ |
+| [OpenMPS 控制台](docs/ops/CONSOLE.md) | http://127.0.0.1:8090/console/ |
 | CDN 边缘节点（按 Host 路由） | http://127.0.0.1:8082/ |
 | 演示账号 AccessKey | `openvaas-demo` / `openvaas-demo-secret` |
 | 平台管理员 AccessKey | `openvaas-root` / `openvaas-root-secret` |
@@ -106,7 +105,7 @@ curl --resolve play-1001.openvod.local:8082:127.0.0.1 \
 ./bin/ovaas mps wait <jobId> --poll 2s --max 30m
 ```
 
-每个服务的 `GET /api/actions` 列出该服务可供普通用户调用的动作。平台管理员可查阅[账号管理接口](docs/API-MPS.md#平台管理)。
+每个服务的 `GET /api/actions` 列出该服务可供普通用户调用的动作。平台管理员可查阅[账号管理接口](docs/api/API-MPS.md#平台管理)。
 
 ---
 
@@ -135,7 +134,8 @@ config/                   单机配置文件样例（mps.yaml / vod.yaml / edge.
 deploy/                   Dockerfile、docker-compose 与容器配置
 scripts/                  demo.sh、真实 MinIO / MySQL / Redis 测试脚本、SDK 冒烟脚本
 sdk/                      Go / Java / Python / TypeScript SDK（接口层由生成器产出）
-docs/                     架构、API、契约快照（contract/）、OpenAPI（openapi/）与 SDK 文档
+web/console/              MPS 控制台源码与内嵌资源
+docs/                     文档入口与维护规范见 docs/README.md
 ```
 
 ## 配置
@@ -145,7 +145,7 @@ docs/                     架构、API、契约快照（contract/）、OpenAPI�
 | 关注点 | 配置项 | 说明 |
 |---|---|---|
 | 对象存储 | `storage.stores.<name>` | `type: fs`（`root`）或 `type: s3`（`endpoint`、`access_key`、`secret_key`、`use_ssl`、`region`） |
-| 数据库 | `database.path` | SQLite 文件；SQL 保持可移植，可换 MySQL/PostgreSQL |
+| 数据库 | `database.driver` / `database.path` / `database.dsn` | 本地使用 SQLite，生产 MySQL 连接参数见[部署说明](docs/ops/DEPLOY.md) |
 | 共享账号 | `identity.database.path` 或 `identity.database.dsn` | MPS 和 VOD 使用同一个身份库及相同的主密钥。单机示例默认使用 `./data/identity.db`，可用 `OPENVAAS_IDENTITY_DB` 覆盖 |
 | 密钥加密 | `security.master_key` | Base64 的 32 字节主密钥，用于加密 AK Secret、播放密钥、回调密钥；为空时明文存储（仅开发） |
 | 转码并发 | `worker.concurrency` | 单个 worker 进程同时执行的作业数 |
@@ -153,7 +153,7 @@ docs/                     架构、API、契约快照（contract/）、OpenAPI�
 | 边缘同步 | `control_plane.endpoint` / `internal_token` | 边缘节点拉取域名配置、上报用量的控制面地址与令牌 |
 | 配额 | `quota.storage_bytes` / `quota.transcode_seconds` | 每个账号的存储与每月转码时长上限，0 为不限 |
 
-**升级已有部署前**，请核对两个服务的身份库。原先分别存放账号的部署需要先备份并合并用户、密钥及资源归属，切换配置不会自动迁移数据。已使用共享库的一体化部署无须迁移。详见[身份与委派](docs/ARCHITECTURE.md#8-多租户与安全)。
+**升级已有部署前**，请核对两个服务的身份库。原先分别存放账号的部署需要先备份并合并用户、密钥及资源归属，切换配置不会自动迁移数据。已使用共享库的一体化部署无须迁移。详见[身份与委派](docs/design/ARCHITECTURE.md#8-多租户与安全)。
 
 生产环境务必设置 `security.master_key`、修改所有演示 AccessKey、关闭 `upload.allow_private_urls`。
 
@@ -162,13 +162,14 @@ docs/                     架构、API、契约快照（contract/）、OpenAPI�
 ```bash
 make test                               # 全部测试（集成测试需要 ffmpeg）
 go test ./pkg/...                       # 基础包单元测试
-OPENVAAS_TEST_S3=1 go test ./internal/.. # 对象存储切换为 S3 协议（进程内 gofakes3）再跑一遍集成测试
+OPENVAAS_TEST_S3=1 go test ./internal/... # 对象存储切换为 S3 协议（进程内 gofakes3）再跑一遍集成测试
 make test-minio                         # 起本地真实 MinIO，全套测试对着真实对象存储再跑一遍
 make test-mysql                         # 起本地 MySQL（或给 OPENVAAS_TEST_MYSQL_DSN），全套测试对着 MySQL 再跑一遍
 make test-redis                         # 起本地 Redis（或给 OPENVAAS_TEST_REDIS_ADDR），队列分发测试对着真实 Redis 跑
+make docs-check                         # 检查文档链接、ADR 和契约生成物
 make gen                                # 重新生成契约快照、OpenAPI、接口参考与四语言 SDK
 make sdk-smoke                          # 起一体化进程，四个 SDK 各跑一遍"提交 → 查询 → 收回调（含验签）"
-make bench                              # 性能基线：产出分钟 / worker 小时、CPU 秒 / 产出分钟（写入 docs/BENCHMARK.md）
+make bench                              # 性能基线：产出分钟 / worker 小时、CPU 秒 / 产出分钟（写入 docs/ops/BENCHMARK.md）
 OPENVAAS_TEST_VERBOSE=1 go test ./internal/vod -run TestVODEndToEnd -v
 ```
 
@@ -194,9 +195,7 @@ docker compose -f deploy/docker-compose.yaml up --build --scale mps-worker=3   #
 `deploy/config/*.yaml` 是面向 S3 的容器配置，`config/*.yaml` 是单机文件系统配置。
 镜像由 `deploy/Dockerfile` 构建（多阶段，运行时镜像自带 FFmpeg）。
 
-生产建议：MPS 控制面与 worker 分离部署（worker 无状态，靠数据库租约互斥，可水平扩容）；
-对象存储使用 S3 兼容服务；数据库换 MySQL/PostgreSQL；多实例部署时把签名防重放的 Nonce 存储换成 Redis。
-详见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) 第 10 节"演进路线"。
+生产部署建议将 MPS 控制面与 worker 分开，使用 MySQL 和 S3 兼容存储。角色划分、Redis 配置及升级步骤见[部署说明](docs/ops/DEPLOY.md)。
 
 ## 与阿里云的对应关系
 
@@ -213,10 +212,5 @@ docker compose -f deploy/docker-compose.yaml up --build --scale mps-worker=3   #
 ## 已知限制
 
 - AI 能力（ASR、OCR、审核、智能封面）、私有 DRM、直播、计费出账尚未实现，预留了扩展点。
-- 数据库默认是 SQLite（一体化进程与单机开发零依赖）；MySQL 5.7 驱动与 `migrations-mysql` 脚本已就位，但尚未在真实 MySQL 服务器上跑过——需要时执行 `make test-mysql`（本机没有 mysqld）。
-- `make test` 里包含构建期数据库规范检查（`internal/sqlcheck`）：禁止外键、锁读、命名锁、触发器、存储过程、定时事件；并校验 SQLite 与 MySQL 两套迁移结构一致、MySQL 脚本符合 5.7 约束。
-- S3 后端在真实 MinIO 上验证过（`make test-minio` 起本地 MinIO 重放全套测试）；云厂商对象存储需要真实凭证，尚未实测，复核清单见 [docs/S3-COMPAT.md](docs/S3-COMPAT.md)。
-- 作业分发默认是数据库轮询（`dispatch.mode=db`，零依赖）；Redis 队列模式（`dispatch.mode=queue`，按能力类分队列、分发器对账、Redis 不可用时降级轮询）已实现并有测试，但尚未在生产 Redis 集群上验证。
-- `deploy/` 下的镜像与 compose 编排未在本机实测（构建机没有可用的容器运行时）；配置文件的 YAML 与环境变量展开已校验。
-- MinIO 官方镜像已从 Docker Hub 下架，compose 从 quay.io 拉取 MinIO。
-- 边缘节点的 HTTPS 需要自行提供证书。
+- MySQL 版本和容器验证范围见[部署限制](docs/ops/DEPLOY.md#7-已知限制)。接入云厂商存储前请核对 [S3 兼容性](docs/ops/S3-COMPAT.md)。
+- 生产 Redis 集群需在目标环境验证。边缘节点启用 HTTPS 需要提供证书。

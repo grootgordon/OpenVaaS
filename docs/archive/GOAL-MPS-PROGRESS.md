@@ -1,7 +1,8 @@
 # OpenMPS 独立交付：进度与证据
 
-> 目标全文见 [GOAL-MPS.md](GOAL-MPS.md)。本文件是唯一的进度事实：DoD 勾选、里程碑清单、每项证据。
-> 每次开工先读本文件和 `git log` 恢复现场。证据缺失的 DoD 不算完成。
+> **历史记录** · 保留当时的方案、编号与结论。当前约定见[文档中心](../README.md)。
+
+> 目标全文见 [GOAL-MPS.md](GOAL-MPS.md)。本文件记录该交付阶段的验收结果、里程碑与证据。
 
 **状态：完成（2026-12-22）。M0–M3 全部做完，D1–D7 均有证据。D1 的证据是真实 MySQL 8.0.30 / Redis / MinIO 上的全套集成测试与宿主进程拓扑验证；按用户决定（机器配置低），本机不跑容器，compose 容器内的端到端记录列为遗留项 L-1。**
 
@@ -17,9 +18,9 @@
 - [x] D1 真实环境跑通 —— `make build && make test`、真实 MinIO（`make test-minio`）、真实 Redis（`make test-redis`）、真实 MySQL 8.0.30（`make test-mysql`）四轨各 18 包全绿；`scripts/verify-topology.sh` 用 `deploy/config/*.yaml` 与 compose 的同名环境变量，以宿主进程起 openmps + 2 个 worker + openvod + edge，对真实 MySQL / Redis / MinIO 走通上传 → 转码 → 回调 → 边缘播放（见 M3.4）。容器内没有跑：用户决定本机不跑容器（D-27），列为遗留项 L-1。MySQL 5.7 未实测（D-29）。
 - [x] D2 故障恢复 —— `internal/mps`：强杀 worker（`TestWorkerKilledMidTranscode`）、存储报错（`TestDownloadAndUploadRetry`）、ffmpeg 挂死（`TestJobTimeout`）、队列丢失后对账（`TestQueueReconcileAfterQueueLoss`）、Redis 不可用降级与恢复（`TestQueueDegradedWhenRedisIsDown`、`TestQueueSwitchesBackWhenRedisReturns`）、重复入队（`TestQueueDuplicateIDsAreHarmless`）、取消与租约回收的通知（`TestCancelNotifications`）；Redis 相关用例在 `make test-redis` 下跑
 - [x] D3 片源正确性 —— `internal/mps/media_test.go`：隔行、多音轨、HDR（PQ / HLG）、主播放列表 CODECS、可变帧率、非方形像素、带旋转、无音轨
-- [x] D4 性能基线 —— `cmd/openvaas-bench`（`make bench`）与 [BENCHMARK.md](BENCHMARK.md)：产出分钟 / worker 小时、CPU 秒 / 产出分钟，注明硬件，软件与硬件编码分开
+- [x] D4 性能基线 —— `cmd/openvaas-bench`（`make bench`）与 [BENCHMARK.md](../ops/BENCHMARK.md)：产出分钟 / worker 小时、CPU 秒 / 产出分钟，注明硬件，软件与硬件编码分开
 - [x] D5 SDK —— `make sdk-smoke`：Go / Python / TypeScript / Java 四个 SDK 各跑通"提交 → 查询 → 收回调（含验签）"
-- [x] D6 交付物 —— [DEPLOY.md](DEPLOY.md)、[OPERATIONS.md](OPERATIONS.md)、[SDK.md](SDK.md)；契约快照与生成物的守卫测试在 `make test` 里
+- [x] D6 交付物 —— [DEPLOY.md](../ops/DEPLOY.md)、[OPERATIONS.md](../ops/OPERATIONS.md)、[SDK.md](../api/SDK.md)；契约快照与生成物的守卫测试在 `make test` 里
 - [x] D7 VOD 底座可用 —— `internal/vod` 与 `internal/e2e` 三轨全绿；`TestFrozenContract` 校验 6.3 冻结字段；身份库共用（M1.1）
 
 ## 里程碑
@@ -53,9 +54,9 @@
 
 - [x] M3.1 D1–D7 逐条留证（见上面的 DoD；D1 的容器缺口是环境限制）
 - [x] M3.4 真实 MySQL 与拓扑验证（见下面 M3.4；修掉 3 个只在真实环境才暴露的问题）
-- [x] M3.2 D6 文档：[DEPLOY.md](DEPLOY.md)（部署形态、配置项、升级与排空、验收清单）、
-      [OPERATIONS.md](OPERATIONS.md)（指标、Redis 失效、worker 假死、重跑语义、常见错误码）、[SDK.md](SDK.md)
-- [x] M3.3 D4 基线报告：[BENCHMARK.md](BENCHMARK.md) 与 `cmd/openvaas-bench`（`make bench`）
+- [x] M3.2 D6 文档：[DEPLOY.md](../ops/DEPLOY.md)（部署形态、配置项、升级与排空、验收清单）、
+      [OPERATIONS.md](../ops/OPERATIONS.md)（指标、Redis 失效、worker 假死、重跑语义、常见错误码）、[SDK.md](../api/SDK.md)
+- [x] M3.3 D4 基线报告：[BENCHMARK.md](../ops/BENCHMARK.md) 与 `cmd/openvaas-bench`（`make bench`）
 - 故障注入：`internal/mps/fault_test.go` 用真实的 `openmps-worker` 子进程，`SIGKILL` 强杀后由回收器与
   分发器接手，第二个 worker 跑完并发出回调（`TestWorkerKilledMidTranscode`，`make test-redis` 下跑）。
 - 冻结字段：`internal/mps/frozen_test.go`（`Job.UserId` 是 JSON 数字、五个状态、`Outputs[]` 字段与数值类型、
@@ -77,7 +78,7 @@
   `OPENVAAS_TEST_S3_ENDPOINT` 指向它 → `go test -p 1 -count=1 ./...`）**全部 ok**（17 个包，含 e2e/mps/vod）。
   单独验证一致性套件：`scripts/test-minio.sh ./pkg/storage/ -run TestStoreConformance -v`，
   输出含 `--- PASS: TestStoreConformance/reals3`。这修掉了 ARCHITECTURE.md 第 11 节"真实对象存储未实测"的 MinIO 部分。
-- **M0.3 摸底清单**：`docs/S3-COMPAT.md`。要点：minio-go v7 / SigV4；寻址 path_style 可配（路径式默认），
+- **M0.3 摸底清单**：`docs/ops/S3-COMPAT.md`。要点：minio-go v7 / SigV4；寻址 path_style 可配（路径式默认），
   区域与 HTTPS 按存储实例配置；未知大小上传走分片；拷贝用 CopyObject；列目录 1000 键分页客户端截断；
   预签名 V4。刻意不用的厂商特有能力与云厂商复核清单（8 项）都在文档里。
 - **回归**：`make vet` 干净；`make test`（默认 fs 后端）13 个包全 ok。
@@ -155,7 +156,7 @@
   （未配主密钥拒绝登记，接口永不返回密钥）、登记时探测（桶存在 + 写 / 读 / 列目录 / 删，失败
   `InvalidBucket.NotAccessible`）、日志只记桶名与步骤。
 - `ListBuckets` 返回类别、端点、状态、最近校验时间；平台桶的停用与注销仅限服务账号 / root。
-- 文档：`docs/API-MPS.md` 桶一节重写；`docs/API-ACTIONS.md` 重新生成（117 个动作）。
+- 文档：`docs/api/API-MPS.md` 桶一节重写；`docs/api/API-ACTIONS.md` 重新生成（117 个动作）。
 - 测试：`bucket_test.go`（命名空间隔离含 G-30 场景、平台桶权限、自有桶全流程、无主密钥、无白名单）。
   自有桶用例在 gofakes3 与真实 MinIO 上都通过。过程中真实修掉两个问题：
   登记表没有持久化寻址方式（worker 按虚拟主机式访问 `own-media.127.0.0.1` 失败）→ 改为使用时从

@@ -72,7 +72,7 @@ func TestGeneratedArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string][]byte{
-		"docs/API-MPS-REFERENCE.md":     contract.Markdown(doc),
+		"docs/api/API-MPS-REFERENCE.md":     contract.Markdown(doc),
 		"docs/openapi/mps.openapi.json": openAPI,
 		"sdk/typescript/src/types.ts":   contract.TypeScript(doc),
 		"sdk/typescript/src/mps.ts":     contract.TypeScriptSDK(doc),

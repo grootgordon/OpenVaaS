@@ -11,7 +11,7 @@
 
 ## 前端开发
 
-采用 React、TypeScript、Ant Design 6 和 Vite。已构建的 `static/` 随 Go 二进制发布。仅运行服务无需安装 Node.js。
+采用 React、TypeScript、Ant Design 6 和 Vite。已构建的 [内嵌资源](../../web/console/static) 随 Go 二进制发布。仅运行服务无需安装 Node.js。
 
 从仓库根目录启动 MPS 后，在另一个终端使用 Node.js 24 运行以下命令。
 

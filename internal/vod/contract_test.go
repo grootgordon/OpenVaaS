@@ -57,7 +57,7 @@ func TestVODPublicContract(t *testing.T) {
 		t.Error("unexpected VOD public parameters or endpoint")
 	}
 	check("docs/openapi/vod.openapi.json", api)
-	check("docs/API-VOD-REFERENCE.md", contract.Markdown(doc))
+	check("docs/api/API-VOD-REFERENCE.md", contract.Markdown(doc))
 	types, actions, err := contract.GoSDK(doc)
 	if err != nil {
 		t.Fatal(err)

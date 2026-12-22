@@ -1,5 +1,7 @@
 # 设计决策记录（DECISIONS）
 
+> **历史记录** · 保留当时的方案、编号与结论。当前约定见[文档中心](../README.md)。
+
 > 目标与规则见 [GOAL-MPS.md](GOAL-MPS.md) 第 5 节：待定项按 DESIGN-PLATFORM.md 的"建议"列实施并做成配置，
 > 每个假设记一条；真正需要用户的汇总到文末"待用户确认"。
 > 条目编号 D-xx，按时间追加，不改写历史条目。
@@ -264,14 +266,14 @@ MySQL 一侧：D-28 / D-29 / D-30。
 
 ## 待用户确认
 
-1. **云厂商对象存储的凭证**（M0.4）：选业务方实际会用的那一家，按 [S3-COMPAT.md](S3-COMPAT.md) 第 5 节
+1. **云厂商对象存储的凭证**（M0.4）：选业务方实际会用的那一家，按 [S3-COMPAT.md](../ops/S3-COMPAT.md) 第 5 节
    的清单逐项复核后回填；不影响当前交付。
 2. **生产 Redis 集群的注入方式**（7.8.1）：环境变量名（建议 `OPENVAAS_REDIS_ADDR` /
    `OPENVAAS_REDIS_PASSWORD` / `OPENVAAS_REDIS_TLS`）与负责人；控制面和 worker 两边都要注入。
    目前的默认值就是这三个名字。
 3. **容器标签的键名与取值**（7.8.2）：平台用哪个标签区分 CPU 版与 GPU 版、GPU 规格怎么写；
    填进 `worker.capability`（`label_key` / `label_env` / `gpu_values` / `gpu_prefixes` / `class_template`）。
-4. **扩缩容的阈值与持续时间**（7.8.3）：建议按 [OPERATIONS.md](OPERATIONS.md) 2.7 的口径
+4. **扩缩容的阈值与持续时间**（7.8.3）：建议按 [OPERATIONS.md](../ops/OPERATIONS.md) 2.7 的口径
    （槽位利用率 > 85% 扩、< 30% 缩）起步，按业务量调整。
 5. **生产用的 MySQL 版本**（D-29）：验证用的是 8.0.30；脚本与 compose 按 5.7 写。上线前在目标版本上
    重跑 `make test-mysql`。

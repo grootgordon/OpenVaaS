@@ -4,8 +4,8 @@
 
 | 服务 | 已生成的方法 | 接口契约 |
 |---|---|---|
-| MPS | [MPS 用户操作](API-MPS-REFERENCE.md) | [OpenAPI](openapi/mps.openapi.json) · [完整快照](contract/mps.json) |
-| VOD | [创建和刷新视频上传凭证、查询视频、获取播放信息](API-VOD-REFERENCE.md) | [OpenAPI](openapi/vod.openapi.json) · [快照](contract/vod.json) |
+| MPS | [MPS 用户操作](API-MPS-REFERENCE.md) | [OpenAPI](../openapi/mps.openapi.json) · [完整快照](../contract/mps.json) |
+| VOD | [创建和刷新视频上传凭证、查询视频、获取播放信息](API-VOD-REFERENCE.md) | [OpenAPI](../openapi/vod.openapi.json) · [快照](../contract/vod.json) |
 
 客户端共用所在语言的凭证读取、签名、错误和重试逻辑。其他 VOD 操作可通过 [VOD OpenAPI](API-VOD.md) 调用。
 
@@ -91,7 +91,7 @@ const ok = await verifyCallback(headers, body, callbackSecret);
 
 ### 管理访问密钥
 
-TypeScript 提供 [IdentityClient](openapi/identity.openapi.json) 管理本人密钥，以及供平台管理员使用的 [AdminClient](openapi/admin.openapi.json)。两者默认调用 MPS，显式传入 `vodEndpoint` 可改为调用 VOD。普通用户调用时，服务端从签名密钥确定账号。
+TypeScript 提供 [IdentityClient](../openapi/identity.openapi.json) 管理本人密钥，以及供平台管理员使用的 [AdminClient](../openapi/admin.openapi.json)。两者默认调用 MPS，显式传入 `vodEndpoint` 可改为调用 VOD。普通用户调用时，服务端从签名密钥确定账号。
 
 ```ts
 import { IdentityClient, AdminClient } from './src/index.ts'

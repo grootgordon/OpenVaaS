@@ -31,6 +31,23 @@ func main() {
 	write := flag.Bool("write", false, "write the generated artifacts into the repository instead of printing the action index")
 	flag.Parse()
 
+	mpsSrv, vodSrv, idSrv := registries()
+	if !*write {
+		printIndex(mpsSrv, vodSrv, idSrv)
+		return
+	}
+	root, err := contract.ModuleRoot(".")
+	if err != nil {
+		log.Fatal(err)
+	}
+	writeFile(filepath.Join(root, "docs", "api", "API-ACTIONS.md"), func() []byte { return indexMarkdown(mpsSrv, vodSrv, idSrv) })
+
+	generate(root, mpsSrv)
+	generate(root, vodSrv)
+	generateIdentity(root, idSrv)
+}
+
+func registries() (*openapi.Server, *openapi.Server, *openapi.Server) {
 	mpsSrv := openapi.NewServer("MPS", mps.APIVersion, nil)
 	mps.RegisterActions(mpsSrv, nil)
 	audit.RegisterActions(mpsSrv, nil)
@@ -41,19 +58,7 @@ func main() {
 	idSrv := openapi.NewServer("Identity", identity.AdminVersion, nil)
 	identity.RegisterAdminActions(idSrv, nil, nil)
 
-	if !*write {
-		printIndex(mpsSrv, vodSrv, idSrv)
-		return
-	}
-	root, err := contract.ModuleRoot(".")
-	if err != nil {
-		log.Fatal(err)
-	}
-	writeFile(filepath.Join(root, "docs", "API-ACTIONS.md"), func() []byte { return indexMarkdown(mpsSrv, vodSrv, idSrv) })
-
-	generate(root, mpsSrv)
-	generate(root, vodSrv)
-	generateIdentity(root, idSrv)
+	return mpsSrv, vodSrv, idSrv
 }
 
 func generateIdentity(root string, srv *openapi.Server) {
@@ -98,7 +103,7 @@ func generate(root string, srv *openapi.Server) {
 		log.Fatal(err)
 	}
 	writeFile(filepath.Join(root, "docs", "openapi", name+".openapi.json"), func() []byte { return openapi })
-	writeFile(filepath.Join(root, "docs", "API-"+srv.Service+"-REFERENCE.md"), func() []byte { return contract.Markdown(doc) })
+	writeFile(filepath.Join(root, "docs", "api", "API-"+srv.Service+"-REFERENCE.md"), func() []byte { return contract.Markdown(doc) })
 	// Keep the original filenames for existing MPS imports.
 	prefix := ""
 	if name != "mps" {

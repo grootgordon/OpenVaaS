@@ -4,7 +4,7 @@
 // worker hour and the CPU seconds per output minute (D4,
 // DESIGN-PLATFORM.md 9.3).
 //
-//	go run ./cmd/openvaas-bench -out docs/BENCHMARK.md
+//	go run ./cmd/openvaas-bench -out docs/ops/BENCHMARK.md
 //	go run ./cmd/openvaas-bench -duration 30 -encoders libx264,h264_videotoolbox
 //
 // Software and hardware encoders are reported separately: a hardware

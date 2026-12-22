@@ -1,9 +1,6 @@
 # OpenVaaS 架构设计
 
-> OpenVaaS 是一套对标阿里云 **MPS（媒体处理）** + **VOD（视频点播）** 的点播视频云：OpenMPS 独立可服务、OpenVOD 以 OpenMPS 和对象存储为底座、
-> 自带可运行的 CDN 边缘节点、端到端多租户。目标是在一个晚上跑通全链路，同时让代码结构可以直接作为 10 人团队继续演进的起点。
->
-> 本文按"已实现"的状态撰写；验证范围见第 11 节。API 细节见 [API-MPS.md](API-MPS.md)、[API-VOD.md](API-VOD.md)。
+本文说明当前实现。产品边界见[需求与验收](../requirements/README.md)，技术取舍见[架构决策](../adr/README.md)。接口示例见 [MPS](../api/API-MPS.md) 和 [VOD](../api/API-VOD.md)。
 
 ---
 
@@ -17,7 +14,7 @@
 | **多租户** | RAM 风格用户与 AK/SK、桶级隔离、配额与计量；所有 API 以租户为边界 |
 | **OpenAPI** | 阿里云 RPC 风格：`Action` + V1 签名（HMAC-SHA1），参数命名与语义对齐阿里云 |
 
-**不做（首版）**：AI 智能生产（ASR / OCR / 审核 / 智能封面）、私有 DRM、直播、计费出账、K8s 弹性调度。第 10 节给出接入点。
+**不做（首版）**：AI 智能生产（ASR / OCR / 审核 / 智能封面）、私有 DRM、直播、计费出账、K8s 弹性调度。
 
 ---
 
@@ -53,7 +50,7 @@
                  │     对象存储  ObjectStore：S3 / MinIO / Ceph / OSS / 本地FS   │
                  └──────────────────────────────────────────────────────────┘
                  ┌────────────────────┐   ┌────────────────────┐
-                 │ DB: MPS 库 (作业)   │   │ DB: VOD 库 (媒资)   │   SQLite → MySQL/PG
+                 │ DB: MPS 库 (作业)   │   │ DB: VOD 库 (媒资)   │   SQLite / MySQL
                  └────────────────────┘   └────────────────────┘
 ```
 
@@ -62,7 +59,7 @@
 - MPS 不知道 VOD 的存在。它眼里只有「租户、桶、对象、模板、作业」。
 - VOD 通过 **MPS 的 OpenAPI**（服务账号 + `TenantId` 委派）提交作业，通过 **签名 Webhook + 定时对账** 拿结果，不依赖进程内调用。
 - Edge 只认「域名 → 租户桶」和域名配置，配置从 VOD 控制面拉取并落盘；VOD 挂了 Edge 继续用本地配置和缓存服务。
-- 三个组件共享同一套对象存储抽象，但各自有独立数据库，互不耦合。
+- MPS 和 VOD 联用时共享身份库，业务表由各自服务维护。两套业务表可以位于同一个 MySQL 实例。各组件使用同一套对象存储抽象。见 [ADR 0031](../adr/0031-mps-vod-boundary.md)。
 
 ---
 
@@ -74,10 +71,10 @@
 | HTTP | 标准库 `net/http`（1.22 增强路由） | RPC 路由本来就薄，不引框架 |
 | 媒体处理 | **FFmpeg / ffprobe 5.x+**（libx264 / x265 / aac） | 业界事实标准，命令行可组合、易隔离和观测 |
 | 对象存储 | 自研 `ObjectStore` 接口 + **本地 FS** / **S3**（minio-go） | 零依赖上手；生产接 MinIO / Ceph / 阿里云 OSS / AWS S3 |
-| 数据库 | **SQLite**（modernc 纯 Go 驱动，WAL）起步；SQL 保持可移植 | 一个文件即可跑；后续换 MySQL/PostgreSQL 只换驱动 |
+| 数据库 | SQLite（本地快速启动）与 MySQL（联调、部署） | 两套迁移结构同步，应用层维护关联，禁止外键 |
 | 配置 | YAML + 环境变量展开 | 运维习惯 |
 | 日志 / 指标 | `log/slog` 结构化 JSON；自研 Prometheus 文本暴露 | 标准库，不引依赖 |
-| 前端 | 内嵌静态资源（`embed`）：Console + 播放器页 | 无构建链 |
+| 前端 | MPS 控制台使用 Ant Design、React、TypeScript 和 Vite，VOD 保留独立页面 | 静态资源嵌入 Go 二进制，运行时无需 Node.js |
 | 部署 | 多阶段 Dockerfile + docker-compose（快速上手配置 / 外部 S3 配置） | 本地/测试一键；生产可上 K8s |
 | 测试 | `go test`；集成测试跑真实 FFmpeg；S3 用进程内 gofakes3 | 不依赖外部服务即可回归 |
 
@@ -95,7 +92,8 @@
 - **工作流 Workflow**：DAG 编排（转码 → 截图 / 媒体信息 / 分析），变量替换。
 - **调度**：作业状态机、租约领取、心跳续租、超时回收、失败重试、幂等（`ClientRequestId`）。
 - **通知**：签名 Webhook，失败退避重试，落库可查。
-- **桶注册表**：把桶名映射到对象存储实例，并记录归属租户。
+- **桶注册表**按账号和桶名定位存储。自有桶使用平台配置的端点白名单，凭证加密存储。
+- **控制台**由 API 进程提供，登录后通过会话适配器进入原有签名网关，沿用权限和审计。见[控制台说明](../ops/CONSOLE.md)。
 
 ### 4.2 openmps-worker（OpenMPS 转码执行器）
 
@@ -124,7 +122,7 @@ HLS 播放列表 URI 改写与 `auth_path` 作用域校验；刷新 / 预热任�
 |---|---|
 | `openapi` | 阿里云风格 RPC 服务端框架（签名、参数绑定、错误、分页、身份级别）+ 客户端 |
 | `storage` | 对象存储抽象（fs / s3），两个后端跑同一套一致性测试 |
-| `db` | SQLite 打开（WAL、busy timeout、immediate 事务）、迁移、事务助手 |
+| `db` | SQLite 与 MySQL 连接、迁移、事务助手 |
 | `ffmpeg` | 模板类型、参数构建（不拼 shell）、执行与进度、ffprobe、媒体分析 |
 | `hlsutil` | m3u8 解析与改写 |
 | `secret` | 密钥静态加密（AES-256-GCM） |
@@ -142,7 +140,7 @@ HLS 播放列表 URI 改写与 `auth_path` 作用域校验；刷新 / 预热任�
 ### 5.1 MPS
 
 ```
-mps_buckets                 (name → store, owner tenant)
+mps_buckets                 (tenant + name → store)
 mps_templates_transcode / _snapshot / _watermark
 mps_pipelines               (队列开关 + 通知配置)
 mps_workflows               (DAG topology JSON)
@@ -168,7 +166,7 @@ vod_refresh_tasks
 vod_callbacks / vod_usage_daily
 ```
 
-约定：时间戳一律 INTEGER（Unix 毫秒），JSON 一律 TEXT，布尔用 0/1，占位符用 `?`，不使用厂商专有的 upsert 语法。
+时间以 Unix 毫秒保存，SQL 参数使用 `?` 占位符。表结构以 [MPS 迁移](../../internal/mps/migrations)、[VOD 迁移](../../internal/vod/migrations)和[身份库迁移](../../pkg/identity/migrations)为准。两种数据库的结构一致性由 [SQL 检查](../../internal/sqlcheck)验证。
 
 ---
 
@@ -196,7 +194,7 @@ vod_callbacks / vod_usage_daily
 
 ```
 VOD                     MPS                     Worker                对象存储
- │ SubmitTranscodeJobs    │                        │                      │
+ │ SubmitJobs             │                        │                      │
  │───────────────────────>│ 建作业(Submitted)        │                      │
  │                        │<─── 租约领取 ───────────│                      │
  │                        │                        │ 下载输入 <───────────│
@@ -232,22 +230,15 @@ VOD                     MPS                     Worker                对象存�
 
 ## 7. OpenAPI 设计
 
-- **协议**：HTTP POST / GET，表单或查询串参数，JSON 响应。
-- **公共参数**：`Action`、`Version`、`Format`、`AccessKeyId`、`SignatureMethod=HMAC-SHA1`、`SignatureVersion=1.0`、
-  `SignatureNonce`、`Timestamp`、`Signature`。
-- **签名**：阿里云 V1 —— 参数按键排序、RFC3986 编码，`StringToSign = Method&%2F&percentEncode(canonicalQuery)`，
-  `HMAC-SHA1(Secret+"&")` 后 Base64。测试用阿里云文档的示例请求做了向量校验。
-- **参数风格**：标量 `Title=x`；数组 `Outputs.1.TemplateId=…`；复杂结构可直接传 JSON 字符串。两种写法由同一个绑定器解析。
-- **响应**：`{"RequestId":"…", …}`；分页 `Total / PageNo / PageSize`。
-- **错误**：`{"RequestId":"…","Code":"…","Message":"…"}`，HTTP 状态码同步。错误码沿用阿里云命名。
-- **版本**：MPS `2014-06-18`；VOD `2017-03-21`；用户与访问密钥 `2015-05-01`。
-- **身份级别**：每个动作声明所需级别（用户 / 服务账号 / root）；服务账号必须传 `TenantId` 代表租户操作。
+网关负责验签、账号解析和授权，再分发到产品动作。调用约定见[签名与参数](../api/API-MPS.md#协议与签名)。普通用户和管理员的密钥管理接口分别生成契约，避免将内部委派参数暴露为普通用户的必填项。
+
+[生成器](../../cmd/openvaas-apidoc/main.go)读取类型化的 Go 请求与响应，输出[接口契约与 SDK](../README.md#接口契约)。VOD 依赖的 MPS 字段还受[兼容性测试](../../internal/mps/frozen_test.go)保护。
 
 ---
 
 ## 8. 多租户与安全
 
-普通请求只使用签名身份。网关忽略用户试图指定的其他账号，不允许通过业务参数切换资源归属。更换或禁用某把密钥不会改变原有作业和媒资的归属。
+普通请求只使用签名身份，见 [ADR 0032](../adr/0032-account-scope.md)。网关忽略用户试图指定的其他账号，不允许通过业务参数切换资源归属。更换或禁用某把密钥不会改变原有作业和媒资的归属。
 
 - **平台管理员**用 `UserId` 选择资源所属用户，查询全部审计记录时可省略。旧版资源调用和审计筛选仍兼容 `TenantId`，两个字段同时提供时必须一致。管理员管理用户密钥只接受 `UserId`。
 - **内部委派**由 VOD 的 `MPSClient.ForUser(userID)` 在签名前统一写入 `TenantId`。目标必须是已启用的普通用户。服务账号无权代管密钥。VOD 专用账号用于登记平台桶（`CreateBucket`）、管理流水线与转码模板、提交作业及批量查询结果。作业回调与对账仍使用 `Job.UserId`。
@@ -257,8 +248,8 @@ VOD                     MPS                     Worker                对象存�
 | 面 | 做法 |
 |---|---|
 | 身份 | 租户（UserId）+ 多把 AK/SK；AK → 租户解析在网关层完成 |
-| 认证 | 请求签名（HMAC-SHA1）+ 时间戳 ±15 分钟 + Nonce 防重放（单机内存；多实例应换 Redis） |
-| 授权 | 每个动作声明身份级别；所有数据访问带 `tenant_id` 条件；跨租户访问一律返回 NotFound，不泄露资源是否存在 |
+| 认证 | 请求签名、时间戳与 Nonce 防重放。队列模式下使用 Redis，降级行为见[运维手册](../ops/OPERATIONS.md) |
+| 授权 | 每个动作声明身份级别，业务查询按有效账号过滤。跨账号管理动作需要平台管理员权限 |
 | 服务账号 | VOD 用一个受信任的服务账号调用 MPS，通过 `TenantId` 委派；普通租户无法使用 `TenantId` |
 | 存储隔离 | 每租户独立桶（`ovod-<uid>` / `mps-<uid>`）；Edge 域名绑定租户桶；对象键禁止 `..` 与绝对路径 |
 | 密钥 | AK Secret、播放密钥、回调密钥用 AES-256-GCM 静态加密（主密钥来自配置）；上传令牌只存 SHA-256 哈希 |
@@ -275,6 +266,7 @@ VOD                     MPS                     Worker                对象存�
 
 ## 9. 可靠性设计
 
+- **分发**以数据库状态为准。`db` 模式轮询数据库，`queue` 模式由分发器将作业 ID 放入 Redis。worker 通过条件更新认领，对账补回遗漏的作业。
 - **作业状态机**：`Submitted → Transcoding → Success | Fail`，任意阶段可 `Canceled`。
 - **租约**：Worker 领取作业时写 `lease_until`，每 `lease/3` 心跳续租；控制面的回收器把过期租约的作业重新入队
   （超过最大次数则判 `WorkerLost`），并处理"取消后 worker 消失"的情况。
@@ -289,32 +281,6 @@ VOD                     MPS                     Worker                对象存�
 
 ---
 
-## 10. 演进路线（10 人团队）
+## 10. 演进与验证
 
-| 阶段 | 内容 |
-|---|---|
-| M1（本项目） | 单机全链路：MPS + VOD + Edge，SQLite + FS / S3 |
-| M2 | MySQL / PostgreSQL；Redis（Nonce、缓存、分布式锁）；对象存储上 MinIO / Ceph；K8s 部署；边缘节点 TLS |
-| M3 | 消息队列（Kafka / RocketMQ）替代数据库队列；转码 Worker 池按队列分片；GPU 转码（NVENC） |
-| M4 | AI 能力接入（ASR 字幕、OCR、审核、智能封面）作为 MPS 新作业类型；内容审核 |
-| M5 | 边缘：OpenResty / 自研多级缓存、P2P、DRM（Widevine / FairPlay）、实时日志（ClickHouse） |
-| M6 | 计费出账、运营后台、监控告警体系（Prometheus + Grafana）、混沌演练 |
-
-**已预留的扩展点**：MPS 作业类型（在 `processor.go` 增加一个分支与模板类型）；`ObjectStore` 接口（新增后端）；
-Edge 源站类型（`OriginType`）；VOD 回调事件类型（`validEvents`）；CDN 配置函数（`validateFunction`）。
-
----
-
-## 11. 验证状态
-
-| 项 | 状态 |
-|---|---|
-| 基础包单元测试（签名、参数绑定、FFmpeg 参数、m3u8、存储双后端、加密、回调、身份、迁移、指标） | 已通过 |
-| MPS 集成测试（真实 FFmpeg） | 已通过，文件系统和 S3 协议两种后端各跑一遍 |
-| VOD 集成测试（内嵌真实 MPS） | 已通过，两种后端各跑一遍 |
-| 三服务端到端（经边缘节点播放 HLS） | 已通过 |
-| 一体化进程 + CLI 的真实冒烟 | 已通过（上传 → 转码 → 经边缘取 HLS、缓存命中、鉴权、Range） |
-| 真实对象存储（MinIO / Ceph / 云厂商 S3） | **未实测**，S3 后端只在 S3 协议模拟服务（gofakes3）上验证 |
-| 容器镜像与 docker-compose | **未实测**（构建机没有可用的容器运行时） |
-| 边缘节点 HTTPS | 未实测（需要自备证书） |
-| MySQL / PostgreSQL | 未接入 |
+变更公开行为时同步更新[需求与验收](../requirements/README.md)。部署方式与验证范围见[部署说明](../ops/DEPLOY.md)，已完成的 MPS 交付验证见[阶段证据](../archive/GOAL-MPS-PROGRESS.md)。待办统一记录在 [TODO](../../TODO.md)。

@@ -1,6 +1,6 @@
 # OpenVaaS 部署文档
 
-> 面向运维。日常处置见 [OPERATIONS.md](OPERATIONS.md)，SDK 用法见 [SDK.md](SDK.md)。
+> 面向运维。日常处置见 [OPERATIONS.md](OPERATIONS.md)，SDK 用法见 [SDK.md](../api/SDK.md)。
 > 配置项的完整定义以 `internal/mps/server.go` 的 `Config`、`internal/vod/config.go` 为准；
 > 容器配置样例见 `deploy/config/*.yaml`。
 
@@ -9,7 +9,7 @@
 | 形态 | 适用 | 依赖 | 启动 |
 |---|---|---|---|
 | 一体化进程 | 开发、演示、单机小规模 | FFmpeg | `openvaas serve --data ./data` |
-| 容器拓扑（compose） | 准生产 | Docker / Podman | `docker compose -f deploy/docker-compose.yaml up --build` |
+| 容器拓扑（compose） | 部署环境 | Docker / Podman | `docker compose -f deploy/docker-compose.yaml up --build` |
 | 分进程自建 | 生产 | MySQL、Redis、S3 兼容存储、FFmpeg | 见 3.3 |
 
 容器拓扑里的角色：
@@ -32,6 +32,64 @@ make sdk-smoke                               # 四个 SDK 的冒烟
 ```
 
 零外部依赖：SQLite、本地文件系统存储、数据库轮询分发（`dispatch.mode=db`）。
+
+### 本地联调
+
+日常开发直接运行 MySQL 和 MinIO 二进制。队列模式再启动 Redis。部署环境使用下节的容器配置。选择依据见 [ADR 0033](../adr/0033-development-deployment.md)。
+
+**一次性验证**可直接使用仓库脚本。默认使用临时目录，结束后清理。确保测试端口空闲，使用独立测试实例和凭证。
+
+| 命令 | 本机依赖与覆盖范围 |
+|---|---|
+| `make test-minio` | `minio` 或 `MINIO_BIN` 指定的路径。启动临时对象存储并跑回归。 |
+| `make test-mysql` | `mysqld` 或 `MYSQLD_BIN` 指定的路径，以及 `mysql` 客户端。也可用 `OPENVAAS_TEST_MYSQL_DSN` 连接有建库和删库权限的专用测试实例。 |
+| `make test-redis` | `redis-server`。验证队列分发、对账与故障恢复。 |
+| [`./scripts/verify-topology.sh`](../../scripts/verify-topology.sh) | 同时运行上述依赖和应用进程，验证上传、转码、回调和边缘播放。只验证宿主机进程。 |
+
+**持续联调**使用独立的本地目录，保留数据库、对象和配置。先启动本机 MySQL，为开发账号准备专用库。设置 `OPENVAAS_MYSQL_DSN` 指向该库，并在两个终端中设置相同的 `OPENVAAS_S3_ACCESS_KEY` 和 `OPENVAAS_S3_SECRET_KEY`。
+
+```sh
+# 终端一
+mkdir -p data/dev/minio data/dev/config
+MINIO_ROOT_USER="${OPENVAAS_S3_ACCESS_KEY}" MINIO_ROOT_PASSWORD="${OPENVAAS_S3_SECRET_KEY}" \
+  minio server ./data/dev/minio --address 127.0.0.1:9000
+```
+
+如果使用旧版 MinIO（如 `RELEASE.2020-02-27`），将上面命令中的 `MINIO_ROOT_USER` 和 `MINIO_ROOT_PASSWORD` 分别换为 `MINIO_ACCESS_KEY` 和 `MINIO_SECRET_KEY`。应用侧的 `OPENVAAS_S3_*` 变量保持不变。
+
+将下面的 `storage` 配置写入 `data/dev/config/` 下的 `mps.yaml`、`vod.yaml` 和 `edge.yaml`。仅在前两个文件中保留 `database`、`identity` 和 `security`。将 `OPENVAAS_MASTER_KEY` 设为稳定的 32 字节主密钥的 Base64 编码，重启时复用。配置文件中的变量由服务读取时展开。
+
+```yaml
+database:
+  driver: mysql
+  dsn: "${OPENVAAS_MYSQL_DSN}"
+identity:
+  database:
+    driver: mysql
+    dsn: "${OPENVAAS_MYSQL_DSN}"
+security:
+  master_key: "${OPENVAAS_MASTER_KEY}"
+storage:
+  default: s3
+  stores:
+    s3:
+      type: s3
+      endpoint: 127.0.0.1:9000
+      region: us-east-1
+      access_key: "${OPENVAAS_S3_ACCESS_KEY}"
+      secret_key: "${OPENVAAS_S3_SECRET_KEY}"
+      use_ssl: false
+      path_style: true
+```
+
+```sh
+# 终端二
+make build
+./bin/openvaas serve --data ./data/dev --config-dir ./data/dev/config \
+  --mps-listen 127.0.0.1:8090 --vod-listen 127.0.0.1:8080 --edge-listen 127.0.0.1:8082
+```
+
+打开 [MPS 控制台](http://127.0.0.1:8090/console/)检查任务，或在另一个终端运行 `./scripts/demo.sh` 验证上传和播放。开发密钥与数据只留在本机。
 
 ## 3. 容器拓扑
 
@@ -152,7 +210,7 @@ make sdk-smoke                                       # 四个 SDK 的"提交 →
 
 ## 7. 已知限制
 
-- 容器编排（compose）尚未在容器内实测（用户决定本机不跑容器；见 `docs/GOAL-MPS-PROGRESS.md` 的遗留 L-1）。
+- [现有交付证据](../archive/GOAL-MPS-PROGRESS.md)未覆盖容器内运行。部署前应在目标环境验证镜像、容器网络、卷与健康检查。
   替代验证是 `scripts/verify-topology.sh`：用同一份 `deploy/config/*.yaml` 和 compose 的同名环境变量，
   以宿主进程把整套拓扑跑在真实 MySQL / Redis / MinIO 上（上传 → 转码 → 回调 → 边缘播放）；它不覆盖
   镜像、healthcheck 与 compose 本身。

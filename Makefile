@@ -9,7 +9,7 @@ GO ?= go
 BIN := bin
 SERVICES := openvaas openmps openmps-worker openvod openvaas-edge ovaas
 
-.PHONY: all build test test-unit vet fmt run demo clean gen sdk-smoke bench
+.PHONY: all build test test-unit vet fmt run demo clean gen docs-check sdk-smoke bench
 
 all: build
 
@@ -51,15 +51,20 @@ demo: build
 gen:
 	$(GO) run ./cmd/openvaas-apidoc -write
 
+# Check links, ADRs, API references, snapshots and generated clients without rewriting them.
+docs-check:
+	$(GO) test -count=1 ./cmd/openvaas-apidoc ./internal/mps ./internal/vod ./pkg/identity \
+		-run '^Test(Docs.*|ContractSnapshot|GeneratedArtifacts|VODPublicContract|IdentityArtifacts)$$'
+
 # Drive a local all-in-one with every available SDK: submit, query, callback.
 sdk-smoke:
 	./scripts/sdk-smoke.sh
 
-# Performance baseline (D4): writes docs/BENCHMARK.md. Software and hardware
+# Performance baseline (D4): writes docs/ops/BENCHMARK.md. Software and hardware
 # encoders are reported separately; pass ENCODERS=... to choose them.
 ENCODERS ?= libx264
 bench:
-	$(GO) run ./cmd/openvaas-bench -encoders $(ENCODERS) -out docs/BENCHMARK.md
+	$(GO) run ./cmd/openvaas-bench -encoders $(ENCODERS) -out docs/ops/BENCHMARK.md
 
 clean:
 	rm -rf $(BIN)
