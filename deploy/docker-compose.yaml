@@ -4,23 +4,32 @@
 #       One container running MPS + worker + VOD + edge with the local
 #       filesystem object store. No external dependency besides FFmpeg.
 #
-#   S3_ENDPOINT=minio.example:9000 S3_ACCESS_KEY=... S3_SECRET_KEY=... \
-#     docker compose -f deploy/docker-compose.yaml up --build
-#       The four services as separate containers against an existing
-#       S3 compatible object store (MinIO, Ceph RGW, Alibaba Cloud OSS, ...).
+#   docker compose -f deploy/docker-compose.yaml up --build
+#       The platform topology: MySQL, Redis and MinIO as infrastructure,
+#       MPS (API + control loops), MPS workers, VOD and the edge node.
+#       Object storage defaults to the bundled MinIO; point OPENVAAS_S3_* at
+#       an external S3 compatible service to use your own.
+#
+#   docker compose -f deploy/docker-compose.yaml up --build --scale mps-worker=3
+#       Workers scale horizontally: no host ports, no container names.
 #
 # Copy deploy/.env.example to deploy/.env and fill in the secrets first.
 # The image is built from deploy/Dockerfile (context: repository root).
+#
+# MySQL and Redis are provisioned from M0 (DESIGN-PLATFORM.md sections 7-8);
+# the services pick them up through OPENVAAS_MYSQL_* / OPENVAAS_REDIS_*
+# configuration as the corresponding milestones land in code. Until then
+# they run idle, ready for development against them.
 
 name: openvaas
 
 x-openvaas-env: &openvaas-env
-  # Object store (S3 compatible)
-  S3_ENDPOINT: "${S3_ENDPOINT:?set S3_ENDPOINT, for example minio.example:9000}"
-  S3_REGION: "${S3_REGION:-us-east-1}"
-  S3_ACCESS_KEY: "${S3_ACCESS_KEY:?set S3_ACCESS_KEY}"
-  S3_SECRET_KEY: "${S3_SECRET_KEY:?set S3_SECRET_KEY}"
-  S3_USE_SSL: "${S3_USE_SSL:-false}"
+  # Object store (S3 compatible). Defaults to the bundled MinIO.
+  OPENVAAS_S3_ENDPOINT: "${OPENVAAS_S3_ENDPOINT:-minio:9000}"
+  OPENVAAS_S3_REGION: "${OPENVAAS_S3_REGION:-us-east-1}"
+  OPENVAAS_S3_ACCESS_KEY: "${OPENVAAS_S3_ACCESS_KEY:-minioadmin}"
+  OPENVAAS_S3_SECRET_KEY: "${OPENVAAS_S3_SECRET_KEY:-minioadmin}"
+  OPENVAAS_S3_USE_SSL: "${OPENVAAS_S3_USE_SSL:-false}"
   # Secrets
   OPENVAAS_MASTER_KEY: "${OPENVAAS_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
   OPENVAAS_ROOT_AK: "${OPENVAAS_ROOT_AK:-openvaas-root}"
@@ -33,6 +42,59 @@ x-openvaas-env: &openvaas-env
   OPENMPS_CALLBACK_SECRET: "${OPENMPS_CALLBACK_SECRET:?set OPENMPS_CALLBACK_SECRET}"
 
 services:
+  # ---------------------------------------------------------------- infrastructure
+  mysql:
+    image: mysql:5.7
+    environment:
+      MYSQL_ROOT_PASSWORD: "${OPENVAAS_MYSQL_ROOT_PASSWORD:-openvaas-dev-root}"
+      MYSQL_DATABASE: openvaas
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_bin
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    # Persistence is deliberately off: the database is the only source of
+    # truth for job state and the dispatcher reconciles lost queue entries
+    # (DESIGN-PLATFORM.md 7.4/7.5).
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  minio:
+    # MinIO left Docker Hub; quay.io is the official registry.
+    image: quay.io/minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: "${OPENVAAS_S3_ACCESS_KEY:-minioadmin}"
+      MINIO_ROOT_PASSWORD: "${OPENVAAS_S3_SECRET_KEY:-minioadmin}"
+    ports:
+      - "127.0.0.1:9000:9000"   # S3 API
+      - "127.0.0.1:9001:9001"   # console
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
   # ---------------------------------------------------------------- quickstart
   openvaas:
     profiles: ["quickstart"]
@@ -48,7 +110,7 @@ services:
       - openvaas-data:/var/lib/openvaas
     restart: unless-stopped
 
-  # ---------------------------------------------------------------- S3 backed
+  # ---------------------------------------------------------------- platform
   mps:
     build:
       context: ..
@@ -60,8 +122,12 @@ services:
       - mps-data:/var/lib/openvaas
     ports:
       - "8090:8090"
+    depends_on:
+      minio:
+        condition: service_healthy
     restart: unless-stopped
 
+  # No host ports and no container_name: scale with --scale mps-worker=N.
   mps-worker:
     build:
       context: ..
@@ -71,7 +137,11 @@ services:
     volumes:
       - ./config/mps.yaml:/etc/openvaas/mps.yaml:ro
       - mps-data:/var/lib/openvaas          # shares the job database with mps
-    depends_on: [mps]
+    depends_on:
+      mps:
+        condition: service_started
+      minio:
+        condition: service_healthy
     restart: unless-stopped
 
   vod:
@@ -80,11 +150,11 @@ services:
       dockerfile: deploy/Dockerfile
     command: ["openvod", "-config", "/etc/openvaas/vod.yaml"]
     environment:
-      S3_ENDPOINT: "${S3_ENDPOINT:?set S3_ENDPOINT, for example minio.example:9000}"
-      S3_REGION: "${S3_REGION:-us-east-1}"
-      S3_ACCESS_KEY: "${S3_ACCESS_KEY:?set S3_ACCESS_KEY}"
-      S3_SECRET_KEY: "${S3_SECRET_KEY:?set S3_SECRET_KEY}"
-      S3_USE_SSL: "${S3_USE_SSL:-false}"
+      OPENVAAS_S3_ENDPOINT: "${OPENVAAS_S3_ENDPOINT:-minio:9000}"
+      OPENVAAS_S3_REGION: "${OPENVAAS_S3_REGION:-us-east-1}"
+      OPENVAAS_S3_ACCESS_KEY: "${OPENVAAS_S3_ACCESS_KEY:-minioadmin}"
+      OPENVAAS_S3_SECRET_KEY: "${OPENVAAS_S3_SECRET_KEY:-minioadmin}"
+      OPENVAAS_S3_USE_SSL: "${OPENVAAS_S3_USE_SSL:-false}"
       OPENVAAS_MASTER_KEY: "${OPENVAAS_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
       OPENVAAS_ROOT_AK: "${OPENVAAS_ROOT_AK:-openvaas-root}"
       OPENVAAS_ROOT_SK: "${OPENVAAS_ROOT_SK:?set OPENVAAS_ROOT_SK}"
@@ -102,7 +172,11 @@ services:
       - vod-data:/var/lib/openvaas
     ports:
       - "8080:8080"
-    depends_on: [mps]
+    depends_on:
+      mps:
+        condition: service_started
+      minio:
+        condition: service_healthy
     restart: unless-stopped
 
   edge:
@@ -116,11 +190,17 @@ services:
       - edge-cache:/var/lib/openvaas
     ports:
       - "8082:8080"
-    depends_on: [vod]
+    depends_on:
+      vod:
+        condition: service_started
+      minio:
+        condition: service_healthy
     restart: unless-stopped
 
 volumes:
   openvaas-data:
+  mysql-data:
+  minio-data:
   mps-data:
   vod-data:
   edge-cache:

@@ -143,6 +143,7 @@ docs/                     架构与 API 文档
 make test                               # 全部测试（集成测试需要 ffmpeg）
 go test ./pkg/...                       # 基础包单元测试
 OPENVAAS_TEST_S3=1 go test ./internal/.. # 对象存储切换为 S3 协议（进程内 gofakes3）再跑一遍集成测试
+make test-minio                         # 起本地真实 MinIO，全套测试对着真实对象存储再跑一遍
 OPENVAAS_TEST_VERBOSE=1 go test ./internal/vod -run TestVODEndToEnd -v
 ```
 
@@ -159,9 +160,10 @@ OPENVAAS_TEST_VERBOSE=1 go test ./internal/vod -run TestVODEndToEnd -v
 # 容器快速上手：一个容器跑全部组件（本地文件系统存储，不依赖外部服务）
 docker compose -f deploy/docker-compose.yaml --profile quickstart up --build
 
-# 正式形态：mps / mps-worker / vod / edge 四个容器 + 外部 S3 兼容对象存储
-cp deploy/.env.example deploy/.env        # 填写密钥与 S3 端点
+# 正式形态：MySQL + Redis + MinIO 基础设施，mps / mps-worker / vod / edge 四类容器
+cp deploy/.env.example deploy/.env        # 填写密钥；对象存储默认用内置 MinIO，可改指向外部 S3 兼容服务
 docker compose -f deploy/docker-compose.yaml up --build
+docker compose -f deploy/docker-compose.yaml up --build --scale mps-worker=3   # worker 水平扩容
 ```
 
 `deploy/config/*.yaml` 是面向 S3 的容器配置，`config/*.yaml` 是单机文件系统配置。
@@ -187,7 +189,7 @@ docker compose -f deploy/docker-compose.yaml up --build
 
 - AI 能力（ASR、OCR、审核、智能封面）、私有 DRM、直播、计费出账尚未实现，预留了扩展点。
 - 数据库目前是 SQLite；SQL 刻意保持可移植，但 MySQL/PostgreSQL 驱动尚未接入。
-- S3 后端通过 S3 协议模拟服务（gofakes3）验证，尚未在 MinIO / Ceph / 云厂商对象存储上实测。
+- S3 后端在真实 MinIO 上验证过（`make test-minio` 起本地 MinIO 重放全套测试）；云厂商对象存储需要真实凭证，尚未实测，复核清单见 [docs/S3-COMPAT.md](docs/S3-COMPAT.md)。
 - `deploy/` 下的镜像与 compose 编排未在本机实测（构建机没有可用的容器运行时）；配置文件的 YAML 与环境变量展开已校验。
-- MinIO 官方镜像已从公共仓库下架，compose 不再内置对象存储，正式形态需要自备 S3 兼容服务。
+- MinIO 官方镜像已从 Docker Hub 下架，compose 从 quay.io 拉取 MinIO。
 - 边缘节点的 HTTPS 需要自行提供证书。

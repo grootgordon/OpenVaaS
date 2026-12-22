@@ -22,12 +22,11 @@ import (
 	"time"
 
 	"github.com/grootgordon/OpenVaaS/internal/mps"
+	"github.com/grootgordon/OpenVaaS/internal/testenv"
 	"github.com/grootgordon/OpenVaaS/pkg/hlsutil"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 	"github.com/grootgordon/OpenVaaS/pkg/storage"
 	"github.com/grootgordon/OpenVaaS/pkg/webhook"
-	"github.com/johannesboyne/gofakes3"
-	"github.com/johannesboyne/gofakes3/backend/s3mem"
 )
 
 const (
@@ -37,25 +36,12 @@ const (
 	rootSK = "openvaas-root-secret"
 )
 
-// testStoreConfig returns the object store used by the integration tests.
-// Set OPENVAAS_TEST_S3=1 to run everything against an in-process S3 protocol
-// server (gofakes3) instead of the local filesystem.
+// testStoreConfig returns the object store used by the integration tests:
+// a real S3 endpoint (OPENVAAS_TEST_S3_ENDPOINT), the in-process S3 protocol
+// fake (OPENVAAS_TEST_S3=1) or the local filesystem.
 func testStoreConfig(t *testing.T, dir string) storage.StoreConfig {
 	t.Helper()
-	if os.Getenv("OPENVAAS_TEST_S3") != "" {
-		fake := gofakes3.New(s3mem.New(), gofakes3.WithLogger(gofakes3.DiscardLog())).Server()
-		ts := httptest.NewServer(fake)
-		t.Cleanup(ts.Close)
-		pathStyle := true
-		return storage.StoreConfig{
-			Type: "s3",
-			S3Config: storage.S3Config{
-				Endpoint: strings.TrimPrefix(ts.URL, "http://"), Region: "us-east-1",
-				AccessKey: "test", SecretKey: "test", PathStyle: &pathStyle,
-			},
-		}
-	}
-	return storage.StoreConfig{Type: "fs", Root: filepath.Join(dir, "objects")}
+	return testenv.StoreConfig(t, filepath.Join(dir, "objects"))
 }
 
 func testLogger() *slog.Logger {

@@ -15,11 +15,11 @@ storage:
   stores:
     s3:
       type: s3
-      endpoint: "${S3_ENDPOINT}"
-      region: "${S3_REGION:-us-east-1}"
-      access_key: "${S3_ACCESS_KEY}"
-      secret_key: "${S3_SECRET_KEY}"
-      use_ssl: ${S3_USE_SSL:-false}
+      endpoint: "${OPENVAAS_S3_ENDPOINT}"
+      region: "${OPENVAAS_S3_REGION:-us-east-1}"
+      access_key: "${OPENVAAS_S3_ACCESS_KEY}"
+      secret_key: "${OPENVAAS_S3_SECRET_KEY}"
+      use_ssl: ${OPENVAAS_S3_USE_SSL:-false}
       path_style: true
 
 control_plane:

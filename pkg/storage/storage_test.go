@@ -47,6 +47,36 @@ func newS3TestStore(t *testing.T) Store {
 	return s
 }
 
+// newRealS3TestStore connects to a real S3 compatible server configured
+// through the environment (the same variables as internal/testenv; they are
+// read here directly because testenv imports this package). It is only
+// added to the suite when OPENVAAS_TEST_S3_ENDPOINT is set;
+// scripts/test-minio.sh does that against a fresh MinIO.
+func newRealS3TestStore(t *testing.T) Store {
+	t.Helper()
+	endpoint := strings.TrimSpace(os.Getenv("OPENVAAS_TEST_S3_ENDPOINT"))
+	if endpoint == "" {
+		t.Skip("OPENVAAS_TEST_S3_ENDPOINT not set")
+	}
+	ak := os.Getenv("OPENVAAS_TEST_S3_ACCESS_KEY")
+	if ak == "" {
+		ak = "minioadmin"
+	}
+	sk := os.Getenv("OPENVAAS_TEST_S3_SECRET_KEY")
+	if sk == "" {
+		sk = "minioadmin"
+	}
+	pathStyle := true
+	s, err := NewS3Store("reals3", S3Config{
+		Endpoint: endpoint, Region: "us-east-1",
+		AccessKey: ak, SecretKey: sk, PathStyle: &pathStyle,
+	})
+	if err != nil {
+		t.Fatalf("NewS3Store: %v", err)
+	}
+	return s
+}
+
 func TestStoreConformance(t *testing.T) {
 	backends := []struct {
 		name  string
@@ -54,6 +84,7 @@ func TestStoreConformance(t *testing.T) {
 	}{
 		{"fs", newFSTestStore},
 		{"s3", newS3TestStore},
+		{"reals3", newRealS3TestStore},
 	}
 	for _, b := range backends {
 		t.Run(b.name, func(t *testing.T) {

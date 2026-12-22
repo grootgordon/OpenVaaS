@@ -23,6 +23,9 @@ build:
 test:
 	$(GO) test ./... -count=1
 
+test-minio:
+	./scripts/test-minio.sh ./...
+
 test-unit:
 	$(GO) test ./pkg/... -count=1
 

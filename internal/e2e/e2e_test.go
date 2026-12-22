@@ -22,10 +22,10 @@ import (
 
 	"github.com/grootgordon/OpenVaaS/internal/edge"
 	"github.com/grootgordon/OpenVaaS/internal/mps"
+	"github.com/grootgordon/OpenVaaS/internal/testenv"
 	"github.com/grootgordon/OpenVaaS/internal/vod"
 	"github.com/grootgordon/OpenVaaS/pkg/hlsutil"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
-	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 const (
@@ -55,7 +55,7 @@ func newEnv(t *testing.T) *env {
 	}
 	dir := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
-	objects := storage.StoreConfig{Type: "fs", Root: filepath.Join(dir, "objects")}
+	objects := testenv.StoreConfig(t, filepath.Join(dir, "objects"))
 
 	mpsCfg := mps.DefaultConfig(filepath.Join(dir, "mps"))
 	mpsCfg.Server.Listen = "127.0.0.1:0"

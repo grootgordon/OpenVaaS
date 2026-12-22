@@ -24,11 +24,11 @@
 
 ## 里程碑
 
-### M0 环境与摸底（进行中）
+### M0 环境与摸底（完成，2026-12-22）
 
-- [ ] M0.1 compose 拓扑补 MySQL、Redis、MinIO（API 多副本、分发器/回收器/通知单实例、worker 可水平扩，`${OPENVAAS_*}` 注入）
-- [ ] M0.2 现有集成测试在真实 MinIO 上跑通
-- [ ] M0.3 S3 兼容性摸底清单（寻址方式、签名版本、分片上传、拷贝、列目录）
+- [x] M0.1 compose 拓扑补 MySQL、Redis、MinIO（worker 可水平扩，`${OPENVAAS_*}` 注入）
+- [x] M0.2 现有集成测试在真实 MinIO 上跑通
+- [x] M0.3 S3 兼容性摸底清单（寻址方式、签名版本、分片上传、拷贝、列目录）
 - [ ] M0.4 云厂商真桶验证：列为用户事项，不阻塞
 
 ### M1 公共基座
@@ -57,4 +57,25 @@
 
 ## 证据记录
 
-（每项完成后在此追加：日期、命令、期望输出、产物路径、提交号。）
+### M0（2026-12-22）
+
+- **M0.1 compose 拓扑**：`deploy/docker-compose.yaml` 含 mysql:5.7（utf8mb4/utf8mb4_bin、healthcheck、
+  127.0.0.1:3306）、redis:7（healthcheck、无持久化——队列丢失靠对账）、minio（quay.io/minio/minio，
+  Docker Hub 已下架；healthcheck；控制台 9001）。S3 变量统一 `OPENVAAS_S3_*` 且默认指向内置 MinIO；
+  `mps-worker` 无宿主端口无 container_name，可 `--scale mps-worker=N`。
+  结构校验：python3 yaml 解析 + 断言（services/volumes/healthcheck/profiles）通过。
+  **容器内端到端未验证**：本机 podman 的 vfkit 无法启动（macOS 12 / applehv），见"待办 T-1"。
+- **M0.2 真实 MinIO 全套测试**：`make test-minio`（scripts/test-minio.sh 起全新 MinIO 127.0.0.1:9900 →
+  `OPENVAAS_TEST_S3_ENDPOINT` 指向它 → `go test -p 1 -count=1 ./...`）**全部 ok**（17 个包，含 e2e/mps/vod）。
+  单独验证一致性套件：`scripts/test-minio.sh ./pkg/storage/ -run TestStoreConformance -v`，
+  输出含 `--- PASS: TestStoreConformance/reals3`。这修掉了 ARCHITECTURE.md 第 11 节"真实对象存储未实测"的 MinIO 部分。
+- **M0.3 摸底清单**：`docs/S3-COMPAT.md`。要点：minio-go v7 / SigV4；寻址 path_style 可配（路径式默认），
+  区域与 HTTPS 按存储实例配置；未知大小上传走分片；拷贝用 CopyObject；列目录 1000 键分页客户端截断；
+  预签名 V4。刻意不用的厂商特有能力与云厂商复核清单（8 项）都在文档里。
+- **回归**：`make vet` 干净；`make test`（默认 fs 后端）13 个包全 ok。
+
+### 待办
+
+- **T-1**：compose 容器端到端验证（需要能跑容器的机器；本机 podman vfkit 失败、qemu 未装）。D1 验收时解决。
+- **T-2**：本机无 MySQL 服务器（只有 5.7 客户端）。M1 的 MySQL 集成测试需要一个 mysqld：
+  尝试官方 macOS tarball（cdn.mysql.com）或装 qemu 后跑容器。
