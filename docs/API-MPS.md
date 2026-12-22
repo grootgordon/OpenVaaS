@@ -45,7 +45,7 @@ API 版本 `2014-06-18`，动作命名与参数风格对齐阿里云 MPS。全�
 | 级别 | 说明 |
 |---|---|
 | 用户 | 租户的 AccessKey，只能访问自己的模板、作业、桶 |
-| 服务账号 | 受信任的调用方（如 VOD），必须传 `TenantId`，可使用任意已注册桶，可代租户创建模板与流水线 |
+| 服务账号 | 受信任的调用方（如 VOD），必须传 `TenantId`，在目标租户的命名空间内操作，可代租户创建平台桶、模板与流水线 |
 | root | 平台管理员，创建用户与访问密钥 |
 
 ---
@@ -284,13 +284,33 @@ X-OpenVaaS-Delivery: <uuid>
 
 ## 桶
 
-MPS 通过"桶注册表"把桶名映射到对象存储实例。普通租户只能使用自己的桶；服务账号可使用任意已注册桶。
+MPS 通过"桶注册表"把桶名映射到对象存储。登记表按"租户 + 桶名"唯一：`Input.Bucket` 只在调用方自己的租户内解析，
+别的租户登记过的名字对它不存在（返回 `InvalidBucket.NotFound`）。桶有两类：
 
-| 动作 | 参数 |
-|---|---|
-| `CreateBucket` | `Bucket`、`Store`（存储实例名，仅服务账号可指定） |
-| `ListBuckets` | |
-| `DeleteBucket` | `Bucket` |
+| 类别 | 谁能登记 | 存储 | 凭证 |
+|---|---|---|---|
+| 平台桶 | 平台管理员、服务账号 | 平台配置的存储实例（`Store`，默认实例可省略） | 平台持有 |
+| 自有桶 | 租户自己 | 业务方自己的 S3 兼容存储 | 业务方的密钥，加密保存在平台，接口永不返回 |
+
+| 动作 | 身份 | 参数 |
+|---|---|---|
+| `CreateBucket` | 服务账号 / root | `Bucket`、`Store`（存储实例名）；登记平台桶 |
+| `RegisterBucket` | 用户 | `Bucket`、`Endpoint`、`Region`（可省）、`AccessKey`、`SecretKey`；登记自有桶 |
+| `UpdateBucketCredentials` | 用户 | `Bucket`、`AccessKey`、`SecretKey`；先探测再保存 |
+| `ValidateBucket` | 用户 | `Bucket`；重新做兼容性探测并记录时间 |
+| `DisableBucket` / `EnableBucket` | 用户 | `Bucket`；停用后新作业不能再引用（`InvalidBucket.Disabled`） |
+| `ListBuckets` | 用户 | 返回类别、端点、状态、最近校验时间 |
+| `DeleteBucket` | 用户 | `Bucket`；只注销登记，不删桶内对象 |
+
+自有桶的登记约束：
+
+- **端点白名单**：`Endpoint` 必须在平台配置的 `storage.endpoint_allowlist` 里；寻址方式（路径式 / 虚拟主机式）和
+  是否 HTTPS 由平台按端点配置，租户不能指定。端点被移出白名单后，引用它的桶立即不可用。
+- **密钥加密**：密钥用平台主密钥加密后入库；平台没有配置主密钥时拒绝登记。
+- **登记即探测**：桶必须已存在，并各做一次写、读、列目录、删除；不通过返回 `InvalidBucket.NotAccessible`。
+- **凭证不落日志**：平台的日志和审计里不出现密钥。
+
+登记与更新凭证的参数名是 `AccessKey` / `SecretKey`：`AccessKeyId` 是协议自身的公共参数（调用方的密钥 ID），不能用作业务参数。
 
 ---
 

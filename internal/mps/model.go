@@ -216,12 +216,45 @@ type Pipeline struct {
 	UpdatedAt       time.Time `json:"UpdateTime"`
 }
 
-// Bucket registers an object store bucket that jobs may reference.
+// Bucket kinds.
+const (
+	// BucketKindPlatform: a bucket in a storage instance the platform
+	// configures; the platform holds the credentials. Only the platform
+	// administrator and service accounts create these.
+	BucketKindPlatform = "platform"
+	// BucketKindOwn: a bucket in the tenant's own S3 compatible storage,
+	// registered by the tenant with its own credentials (DESIGN-PLATFORM.md
+	// 5.2).
+	BucketKindOwn = "own"
+)
+
+// Bucket statuses.
+const (
+	BucketActive   = "Active"
+	BucketDisabled = "Disabled"
+)
+
+// Bucket registers an object store bucket that jobs may reference. The
+// registry key is (tenant, name): a name only ever resolves inside the
+// calling tenant.
 type Bucket struct {
-	Name      string    `json:"Bucket"`
-	Store     string    `json:"-"`
-	TenantID  int64     `json:"UserId,omitempty"`
-	CreatedAt time.Time `json:"CreateTime"`
+	Name     string `json:"Bucket"`
+	TenantID int64  `json:"UserId,omitempty"`
+	Kind     string `json:"Kind"`
+	// Store is the platform storage instance of a platform bucket.
+	Store string `json:"-"`
+	// Endpoint, Region and AccessKeyID describe the tenant's own storage.
+	// The secret is never returned.
+	Endpoint    string `json:"Endpoint,omitempty"`
+	Region      string `json:"Region,omitempty"`
+	AccessKeyID string `json:"AccessKeyId,omitempty"`
+	Status      string `json:"Status"`
+	// SecretCipher is the encrypted secret of an own bucket (never exposed).
+	SecretCipher string `json:"-"`
+	// LastValidatedAt is when the compatibility probe last succeeded.
+	LastValidatedAt *time.Time `json:"LastValidateTime,omitempty"`
+	CreatedAt       time.Time  `json:"CreateTime"`
+	UpdatedAt       time.Time  `json:"UpdateTime"`
 }
 
 // Topology is the DAG of a media workflow (Alibaba Cloud MPS shape).

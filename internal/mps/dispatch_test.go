@@ -61,7 +61,7 @@ func newQueueMPS(t *testing.T, roles []string, withWorker bool) *queueEnv {
 	cfg.Dispatch.Interval = 20 * time.Millisecond
 	cfg.Dispatch.ReconcileInterval = 50 * time.Millisecond
 	cfg.Dispatch.ReconcileAfter = 150 * time.Millisecond
-	cfg.Dispatch.WorkerStaleAfter = time.Second
+	cfg.Dispatch.WorkerStaleAfter = 3 * time.Second // wide margin: a loaded machine must not make a healthy ghost look stale
 	cfg.Callback.Interval = 100 * time.Millisecond
 
 	srv, err := New(cfg, testLogger())
@@ -114,16 +114,29 @@ func (q *queueEnv) newWorker(t *testing.T, id, class string) *Worker {
 	}, q.srv.store, q.srv.svc, q.srv.stores, runner, testLogger(), q.srv.metrics)
 }
 
+// ghost is a registered worker that never takes jobs.
+type ghost struct {
+	setStatus func(string)
+}
+
 // ghostWorker registers a worker that never takes jobs and keeps its
 // heartbeat fresh until the test ends. It gives the dispatcher capacity
 // without anything consuming the queue, so a test can observe the queue
-// itself. (Without a healthy worker the dispatcher enqueues nothing.)
-func (q *queueEnv) ghostWorker(t *testing.T, id, class string) {
+// itself. (Without a healthy worker the dispatcher enqueues nothing.) The
+// returned ghost can be switched to draining.
+func (q *queueEnv) ghostWorker(t *testing.T, id, class string) *ghost {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
+	var mu sync.Mutex
+	status := WorkerNormal
 	beat := func() {
-		if err := q.srv.store.HeartbeatWorker(ctx, WorkerRegistration{ID: id, CapabilityClass: class, Concurrency: 2}); err != nil && ctx.Err() == nil {
+		mu.Lock()
+		st := status
+		mu.Unlock()
+		if err := q.srv.store.HeartbeatWorker(ctx, WorkerRegistration{
+			ID: id, CapabilityClass: class, Concurrency: 2, Status: st,
+		}); err != nil && ctx.Err() == nil {
 			t.Errorf("ghost heartbeat: %v", err)
 		}
 	}
@@ -138,6 +151,12 @@ func (q *queueEnv) ghostWorker(t *testing.T, id, class string) {
 			}
 		}
 	}()
+	return &ghost{setStatus: func(s string) {
+		mu.Lock()
+		status = s
+		mu.Unlock()
+		beat()
+	}}
 }
 
 func (q *queueEnv) submitMediaInfo(t *testing.T, object string, extra map[string]any) string {
@@ -293,6 +312,12 @@ func TestQueueReconcileAfterQueueLoss(t *testing.T) {
 	id := q.submitMediaInfo(t, "input/sample.mp4", nil)
 
 	waitFor(t, "the dispatcher to enqueue the job", func() bool { return q.queueLen(t, DefaultCapabilityClass) == 1 })
+	// A waiting job is enqueued once, not once per round: the job stays
+	// queued for many rounds while no worker takes it.
+	time.Sleep(300 * time.Millisecond)
+	if n := q.queueLen(t, DefaultCapabilityClass); n != 1 {
+		t.Fatalf("queue length after 15 dispatch rounds = %d, want 1", n)
+	}
 
 	// The queue loses its content, as after a flush or a failover. Only
 	// this test's key is removed: the address may belong to a shared
@@ -485,7 +510,14 @@ func (q *flakyQueue) poppedID(id string) bool {
 }
 
 func (q *flakyQueue) Len(ctx context.Context, class string) (int64, error) { return 0, nil }
-func (q *flakyQueue) Close() error                                         { return nil }
+
+func (q *flakyQueue) IDs(ctx context.Context, class string) ([]string, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return append([]string(nil), q.ids...), nil
+}
+
+func (q *flakyQueue) Close() error { return nil }
 
 // ---------------------------------------------------------------- registry and caps
 
@@ -513,12 +545,12 @@ func TestWorkerRegistryDrivesTheQueue(t *testing.T) {
 		t.Fatalf("job state = %v, want %s", s, StateSubmitted)
 	}
 
-	// A worker that stopped reporting does not count.
-	if err := q.srv.store.HeartbeatWorker(ctx, WorkerRegistration{ID: "gone", Concurrency: 4}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := q.srv.db.ExecContext(ctx, `UPDATE mps_workers SET heartbeat_at = ? WHERE worker_id = ?`,
-		time.Now().Add(-time.Hour).UnixMilli(), "gone"); err != nil {
+	// A worker that stopped reporting does not count. It is inserted with
+	// an old heartbeat right away, so no dispatch round can see it as
+	// healthy in between.
+	if _, err := q.srv.db.ExecContext(ctx, `INSERT INTO mps_workers(worker_id, capability_class, gpu_spec, encoders,
+		concurrency, running, status, version, started_at, heartbeat_at) VALUES(?, ?, '', '', ?, 0, ?, '', ?, ?)`,
+		"gone", DefaultCapabilityClass, 4, WorkerNormal, time.Now().Add(-time.Hour).UnixMilli(), time.Now().Add(-time.Hour).UnixMilli()); err != nil {
 		t.Fatal(err)
 	}
 	time.Sleep(200 * time.Millisecond)
@@ -526,10 +558,10 @@ func TestWorkerRegistryDrivesTheQueue(t *testing.T) {
 		t.Fatalf("queue length with only a stale worker = %d, want 0", n)
 	}
 
-	// A healthy worker brings the queue up.
-	if err := q.srv.store.HeartbeatWorker(ctx, WorkerRegistration{ID: "w1", Concurrency: 2}); err != nil {
-		t.Fatal(err)
-	}
+	// A healthy worker brings the queue up. Its heartbeat is refreshed
+	// throughout, so the test does not depend on the dispatcher running
+	// within the staleness window.
+	w1 := q.ghostWorker(t, "w1", DefaultCapabilityClass)
 	waitFor(t, "the job to be enqueued", func() bool { return q.queueLen(t, DefaultCapabilityClass) == 1 })
 
 	// A draining worker no longer counts: a new job stays out of the queue.
@@ -539,14 +571,16 @@ func TestWorkerRegistryDrivesTheQueue(t *testing.T) {
 	if _, err := q.queue.Pop(ctx, DefaultCapabilityClass, time.Second); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := q.srv.db.ExecContext(ctx, `UPDATE mps_workers SET status = ? WHERE worker_id = ?`, WorkerDraining, "w1"); err != nil {
-		t.Fatal(err)
-	}
+	w1.setStatus(WorkerDraining)
 	q.submitMediaInfo(t, "input/sample.mp4", nil)
 	time.Sleep(200 * time.Millisecond)
 	if n := q.queueLen(t, DefaultCapabilityClass); n != 0 {
 		t.Fatalf("queue length with only a draining worker = %d, want 0", n)
 	}
+
+	// Back to normal: the new job goes in.
+	w1.setStatus(WorkerNormal)
+	waitFor(t, "the job to be enqueued after the worker recovered", func() bool { return q.queueLen(t, DefaultCapabilityClass) == 1 })
 }
 
 func TestCapabilityClassRouting(t *testing.T) {

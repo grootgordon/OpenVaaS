@@ -42,11 +42,10 @@ func (w *Worker) process(ctx context.Context, job *Job, report func(int)) (*JobR
 	}
 	defer os.RemoveAll(dir)
 
-	inBucket, err := w.svc.AuthorizeBucket(ctx, job.TenantID, true, job.Input.Bucket)
-	if err != nil {
-		return nil, err
-	}
-	inStore, err := w.stores.Get(inBucket.Store)
+	// Buckets resolve inside the job's tenant: a platform store for
+	// platform buckets, a client built from the tenant's own credentials
+	// for its own buckets.
+	inBucket, inStore, err := w.svc.ResolveBucketStore(ctx, job.TenantID, job.Input.Bucket)
 	if err != nil {
 		return nil, err
 	}
@@ -58,11 +57,7 @@ func (w *Worker) process(ctx context.Context, job *Job, report func(int)) (*JobR
 	if outBucketName == "" {
 		outBucketName = job.Input.Bucket
 	}
-	outBucket, err := w.svc.AuthorizeBucket(ctx, job.TenantID, true, outBucketName)
-	if err != nil {
-		return nil, err
-	}
-	outStore, err := w.stores.Get(outBucket.Store)
+	outBucket, outStore, err := w.svc.ResolveBucketStore(ctx, job.TenantID, outBucketName)
 	if err != nil {
 		return nil, err
 	}

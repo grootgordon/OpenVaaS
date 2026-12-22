@@ -108,6 +108,10 @@ type Config struct {
 	Storage struct {
 		Default string                         `yaml:"default"`
 		Stores  map[string]storage.StoreConfig `yaml:"stores"`
+		// EndpointAllowlist lists the S3 compatible endpoints tenants may
+		// register their own buckets on, with the addressing settings of
+		// each. Empty means no own bucket can be registered.
+		EndpointAllowlist []EndpointPolicy `yaml:"endpoint_allowlist"`
 	} `yaml:"storage"`
 	FFmpeg struct {
 		Binary      string `yaml:"binary"`
@@ -376,6 +380,7 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 	}
 	store := NewStore(d)
 	svc := NewService(store, stores, box, logger)
+	svc.EndpointAllowlist = cfg.Storage.EndpointAllowlist
 	metrics := httpx.NewMetrics()
 
 	api := openapi.NewServer("MPS", APIVersion, ident)
@@ -535,12 +540,12 @@ func (s *Server) bootstrap(ctx context.Context) error {
 			return err
 		}
 		bucket := fmt.Sprintf("mps-%d", t.ID)
-		if _, err := s.store.GetBucket(ctx, bucket); err != nil {
+		if _, err := s.store.GetBucket(ctx, t.ID, bucket); err != nil {
 			var apiErr *openapi.Error
 			if !errors.As(err, &apiErr) || apiErr.Code != "InvalidBucket.NotFound" {
 				return err
 			}
-			if _, err := s.svc.CreateBucket(ctx, t.ID, false, bucket, ""); err != nil {
+			if _, err := s.svc.CreatePlatformBucket(ctx, t.ID, bucket, ""); err != nil {
 				// Another process may have registered the bucket first.
 				if !openapi.IsCode(err, "EntityAlreadyExists.Bucket") {
 					return err

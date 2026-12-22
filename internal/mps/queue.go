@@ -25,6 +25,9 @@ type JobQueue interface {
 	Pop(ctx context.Context, class string, timeout time.Duration) (string, error)
 	// Len returns the number of ids currently waiting.
 	Len(ctx context.Context, class string) (int64, error)
+	// IDs returns the ids currently waiting. The reconciliation uses it to
+	// tell an id that was lost from one that is still queued.
+	IDs(ctx context.Context, class string) ([]string, error)
 	Close() error
 }
 
@@ -69,6 +72,10 @@ func (q *redisJobQueue) Pop(ctx context.Context, class string, timeout time.Dura
 
 func (q *redisJobQueue) Len(ctx context.Context, class string) (int64, error) {
 	return q.c.LLen(ctx, q.key(class)).Result()
+}
+
+func (q *redisJobQueue) IDs(ctx context.Context, class string) ([]string, error) {
+	return q.c.LRange(ctx, q.key(class), 0, -1).Result()
 }
 
 func (q *redisJobQueue) Close() error { return q.c.Close() }

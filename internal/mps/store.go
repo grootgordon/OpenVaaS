@@ -19,9 +19,7 @@ type Store struct{ db *sql.DB }
 
 func NewStore(d *sql.DB) *Store { return &Store{db: d} }
 
-func isUnique(err error) bool {
-	return err != nil && strings.Contains(strings.ToLower(err.Error()), "unique")
-}
+func isUnique(err error) bool { return db.IsUniqueViolation(err) }
 
 func jsonString(v any) string {
 	if v == nil {
@@ -36,57 +34,129 @@ func jsonString(v any) string {
 
 // ---------------------------------------------------------------- buckets
 
+const bucketCols = `tenant_id, name, kind, store, endpoint, region, access_key_id, secret_cipher, status,
+	last_validated_at, created_at, updated_at`
+
+func scanBucket(row interface{ Scan(...any) error }) (*Bucket, error) {
+	var b Bucket
+	var validated, created, updated int64
+	err := row.Scan(&b.TenantID, &b.Name, &b.Kind, &b.Store, &b.Endpoint, &b.Region, &b.AccessKeyID,
+		&b.SecretCipher, &b.Status, &validated, &created, &updated)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, sql.ErrNoRows
+		}
+		return nil, err
+	}
+	if validated > 0 {
+		t := db.Time(validated)
+		b.LastValidatedAt = &t
+	}
+	b.CreatedAt, b.UpdatedAt = db.Time(created), db.Time(updated)
+	return &b, nil
+}
+
+// CreateBucket inserts a registration. The key is (tenant, name): the same
+// name in two tenants is two buckets.
 func (s *Store) CreateBucket(ctx context.Context, b Bucket) error {
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO mps_buckets(name, store, tenant_id, created_at) VALUES(?, ?, ?, ?)`,
-		b.Name, b.Store, b.TenantID, db.Now())
+	now := db.Now()
+	if b.Kind == "" {
+		b.Kind = BucketKindPlatform
+	}
+	if b.Status == "" {
+		b.Status = BucketActive
+	}
+	var validated int64
+	if b.LastValidatedAt != nil {
+		validated = b.LastValidatedAt.UnixMilli()
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO mps_buckets(`+bucketCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		b.TenantID, b.Name, b.Kind, b.Store, b.Endpoint, b.Region, b.AccessKeyID, b.SecretCipher, b.Status,
+		validated, now, now)
 	if err != nil && isUnique(err) {
 		return openapi.Conflict("EntityAlreadyExists.Bucket", "bucket %q is already registered", b.Name)
 	}
 	return err
 }
 
-func (s *Store) GetBucket(ctx context.Context, name string) (*Bucket, error) {
-	var b Bucket
-	var created int64
-	err := s.db.QueryRowContext(ctx, `SELECT name, store, tenant_id, created_at FROM mps_buckets WHERE name = ?`, name).
-		Scan(&b.Name, &b.Store, &b.TenantID, &created)
+// GetBucket returns the registration of one tenant. A name that is not
+// registered for this tenant does not exist as far as the caller is
+// concerned: cross-tenant access answers NotFound, never Forbidden.
+func (s *Store) GetBucket(ctx context.Context, tenantID int64, name string) (*Bucket, error) {
+	b, err := scanBucket(s.db.QueryRowContext(ctx, `SELECT `+bucketCols+` FROM mps_buckets WHERE tenant_id = ? AND name = ?`, tenantID, name))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, openapi.NotFound("InvalidBucket.NotFound", "bucket %q is not registered", name)
 		}
 		return nil, err
 	}
-	b.CreatedAt = db.Time(created)
-	return &b, nil
+	return b, nil
 }
 
 func (s *Store) ListBuckets(ctx context.Context, tenantID int64) ([]Bucket, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT name, store, tenant_id, created_at FROM mps_buckets WHERE tenant_id = ? ORDER BY name`, tenantID)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+bucketCols+` FROM mps_buckets WHERE tenant_id = ? ORDER BY name`, tenantID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []Bucket
 	for rows.Next() {
-		var b Bucket
-		var created int64
-		if err := rows.Scan(&b.Name, &b.Store, &b.TenantID, &created); err != nil {
+		b, err := scanBucket(rows)
+		if err != nil {
 			return nil, err
 		}
-		b.CreatedAt = db.Time(created)
-		out = append(out, b)
+		out = append(out, *b)
 	}
 	return out, rows.Err()
 }
 
-func (s *Store) DeleteBucket(ctx context.Context, name string, tenantID int64) error {
-	res, err := s.db.ExecContext(ctx, `DELETE FROM mps_buckets WHERE name = ? AND tenant_id = ?`, name, tenantID)
+func (s *Store) DeleteBucket(ctx context.Context, tenantID int64, name string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM mps_buckets WHERE tenant_id = ? AND name = ?`, tenantID, name)
 	if err != nil {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return openapi.NotFound("InvalidBucket.NotFound", "bucket %q is not registered for this user", name)
+		return openapi.NotFound("InvalidBucket.NotFound", "bucket %q is not registered", name)
+	}
+	return nil
+}
+
+// UpdateBucketCredentials replaces the credentials of an own bucket.
+func (s *Store) UpdateBucketCredentials(ctx context.Context, tenantID int64, name, accessKeyID, secretCipher string, validatedAt int64) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE mps_buckets SET access_key_id = ?, secret_cipher = ?, last_validated_at = ?, updated_at = ?
+		WHERE tenant_id = ? AND name = ? AND kind = ?`,
+		accessKeyID, secretCipher, validatedAt, db.Now(), tenantID, name, BucketKindOwn)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return openapi.NotFound("InvalidBucket.NotFound", "bucket %q is not registered", name)
+	}
+	return nil
+}
+
+// MarkBucketValidated records a successful probe.
+func (s *Store) MarkBucketValidated(ctx context.Context, tenantID int64, name string, at int64) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE mps_buckets SET last_validated_at = ?, updated_at = ? WHERE tenant_id = ? AND name = ?`,
+		at, db.Now(), tenantID, name)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return openapi.NotFound("InvalidBucket.NotFound", "bucket %q is not registered", name)
+	}
+	return nil
+}
+
+// SetBucketStatus enables or disables a bucket.
+func (s *Store) SetBucketStatus(ctx context.Context, tenantID int64, name, status string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE mps_buckets SET status = ?, updated_at = ? WHERE tenant_id = ? AND name = ?`,
+		status, db.Now(), tenantID, name)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return openapi.NotFound("InvalidBucket.NotFound", "bucket %q is not registered", name)
 	}
 	return nil
 }
@@ -757,9 +827,10 @@ func (s *Store) FinishJob(ctx context.Context, id, state string, result *JobResu
 	return err
 }
 
-// RequeueJob returns a running job to the queue for another attempt.
+// RequeueJob returns a running job to the queue for another attempt. Its
+// enqueue record is cleared, so the dispatcher treats it as a new job.
 func (s *Store) RequeueJob(ctx context.Context, id, message string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE mps_jobs SET state = ?, worker_id = '', lease_until = 0, message = ?, updated_at = ? WHERE id = ?`,
+	_, err := s.db.ExecContext(ctx, `UPDATE mps_jobs SET state = ?, worker_id = '', lease_until = 0, enqueued_at = 0, message = ?, updated_at = ? WHERE id = ?`,
 		StateSubmitted, message, db.Now(), id)
 	return err
 }
@@ -776,7 +847,7 @@ func (s *Store) ReapExpiredLeases(ctx context.Context, maxAttempts int) (requeue
 		n, _ := res.RowsAffected()
 		return n, nil
 	}
-	if requeued, err = exec(`UPDATE mps_jobs SET state = ?, worker_id = '', lease_until = 0,
+	if requeued, err = exec(`UPDATE mps_jobs SET state = ?, worker_id = '', lease_until = 0, enqueued_at = 0,
 		message = 'worker lease expired, job requeued', updated_at = ?
 		WHERE state = ? AND lease_until < ? AND cancel_requested = 0 AND attempts < ?`,
 		StateSubmitted, now, StateTranscoding, now, maxAttempts); err != nil {

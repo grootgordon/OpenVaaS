@@ -32,6 +32,15 @@ storage:
       secret_key: "${OPENVAAS_S3_SECRET_KEY}"
       use_ssl: ${OPENVAAS_S3_USE_SSL:-false}
       path_style: true
+  # Endpoints tenants may register their own buckets on (RegisterBucket).
+  # Empty means no own bucket can be registered. Addressing (path style or
+  # virtual host, http or https) is configured per endpoint here, never by
+  # the tenant.
+  # endpoint_allowlist:
+  #   - endpoint: "${OPENVAAS_S3_ENDPOINT:-minio:9000}"
+  #     region: "${OPENVAAS_S3_REGION:-us-east-1}"
+  #     path_style: true
+  #     use_ssl: ${OPENVAAS_S3_USE_SSL:-false}
 
 ffmpeg:
   binary: ffmpeg

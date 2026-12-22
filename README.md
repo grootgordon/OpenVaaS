@@ -19,7 +19,7 @@
 | 一体化 | `openvaas` | 单进程启动以上全部组件（开发/演示用） |
 | CLI（平台共用） | `ovaas` | 阿里云 V1 签名的命令行客户端：调用任意动作、上传、等转码、取播放地址 |
 
-设计文档见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 文档见 [docs/API-MPS.md](docs/API-MPS.md)、[docs/API-VOD.md](docs/API-VOD.md)、[docs/API-ACTIONS.md](docs/API-ACTIONS.md)（112 个动作的索引）。
+设计文档见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 文档见 [docs/API-MPS.md](docs/API-MPS.md)、[docs/API-VOD.md](docs/API-VOD.md)、[docs/API-ACTIONS.md](docs/API-ACTIONS.md)（117 个动作的索引）。
 对标阿里云 MPS / VOD 的差距与取舍见 [docs/GAP-ALIYUN.md](docs/GAP-ALIYUN.md)，MPS 优先的路线图与平台设计（多租户接入、存储接入、作业分发、MySQL 改造、SDK、控制台）见 [docs/DESIGN-PLATFORM.md](docs/DESIGN-PLATFORM.md)，MPS 独立交付的目标与验收标准见 [docs/GOAL-MPS.md](docs/GOAL-MPS.md)。
 
 ---

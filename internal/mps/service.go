@@ -1,20 +1,49 @@
 package mps
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"path"
 	"strings"
+	"sync"
+	"time"
 
+	"github.com/grootgordon/OpenVaaS/pkg/db"
 	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
 	"github.com/grootgordon/OpenVaaS/pkg/idgen"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 	"github.com/grootgordon/OpenVaaS/pkg/secret"
 	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
+
+// EndpointPolicy is one entry of the platform's endpoint allowlist: the S3
+// compatible endpoints tenants may register their own buckets on, together
+// with how each endpoint is addressed (DESIGN-PLATFORM.md 5.2/5.3). An
+// empty allowlist means no own bucket can be registered.
+type EndpointPolicy struct {
+	// Endpoint is a host or host:port. A scheme is accepted and ignored.
+	Endpoint string `yaml:"endpoint"`
+	// Region is used when the tenant does not pass one.
+	Region string `yaml:"region"`
+	// PathStyle selects path style addressing (bucket in the path) over
+	// virtual host style.
+	PathStyle bool `yaml:"path_style"`
+	// UseSSL selects https.
+	UseSSL bool `yaml:"use_ssl"`
+}
+
+func normalizeEndpoint(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if i := strings.Index(s, "://"); i >= 0 {
+		s = s[i+3:]
+	}
+	return strings.TrimSuffix(s, "/")
+}
 
 // Service implements the MPS business logic: bucket authorization, template
 // resolution, job validation and submission.
@@ -23,34 +52,112 @@ type Service struct {
 	stores *storage.Registry
 	box    *secret.Box
 	logger *slog.Logger
+
+	// EndpointAllowlist is the platform's list of endpoints tenants may
+	// register their own buckets on.
+	EndpointAllowlist []EndpointPolicy
+
+	mu         sync.Mutex
+	ownClients map[string]ownClient // storage clients of own buckets, by tenant and name
+}
+
+type ownClient struct {
+	store storage.Store
 }
 
 func NewService(store *Store, stores *storage.Registry, box *secret.Box, logger *slog.Logger) *Service {
-	return &Service{store: store, stores: stores, box: box, logger: logger}
+	return &Service{store: store, stores: stores, box: box, logger: logger, ownClients: map[string]ownClient{}}
 }
 
 // ---------------------------------------------------------------- buckets
 
-// AuthorizeBucket checks that a tenant may reference a bucket. Trusted
-// service accounts may use any registered bucket; regular tenants only
-// their own buckets and shared buckets (tenant 0).
-func (s *Service) AuthorizeBucket(ctx context.Context, tenantID int64, trusted bool, name string) (*Bucket, error) {
+// AuthorizeBucket resolves a bucket inside the caller's tenant. A name
+// that is not registered for this tenant does not exist for it: there is no
+// way to reach, or even detect, another tenant's bucket (G-30).
+func (s *Service) AuthorizeBucket(ctx context.Context, tenantID int64, name string) (*Bucket, error) {
 	if name == "" {
 		return nil, openapi.MissingParameter("Bucket")
 	}
-	b, err := s.store.GetBucket(ctx, name)
+	b, err := s.store.GetBucket(ctx, tenantID, name)
 	if err != nil {
 		return nil, err
 	}
-	if !trusted && b.TenantID != 0 && b.TenantID != tenantID {
-		return nil, openapi.Forbidden("bucket %q does not belong to user %d", name, tenantID)
+	if b.Status == BucketDisabled {
+		return nil, openapi.NotFound("InvalidBucket.Disabled", "bucket %q is disabled", name)
 	}
 	return b, nil
 }
 
-// CreateBucket registers a bucket and makes sure it exists in the store.
-// A store name of "" uses the default store.
-func (s *Service) CreateBucket(ctx context.Context, tenantID int64, trusted bool, name, storeName string) (*Bucket, error) {
+// ResolveBucketStore authorizes a bucket and returns the store instance to
+// read and write it with: a platform store for platform buckets, a client
+// built from the tenant's credentials for own buckets.
+func (s *Service) ResolveBucketStore(ctx context.Context, tenantID int64, name string) (*Bucket, storage.Store, error) {
+	b, err := s.AuthorizeBucket(ctx, tenantID, name)
+	if err != nil {
+		return nil, nil, err
+	}
+	st, err := s.storeFor(b)
+	if err != nil {
+		return nil, nil, err
+	}
+	return b, st, nil
+}
+
+func (s *Service) storeFor(b *Bucket) (storage.Store, error) {
+	if b.Kind != BucketKindOwn {
+		return s.stores.Get(b.Store)
+	}
+	policy, ok := s.policyFor(b.Endpoint)
+	if !ok {
+		return nil, openapi.NewError("InvalidBucket.NotAccessible", 400,
+			"endpoint %q of bucket %q is no longer in the platform allowlist", b.Endpoint, b.Name)
+	}
+	// The cache key carries everything the client is built from, so a
+	// credential rotation or an addressing change on the platform side
+	// takes effect without a restart.
+	key := fmt.Sprintf("%d/%s/%d/%v/%v", b.TenantID, b.Name, b.UpdatedAt.UnixMilli(), policy.PathStyle, policy.UseSSL)
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if c, ok := s.ownClients[key]; ok {
+		return c.store, nil
+	}
+	secretKey, err := s.box.Decrypt(b.SecretCipher)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt credentials of bucket %q: %w", b.Name, err)
+	}
+	st, err := newOwnStore(key, policy, b.Region, b.AccessKeyID, secretKey)
+	if err != nil {
+		return nil, err
+	}
+	// Drop the clients this bucket had before (older credentials or
+	// addressing) so rotations do not pile up.
+	prefix := fmt.Sprintf("%d/%s/", b.TenantID, b.Name)
+	for k := range s.ownClients {
+		if strings.HasPrefix(k, prefix) {
+			delete(s.ownClients, k)
+		}
+	}
+	s.ownClients[key] = ownClient{store: st}
+	return st, nil
+}
+
+// newOwnStore builds a client for a tenant's own storage. Addressing
+// (path style or virtual host, http or https) is a property of the
+// endpoint and comes from the platform's allowlist entry, never from the
+// tenant.
+func newOwnStore(name string, policy EndpointPolicy, region, accessKeyID, secretKey string) (storage.Store, error) {
+	pathStyle := policy.PathStyle
+	return storage.NewS3Store("own:"+name, storage.S3Config{
+		Endpoint: policy.Endpoint, Region: region, AccessKey: accessKeyID, SecretKey: secretKey,
+		UseSSL: policy.UseSSL, PathStyle: &pathStyle,
+	})
+}
+
+// CreatePlatformBucket registers a bucket in a platform storage instance
+// and makes sure it exists there. Only the platform administrator and
+// service accounts may do this (the API layer enforces it).
+func (s *Service) CreatePlatformBucket(ctx context.Context, tenantID int64, name, storeName string) (*Bucket, error) {
 	if err := storage.ValidateBucket(name); err != nil {
 		return nil, openapi.InvalidParameter("%s", err.Error())
 	}
@@ -61,40 +168,237 @@ func (s *Service) CreateBucket(ctx context.Context, tenantID int64, trusted bool
 	if err != nil {
 		return nil, openapi.InvalidParameter("%s", err.Error())
 	}
-	if !trusted {
-		// Regular tenants may only create buckets in the default store.
-		if storeName != s.stores.Default().Name() {
-			return nil, openapi.Forbidden("store %q is not available", storeName)
-		}
-	}
-	b := Bucket{Name: name, Store: storeName, TenantID: tenantID}
+	b := Bucket{Name: name, TenantID: tenantID, Kind: BucketKindPlatform, Store: storeName, Status: BucketActive}
 	if err := s.store.CreateBucket(ctx, b); err != nil {
 		return nil, err
 	}
 	if err := st.EnsureBucket(ctx, name); err != nil {
+		// Keep the registry consistent with the storage.
+		_ = s.store.DeleteBucket(ctx, tenantID, name)
 		s.logger.Error("mps: failed to create bucket in store", "bucket", name, "store", storeName, "error", err)
 		return nil, openapi.InternalError("failed to create bucket %q in store: %v", name, err)
 	}
-	got, err := s.store.GetBucket(ctx, name)
+	return s.store.GetBucket(ctx, tenantID, name)
+}
+
+// RegisterBucketInput is a tenant owned bucket registration.
+type RegisterBucketInput struct {
+	Name            string
+	Endpoint        string
+	Region          string
+	AccessKeyID     string
+	AccessKeySecret string
+}
+
+func (s *Service) policyFor(endpoint string) (EndpointPolicy, bool) {
+	want := normalizeEndpoint(endpoint)
+	for _, p := range s.EndpointAllowlist {
+		if normalizeEndpoint(p.Endpoint) == want {
+			p.Endpoint = want
+			return p, true
+		}
+	}
+	return EndpointPolicy{}, false
+}
+
+func (s *Service) requireOwnBucketReady(endpoint string) (EndpointPolicy, error) {
+	policy, ok := s.policyFor(endpoint)
+	if !ok {
+		return policy, openapi.InvalidParameter("endpoint %q is not in the platform allowlist", endpoint)
+	}
+	if !s.box.Encrypted() {
+		return policy, openapi.Forbidden("registering own buckets requires a configured master key")
+	}
+	return policy, nil
+}
+
+// RegisterBucket registers a bucket in the tenant's own S3 compatible
+// storage. The endpoint must be allowlisted, the secret is encrypted with
+// the master key before it is stored, and the bucket is probed (exists,
+// write, read, list, delete) so an incompatible storage fails here instead
+// of in the middle of a job.
+func (s *Service) RegisterBucket(ctx context.Context, tenantID int64, in RegisterBucketInput) (*Bucket, error) {
+	if err := storage.ValidateBucket(in.Name); err != nil {
+		return nil, openapi.InvalidParameter("%s", err.Error())
+	}
+	if in.Endpoint == "" {
+		return nil, openapi.MissingParameter("Endpoint")
+	}
+	if in.AccessKeyID == "" {
+		return nil, openapi.MissingParameter("AccessKeyId")
+	}
+	if in.AccessKeySecret == "" {
+		return nil, openapi.MissingParameter("AccessKeySecret")
+	}
+	policy, err := s.requireOwnBucketReady(in.Endpoint)
 	if err != nil {
 		return nil, err
 	}
-	return got, nil
+	region := in.Region
+	if region == "" {
+		region = policy.Region
+	}
+	st, err := newOwnStore("probe", policy, region, in.AccessKeyID, in.AccessKeySecret)
+	if err != nil {
+		return nil, openapi.InvalidParameter("%s", err.Error())
+	}
+	if err := s.probe(ctx, st, in.Name); err != nil {
+		return nil, err
+	}
+	cipher, err := s.box.Encrypt(in.AccessKeySecret)
+	if err != nil {
+		return nil, openapi.InternalError("failed to encrypt bucket credentials")
+	}
+	now := time.Now().UTC()
+	b := Bucket{
+		Name: in.Name, TenantID: tenantID, Kind: BucketKindOwn, Status: BucketActive,
+		Endpoint: policy.Endpoint, Region: region, AccessKeyID: in.AccessKeyID, SecretCipher: cipher,
+		LastValidatedAt: &now,
+	}
+	if err := s.store.CreateBucket(ctx, b); err != nil {
+		return nil, err
+	}
+	s.logger.Info("mps: own bucket registered", "user_id", tenantID, "bucket", b.Name, "endpoint", b.Endpoint)
+	return s.store.GetBucket(ctx, tenantID, in.Name)
+}
+
+// UpdateBucketCredentials replaces the credentials of an own bucket after a
+// successful probe.
+func (s *Service) UpdateBucketCredentials(ctx context.Context, tenantID int64, name, accessKeyID, accessKeySecret string) (*Bucket, error) {
+	b, err := s.store.GetBucket(ctx, tenantID, name)
+	if err != nil {
+		return nil, err
+	}
+	if b.Kind != BucketKindOwn {
+		return nil, openapi.InvalidParameter("bucket %q is not a tenant owned bucket", name)
+	}
+	if accessKeyID == "" {
+		return nil, openapi.MissingParameter("AccessKeyId")
+	}
+	if accessKeySecret == "" {
+		return nil, openapi.MissingParameter("AccessKeySecret")
+	}
+	policy, err := s.requireOwnBucketReady(b.Endpoint)
+	if err != nil {
+		return nil, err
+	}
+	st, err := newOwnStore("probe", policy, b.Region, accessKeyID, accessKeySecret)
+	if err != nil {
+		return nil, openapi.InvalidParameter("%s", err.Error())
+	}
+	if err := s.probe(ctx, st, name); err != nil {
+		return nil, err
+	}
+	cipher, err := s.box.Encrypt(accessKeySecret)
+	if err != nil {
+		return nil, openapi.InternalError("failed to encrypt bucket credentials")
+	}
+	if err := s.store.UpdateBucketCredentials(ctx, tenantID, name, accessKeyID, cipher, db.Now()); err != nil {
+		return nil, err
+	}
+	return s.store.GetBucket(ctx, tenantID, name)
+}
+
+// ValidateBucket runs the compatibility probe again with the stored
+// credentials and records the result.
+func (s *Service) ValidateBucket(ctx context.Context, tenantID int64, name string) (*Bucket, error) {
+	b, err := s.store.GetBucket(ctx, tenantID, name)
+	if err != nil {
+		return nil, err
+	}
+	st, err := s.storeFor(b)
+	if err != nil {
+		return nil, openapi.InternalError("failed to open bucket %q: %v", name, err)
+	}
+	if err := s.probe(ctx, st, name); err != nil {
+		return nil, err
+	}
+	if err := s.store.MarkBucketValidated(ctx, tenantID, name, db.Now()); err != nil {
+		return nil, err
+	}
+	return s.store.GetBucket(ctx, tenantID, name)
+}
+
+// SetBucketStatus disables or enables a bucket. A disabled bucket cannot be
+// referenced by new or running jobs. Only tenant owned buckets can be
+// switched by the tenant itself; platform buckets need a trusted caller.
+func (s *Service) SetBucketStatus(ctx context.Context, tenantID int64, name, status string, trusted bool) (*Bucket, error) {
+	if status != BucketActive && status != BucketDisabled {
+		return nil, openapi.InvalidParameter("Status must be Active or Disabled")
+	}
+	b, err := s.store.GetBucket(ctx, tenantID, name)
+	if err != nil {
+		return nil, err
+	}
+	if b.Kind == BucketKindPlatform && !trusted {
+		return nil, openapi.Forbidden("platform bucket %q can only be disabled by the platform administrator or a service account", name)
+	}
+	if err := s.store.SetBucketStatus(ctx, tenantID, name, status); err != nil {
+		return nil, err
+	}
+	return s.store.GetBucket(ctx, tenantID, name)
 }
 
 func (s *Service) ListBuckets(ctx context.Context, tenantID int64) ([]Bucket, error) {
 	return s.store.ListBuckets(ctx, tenantID)
 }
 
-func (s *Service) DeleteBucket(ctx context.Context, tenantID int64, trusted bool, name string) error {
-	b, err := s.AuthorizeBucket(ctx, tenantID, trusted, name)
+// DeleteBucket removes a registration. Objects in the bucket are not
+// touched.
+func (s *Service) DeleteBucket(ctx context.Context, tenantID int64, name string) error {
+	return s.store.DeleteBucket(ctx, tenantID, name)
+}
+
+// probe runs the compatibility probe of DESIGN-PLATFORM.md 5.2: the bucket
+// must exist, and one write, read, list and delete must succeed. Only the
+// failing step and the storage's own error text are reported; credentials
+// never appear in the platform's logs.
+func (s *Service) probe(ctx context.Context, st storage.Store, bucket string) error {
+	fail := func(step string, err error) error {
+		s.logger.Warn("mps: bucket probe failed", "bucket", bucket, "step", step)
+		return openapi.NewError("InvalidBucket.NotAccessible", 400, "bucket %q is not usable: %s: %v", bucket, step, err)
+	}
+	exists, err := st.BucketExists(ctx, bucket)
 	if err != nil {
-		return err
+		return fail("check", err)
 	}
-	if b.TenantID == 0 && !trusted {
-		return openapi.Forbidden("shared bucket %q cannot be deleted", name)
+	if !exists {
+		return fail("check", fmt.Errorf("the bucket does not exist on the endpoint"))
 	}
-	return s.store.DeleteBucket(ctx, name, b.TenantID)
+	key := ".openvaas-probe/" + idgen.Alnum(16)
+	payload := []byte("openvaas bucket probe " + key)
+	if _, err := st.Put(ctx, bucket, key, bytes.NewReader(payload), int64(len(payload)), storage.PutOptions{}); err != nil {
+		return fail("write", err)
+	}
+	rc, _, err := st.Get(ctx, bucket, key, storage.GetOptions{})
+	if err != nil {
+		return fail("read", err)
+	}
+	got, readErr := io.ReadAll(rc)
+	rc.Close()
+	if readErr != nil {
+		return fail("read", readErr)
+	}
+	if !bytes.Equal(got, payload) {
+		return fail("read", fmt.Errorf("the object read back differs from the object written"))
+	}
+	objs, err := st.List(ctx, bucket, ".openvaas-probe/", 10)
+	if err != nil {
+		return fail("list", err)
+	}
+	found := false
+	for _, o := range objs {
+		if o.Key == key {
+			found = true
+		}
+	}
+	if !found {
+		return fail("list", fmt.Errorf("the object just written was not listed"))
+	}
+	if err := st.Delete(ctx, bucket, key); err != nil {
+		return fail("delete", err)
+	}
+	return nil
 }
 
 // ---------------------------------------------------------------- templates
@@ -532,7 +836,7 @@ type SubmitJobsInput struct {
 }
 
 // SubmitJobs validates and enqueues a transcode job.
-func (s *Service) SubmitJobs(ctx context.Context, tenantID int64, trusted bool, in SubmitJobsInput) ([]*Job, error) {
+func (s *Service) SubmitJobs(ctx context.Context, tenantID int64, in SubmitJobsInput) ([]*Job, error) {
 	if in.Input.Bucket == "" {
 		return nil, openapi.MissingParameter("Input.Bucket")
 	}
@@ -542,7 +846,7 @@ func (s *Service) SubmitJobs(ctx context.Context, tenantID int64, trusted bool, 
 	if err := storage.ValidateKey(in.Input.Object); err != nil {
 		return nil, openapi.InvalidParameter("Input.Object %q is not a valid object key", in.Input.Object)
 	}
-	inBucket, err := s.AuthorizeBucket(ctx, tenantID, trusted, in.Input.Bucket)
+	inBucket, err := s.AuthorizeBucket(ctx, tenantID, in.Input.Bucket)
 	if err != nil {
 		return nil, err
 	}
@@ -550,7 +854,7 @@ func (s *Service) SubmitJobs(ctx context.Context, tenantID int64, trusted bool, 
 	if outBucketName == "" {
 		outBucketName = in.Input.Bucket
 	}
-	if _, err := s.AuthorizeBucket(ctx, tenantID, trusted, outBucketName); err != nil {
+	if _, err := s.AuthorizeBucket(ctx, tenantID, outBucketName); err != nil {
 		return nil, err
 	}
 	if len(in.Outputs) == 0 {
@@ -642,9 +946,11 @@ func validVariantName(s string) bool {
 // checkInputExists fails fast when the source object is missing. Storage
 // outages are logged but do not block submission; the worker reports them.
 func (s *Service) checkInputExists(ctx context.Context, b *Bucket, key string) error {
-	st, err := s.stores.Get(b.Store)
+	// The store the bucket lives in: a platform instance, or the tenant's
+	// own storage for an own bucket.
+	st, err := s.storeFor(b)
 	if err != nil {
-		return openapi.InternalError("%s", err.Error())
+		return openapi.AsError(err)
 	}
 	if _, err := st.Head(ctx, b.Name, key); err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
@@ -656,7 +962,7 @@ func (s *Service) checkInputExists(ctx context.Context, b *Bucket, key string) e
 }
 
 // SubmitSnapshotJob enqueues a snapshot / sprite job.
-func (s *Service) SubmitSnapshotJob(ctx context.Context, tenantID int64, trusted bool, in struct {
+func (s *Service) SubmitSnapshotJob(ctx context.Context, tenantID int64, in struct {
 	Input           Input
 	SnapshotConfig  SnapshotConfig
 	OutputBucket    string
@@ -681,7 +987,7 @@ func (s *Service) SubmitSnapshotJob(ctx context.Context, tenantID int64, trusted
 	if err := storage.ValidateKey(in.SnapshotConfig.OutputObject); err != nil {
 		return nil, openapi.InvalidParameter("SnapshotConfig.OutputObject %q is not a valid object key", in.SnapshotConfig.OutputObject)
 	}
-	inBucket, err := s.AuthorizeBucket(ctx, tenantID, trusted, in.Input.Bucket)
+	inBucket, err := s.AuthorizeBucket(ctx, tenantID, in.Input.Bucket)
 	if err != nil {
 		return nil, err
 	}
@@ -689,7 +995,7 @@ func (s *Service) SubmitSnapshotJob(ctx context.Context, tenantID int64, trusted
 	if outBucketName == "" {
 		outBucketName = in.Input.Bucket
 	}
-	if _, err := s.AuthorizeBucket(ctx, tenantID, trusted, outBucketName); err != nil {
+	if _, err := s.AuthorizeBucket(ctx, tenantID, outBucketName); err != nil {
 		return nil, err
 	}
 	if _, err := s.ResolveSnapshotTemplate(ctx, tenantID, &in.SnapshotConfig); err != nil {
@@ -720,7 +1026,7 @@ func (s *Service) SubmitSnapshotJob(ctx context.Context, tenantID int64, trusted
 }
 
 // SubmitSimpleJob enqueues a MediaInfo or Analysis job.
-func (s *Service) SubmitSimpleJob(ctx context.Context, tenantID int64, trusted bool, jobType string, in struct {
+func (s *Service) SubmitSimpleJob(ctx context.Context, tenantID int64, jobType string, in struct {
 	Input           Input
 	AnalysisConfig  *ffmpeg.AnalysisConfig
 	PipelineID      int64
@@ -737,7 +1043,7 @@ func (s *Service) SubmitSimpleJob(ctx context.Context, tenantID int64, trusted b
 	if err := storage.ValidateKey(in.Input.Object); err != nil {
 		return nil, openapi.InvalidParameter("Input.Object %q is not a valid object key", in.Input.Object)
 	}
-	b, err := s.AuthorizeBucket(ctx, tenantID, trusted, in.Input.Bucket)
+	b, err := s.AuthorizeBucket(ctx, tenantID, in.Input.Bucket)
 	if err != nil {
 		return nil, err
 	}

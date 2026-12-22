@@ -58,6 +58,9 @@ var (
 	reCreateTable = regexp.MustCompile(`(?is)^CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(`)
 	reCreateIndex = regexp.MustCompile(`(?is)^CREATE\s+(UNIQUE\s+)?INDEX\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)\s+ON\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)`)
 	reAlterTable  = regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.*)$`)
+	reDropTable   = regexp.MustCompile(`(?is)^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*$`)
+	reRenameTable = regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+([A-Za-z_][A-Za-z0-9_]*)\s+RENAME\s+TO\s+([A-Za-z_][A-Za-z0-9_]*)\s*$`)
+	reInsertSel   = regexp.MustCompile(`(?is)^INSERT\s+INTO\s+[A-Za-z_][A-Za-z0-9_]*\s*\(.*\)\s*SELECT\b`)
 )
 
 // textTypes are the types MySQL cannot index without a prefix length and
@@ -120,6 +123,29 @@ func parseSchema(t *testing.T, name, body string) *schema {
 			s.Indexes = append(s.Indexes, index{
 				Name: strings.ToLower(m[2]), Table: strings.ToLower(m[3]), Columns: keyColumns("(" + m[4] + ")"),
 			})
+		case reRenameTable.MatchString(stmt):
+			m := reRenameTable.FindStringSubmatch(stmt)
+			from, to := strings.ToLower(m[1]), strings.ToLower(m[2])
+			tbl, ok := s.Tables[from]
+			if !ok {
+				t.Fatalf("%s: RENAME TO on unknown table %s", name, from)
+			}
+			if _, exists := s.Tables[to]; exists {
+				t.Fatalf("%s: RENAME TO %s, which already exists", name, to)
+			}
+			delete(s.Tables, from)
+			tbl.Name = to
+			s.Tables[to] = tbl
+			for i, n := range s.Order {
+				if n == from {
+					s.Order[i] = to
+				}
+			}
+			for i := range s.Indexes {
+				if s.Indexes[i].Table == from {
+					s.Indexes[i].Table = to
+				}
+			}
 		case reAlterTable.MatchString(stmt):
 			m := reAlterTable.FindStringSubmatch(stmt)
 			tbl, ok := s.Tables[strings.ToLower(m[1])]
@@ -127,14 +153,40 @@ func parseSchema(t *testing.T, name, body string) *schema {
 				t.Fatalf("%s: ALTER TABLE on unknown table %s", name, m[1])
 			}
 			for _, item := range splitTopLevel(m[2]) {
-				const prefix = "ADD COLUMN "
-				if !strings.HasPrefix(strings.ToUpper(item), prefix) {
-					t.Fatalf("%s: %s: only ADD COLUMN is used in ALTER TABLE: %s", name, tbl.Name, item)
+				up := strings.ToUpper(item)
+				switch {
+				case strings.HasPrefix(up, "ADD COLUMN "):
+					tbl.Columns = append(tbl.Columns, parseColumn(t, name, tbl.Name, strings.TrimSpace(item[len("ADD COLUMN "):])))
+				case strings.HasPrefix(up, "ADD PRIMARY KEY"):
+					tbl.PK = keyColumns(item)
+				case strings.HasPrefix(up, "DROP PRIMARY KEY"):
+					tbl.PK = nil
+				default:
+					t.Fatalf("%s: %s: unsupported ALTER TABLE item: %s", name, tbl.Name, item)
 				}
-				tbl.Columns = append(tbl.Columns, parseColumn(t, name, tbl.Name, strings.TrimSpace(item[len(prefix):])))
 			}
+		case reDropTable.MatchString(stmt):
+			// Part of rebuilding a table (SQLite cannot change a primary
+			// key in place).
+			dropped := strings.ToLower(reDropTable.FindStringSubmatch(stmt)[1])
+			delete(s.Tables, dropped)
+			for i, n := range s.Order {
+				if n == dropped {
+					s.Order = append(s.Order[:i], s.Order[i+1:]...)
+					break
+				}
+			}
+			kept := s.Indexes[:0]
+			for _, ix := range s.Indexes {
+				if ix.Table != dropped {
+					kept = append(kept, ix)
+				}
+			}
+			s.Indexes = kept
+		case reInsertSel.MatchString(stmt):
+			// Copying rows into a rebuilt table; no schema change.
 		default:
-			t.Fatalf("%s: statement is neither CREATE TABLE, CREATE INDEX nor ALTER TABLE: %s", name, stmt)
+			t.Fatalf("%s: unsupported statement: %s", name, stmt)
 		}
 	}
 	return s
@@ -264,12 +316,15 @@ func TestMigrationDialectsMatch(t *testing.T) {
 			sq := loadSchema(t, root, p.sqlite)
 			my := loadSchema(t, root, p.mysql)
 
-			if strings.Join(sq.Order, ",") != strings.Join(my.Order, ",") {
+			// Table and column order carry no meaning (every statement
+			// names its columns, and SQLite rebuilds a table to change its
+			// primary key), so sets are compared.
+			if got, want := sortedJoin(sq.Order), sortedJoin(my.Order); got != want {
 				t.Fatalf("tables differ:\n sqlite: %v\n mysql:  %v", sq.Order, my.Order)
 			}
 			for _, name := range sq.Order {
 				a, b := sq.Tables[name], my.Tables[name]
-				if strings.Join(sq.columnNames(a), ",") != strings.Join(my.columnNames(b), ",") {
+				if got, want := sortedJoin(sq.columnNames(a)), sortedJoin(my.columnNames(b)); got != want {
 					t.Errorf("table %s: columns differ\n sqlite: %v\n mysql:  %v", name, sq.columnNames(a), my.columnNames(b))
 				}
 				if strings.Join(a.PK, ",") != strings.Join(b.PK, ",") {
@@ -284,6 +339,12 @@ func TestMigrationDialectsMatch(t *testing.T) {
 			}
 		})
 	}
+}
+
+func sortedJoin(items []string) string {
+	out := append([]string(nil), items...)
+	sort.Strings(out)
+	return strings.Join(out, ",")
 }
 
 func uniqueSets(tbl *table) []string {

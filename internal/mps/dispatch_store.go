@@ -115,32 +115,38 @@ func (s *Store) DeleteWorkersBefore(ctx context.Context, before int64) (int64, e
 	return n, nil
 }
 
-// runnableJobsSQL selects the job ids the dispatcher may enqueue for one
-// capability class. Ordering is the first two levels of the dispatcher's
-// policy (priority, then submission time); pipeline concurrency quota and
-// tenant fairness are layered on in M2 (DESIGN-PLATFORM.md 7.4).
-const runnableJobsSQL = `SELECT j.id FROM mps_jobs j
-	WHERE j.state = ? AND j.cancel_requested = 0 AND j.capability_class = ?
-	  AND NOT EXISTS (SELECT 1 FROM mps_pipelines p WHERE p.id = j.pipeline_id AND p.state = ?)
-	ORDER BY j.priority DESC, j.created_at ASC LIMIT ?`
+// The dispatcher selects the job ids it may enqueue for one capability
+// class with two queries that never overlap:
+//
+//   - new jobs: waiting and never enqueued (enqueued_at = 0);
+//   - stale jobs: waiting, enqueued before a cut-off — their id may have
+//     been lost from the queue (Redis flushed, a worker died after popping).
+//
+// A job is therefore enqueued once, not once per round; re-enqueueing is
+// the reconciliation's job. Ordering is the first two levels of the
+// dispatcher's policy (priority, then submission time); pipeline
+// concurrency quota and tenant fairness are layered on in M2
+// (DESIGN-PLATFORM.md 7.4).
+const (
+	newJobsSQL = `SELECT j.id FROM mps_jobs j
+		WHERE j.state = ? AND j.cancel_requested = 0 AND j.capability_class = ? AND j.enqueued_at = 0
+		  AND NOT EXISTS (SELECT 1 FROM mps_pipelines p WHERE p.id = j.pipeline_id AND p.state = ?)
+		ORDER BY j.priority DESC, j.created_at ASC LIMIT ?`
+	staleJobsSQL = `SELECT j.id FROM mps_jobs j
+		WHERE j.state = ? AND j.cancel_requested = 0 AND j.capability_class = ? AND j.enqueued_at > 0 AND j.enqueued_at < ?
+		  AND NOT EXISTS (SELECT 1 FROM mps_pipelines p WHERE p.id = j.pipeline_id AND p.state = ?)
+		ORDER BY j.priority DESC, j.created_at ASC LIMIT ?`
+)
 
-// RunnableJobIDs returns up to limit job ids that are waiting for a worker
-// of the given capability class.
-func (s *Store) RunnableJobIDs(ctx context.Context, class string, limit int) ([]string, error) {
-	return s.jobIDs(ctx, runnableJobsSQL, StateSubmitted, class, PipelinePaused, limit)
+// NewJobIDs returns up to limit job ids that are waiting for a worker of
+// the given capability class and have not been enqueued yet.
+func (s *Store) NewJobIDs(ctx context.Context, class string, limit int) ([]string, error) {
+	return s.jobIDs(ctx, newJobsSQL, StateSubmitted, class, PipelinePaused, limit)
 }
 
-// staleJobsSQL is runnableJobsSQL restricted to jobs whose id may have been
-// lost from the queue.
-const staleJobsSQL = `SELECT j.id FROM mps_jobs j
-	WHERE j.state = ? AND j.cancel_requested = 0 AND j.capability_class = ? AND j.enqueued_at < ?
-	  AND NOT EXISTS (SELECT 1 FROM mps_pipelines p WHERE p.id = j.pipeline_id AND p.state = ?)
-	ORDER BY j.priority DESC, j.created_at ASC LIMIT ?`
-
-// StaleQueuedJobIDs returns up to limit job ids that are still waiting and
-// whose last enqueue is older than before (unix ms): the reconciliation
-// re-enqueues them because their id may have been lost from the queue.
-func (s *Store) StaleQueuedJobIDs(ctx context.Context, class string, before int64, limit int) ([]string, error) {
+// StaleJobIDs returns up to limit job ids that are still waiting and were
+// last enqueued before the cut-off (unix ms).
+func (s *Store) StaleJobIDs(ctx context.Context, class string, before int64, limit int) ([]string, error) {
 	return s.jobIDs(ctx, staleJobsSQL, StateSubmitted, class, before, PipelinePaused, limit)
 }
 

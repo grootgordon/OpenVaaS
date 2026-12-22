@@ -36,7 +36,7 @@
 - [x] M1.1 身份库共用 + VOD 接线 + 引导幂等 + worker 去引导（G-01/G-36）
 - [x] M1.2 MySQL 驱动选择与双迁移脚本 + 构建期 SQL 检查（G-37/G-45）**（真实服务器验证待办 T-2）**
 - [x] M1.3 Redis 队列分发：分发器/回收器/对账/降级恢复/worker 心跳登记/能力类队列配置（G-43/G-46，7.3–7.6）
-- [ ] M1.4 桶按租户命名空间 + RegisterBucket 套件 + 隔离漏洞修复（G-30/G-31）
+- [x] M1.4 桶按租户命名空间 + RegisterBucket 套件 + 隔离漏洞修复（G-30/G-31）
 - [ ] M1.5 限流（429 Throttling + Retry-After）与审计（DescribeOperationLogs）（G-04）
 - [ ] M1.6 43 个动作类型化 + 生成器（OpenAPI、Markdown、TS 类型、四语言 SDK、契约快照）（G-05/G-19）
 - [ ] M1.7 AK 名称/范围/最后使用时间（G-02）
@@ -115,8 +115,9 @@
 - `dispatch.mode: db|queue`（默认 `db`，一体化与单机零依赖）；`queue` 模式用 go-redis v9（standalone / cluster，
   只做单键操作：LPUSH / BRPOP / LLEN）。`pkg/redisx` 负责连接，DSN 不注入任何额外参数。
 - 分发器（`internal/mps/dispatcher.go`，队列唯一写入者）：每 200ms 一轮，按在线正常 worker 的总并发 ×2（最低 16）
-  补队列；每 15s 对账一次，把"排队中且上次入队超过 30s"的作业重新入队（上限同队列上限，重复无害）。
-  排空中 / 超 30s 无心跳的 worker 不计入上限；没有健康 worker 的能力类上限为 0，作业等着。
+  补队列，只入队**从未入队**的作业；每 15s 对账一次，把"排队中、上次入队超过 30s、且 ID 已不在队列里"的作业
+  重新入队（先记入队时间再推送，重复无害）。排空中 / 超 30s 无心跳的 worker 不计入上限；
+  没有健康 worker 的能力类上限为 0，作业等着。重新排队的作业（重试、租约回收）清掉入队记录，按新作业处理。
 - worker：阻塞弹出 ID → 按主键条件更新认领（`ClaimJobByID`，无锁读）；认领失败（已被领、已取消、管道暂停）丢弃 ID；
   队列不可达时降级为数据库轮询（2s），恢复后自动切回；每 10s 写心跳登记表 `mps_workers`。
 - 能力类：标签 → 能力类的映射全部做成配置（`worker.capability.*`：标签环境变量、算作 GPU 的取值与前缀、类名模板）；
@@ -131,6 +132,28 @@
 - 证据：`make test-redis ./internal/mps/ -race` 通过（无数据竞争）；默认轨道 `make test` 全绿。
 - 范围外（按目标归 M2）：管道并发配额与租户公平（9.1）、退出先排空（7.6/9.1）、worker 暴露 HTTP 指标（9.4）、
   硬件编码器探测登记（9.3）、`ListWorkers` 接口（阶段 2）。
+- **M1.4 回归时发现并修正的分发器缺陷**（M1.3 的代码）：等待中的作业原本每一轮都被重新入队，同一个 ID 很快
+  堆到队列上限；改成一作业只入队一次、丢失的 ID 由对账按"不在队列里"补回。这同时消除了两条队列测试的偶发
+  超时（它们等的 `len == 1` 只在两轮之间恰好轮询到才成立）。修正后队列测试连续 3 轮通过。
+
+### M1.4 桶按租户命名空间与自有桶登记（2026-12-22）
+
+- 登记表主键从"桶名"改为"租户 + 桶名"（迁移 0003；SQLite 重建表，MySQL 原地改主键），
+  `Input.Bucket` 只在调用方租户内解析，跨租户一律 `InvalidBucket.NotFound`——**G-30 修复**：
+  租户不能再抢注 `ovod-1005`，未来租户 1005 的命名空间里也不会出现别人登记的名字。
+- 两类桶：平台桶（`CreateBucket`，仅服务账号 / root）与自有桶（`RegisterBucket` 套件：
+  `UpdateBucketCredentials`、`ValidateBucket`、`DisableBucket`、`EnableBucket`）。
+- 四条约束落地：端点白名单（`storage.endpoint_allowlist`，空则拒绝一切登记）、密钥用主密钥加密入库
+  （未配主密钥拒绝登记，接口永不返回密钥）、登记时探测（桶存在 + 写 / 读 / 列目录 / 删，失败
+  `InvalidBucket.NotAccessible`）、日志只记桶名与步骤。
+- `ListBuckets` 返回类别、端点、状态、最近校验时间；平台桶的停用与注销仅限服务账号 / root。
+- 文档：`docs/API-MPS.md` 桶一节重写；`docs/API-ACTIONS.md` 重新生成（117 个动作）。
+- 测试：`bucket_test.go`（命名空间隔离含 G-30 场景、平台桶权限、自有桶全流程、无主密钥、无白名单）。
+  自有桶用例在 gofakes3 与真实 MinIO 上都通过。过程中真实修掉两个问题：
+  登记表没有持久化寻址方式（worker 按虚拟主机式访问 `own-media.127.0.0.1` 失败）→ 改为使用时从
+  平台白名单解析；业务参数 `AccessKeyId` 与协议公共参数重名被绑定器过滤 → 改名为 `AccessKey` / `SecretKey`。
+- 证据：`make test`（15 包）、MinIO 轨道 `internal/mps`、VOD 与 e2e 全绿（见提交记录）。
+- 范围外：VOD 建桶用的存储与 MPS 登记的是否同一后端（G-41，VOD 接入阶段）。
 
 ### 待办
 

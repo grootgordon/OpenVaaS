@@ -122,7 +122,7 @@ func registerWorkflowActions(srv *openapi.Server, svc *Service) {
 	reg("DeactivateMediaWorkflow", "Deactivates a media workflow.", state(WorkflowInactive))
 
 	reg("SubmitMediaWorkflowJob", "Starts a workflow execution.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, trusted, err := scope(req)
+		tenantID, _, err := scope(req)
 		if err != nil {
 			return nil, err
 		}
@@ -135,7 +135,7 @@ func registerWorkflowActions(srv *openapi.Server, svc *Service) {
 		if err := req.Bind(&in); err != nil {
 			return nil, err
 		}
-		exec, err := svc.SubmitWorkflow(ctx, tenantID, trusted, in.MediaWorkflowID.Int64(), in.Input, in.UserData, in.ClientRequestID)
+		exec, err := svc.SubmitWorkflow(ctx, tenantID, in.MediaWorkflowID.Int64(), in.Input, in.UserData, in.ClientRequestID)
 		if err != nil {
 			return nil, err
 		}
@@ -199,7 +199,7 @@ func registerWorkflowActions(srv *openapi.Server, svc *Service) {
 }
 
 // SubmitWorkflow validates the request and creates a workflow execution.
-func (s *Service) SubmitWorkflow(ctx context.Context, tenantID int64, trusted bool, workflowID int64, in Input, userData, clientRequestID string) (*WorkflowExecution, error) {
+func (s *Service) SubmitWorkflow(ctx context.Context, tenantID int64, workflowID int64, in Input, userData, clientRequestID string) (*WorkflowExecution, error) {
 	if workflowID == 0 {
 		return nil, openapi.MissingParameter("MediaWorkflowId")
 	}
@@ -219,7 +219,7 @@ func (s *Service) SubmitWorkflow(ctx context.Context, tenantID int64, trusted bo
 	if wf.State != WorkflowActive {
 		return nil, openapi.Conflict("InvalidMediaWorkflow.State", "workflow %d is not active", workflowID)
 	}
-	b, err := s.AuthorizeBucket(ctx, tenantID, trusted, in.Bucket)
+	b, err := s.AuthorizeBucket(ctx, tenantID, in.Bucket)
 	if err != nil {
 		return nil, err
 	}
@@ -487,7 +487,7 @@ func (r *WorkflowRunner) submitActivity(ctx context.Context, exec *WorkflowExecu
 		for i := range outs {
 			outs[i].OutputObject = expandVars(outs[i].OutputObject, vars)
 		}
-		jobs, err := r.svc.SubmitJobs(ctx, exec.TenantID, true, SubmitJobsInput{
+		jobs, err := r.svc.SubmitJobs(ctx, exec.TenantID, SubmitJobsInput{
 			Input: in, Outputs: outs, OutputBucket: outBucket, OutputLocation: outLocation,
 			PipelineID: pipelineID, UserData: exec.UserData, Priority: 0,
 		})
@@ -505,7 +505,7 @@ func (r *WorkflowRunner) submitActivity(ctx context.Context, exec *WorkflowExecu
 			return nil, fmt.Errorf("activity %q: Parameters.SnapshotConfig is not valid: %w", id, err)
 		}
 		sc.OutputObject = expandVars(sc.OutputObject, vars)
-		job, err = r.svc.SubmitSnapshotJob(ctx, exec.TenantID, true, struct {
+		job, err = r.svc.SubmitSnapshotJob(ctx, exec.TenantID, struct {
 			Input           Input
 			SnapshotConfig  SnapshotConfig
 			OutputBucket    string
@@ -528,7 +528,7 @@ func (r *WorkflowRunner) submitActivity(ctx context.Context, exec *WorkflowExecu
 			}
 		}
 		var err error
-		job, err = r.svc.SubmitSimpleJob(ctx, exec.TenantID, true, act.Type, struct {
+		job, err = r.svc.SubmitSimpleJob(ctx, exec.TenantID, act.Type, struct {
 			Input           Input
 			AnalysisConfig  *ffmpeg.AnalysisConfig
 			PipelineID      int64

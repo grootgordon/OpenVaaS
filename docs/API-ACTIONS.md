@@ -16,14 +16,16 @@ API 版本：`2014-06-18`。请求方式：HTTP POST（表单参数）或 GET（
 | `AddTranscodeTemplate` | 用户 / 服务账号 / root | Creates a transcode template. |
 | `AddWatermarkTemplate` | 用户 / 服务账号 / root | Creates a watermark template. |
 | `CancelJob` | 用户 / 服务账号 / root | Cancels a job. |
-| `CreateBucket` | 用户 / 服务账号 / root | Registers a bucket for jobs. |
+| `CreateBucket` | 服务账号 / root | Registers a platform bucket for a user. Only the platform administrator and service accounts may call this. |
 | `DeactivateMediaWorkflow` | 用户 / 服务账号 / root | Deactivates a media workflow. |
-| `DeleteBucket` | 用户 / 服务账号 / root | Unregisters a bucket. |
+| `DeleteBucket` | 用户 / 服务账号 / root | Unregisters a bucket. Objects in the bucket are not deleted. |
 | `DeleteMediaWorkflow` | 用户 / 服务账号 / root | Deletes a media workflow. |
 | `DeletePipeline` | 用户 / 服务账号 / root | Deletes a pipeline. |
 | `DeleteSnapshotTemplate` | 用户 / 服务账号 / root | Deletes a snapshot template. |
 | `DeleteTranscodeTemplate` | 用户 / 服务账号 / root | Deletes a transcode template. |
 | `DeleteWatermarkTemplate` | 用户 / 服务账号 / root | Deletes a watermark template. |
+| `DisableBucket` | 用户 / 服务账号 / root | Disables a bucket: jobs can no longer reference it. |
+| `EnableBucket` | 用户 / 服务账号 / root | Enables a bucket again. |
 | `ListBuckets` | 用户 / 服务账号 / root | Lists the buckets of the user. |
 | `ListJobs` | 用户 / 服务账号 / root | Lists jobs of the user (newest first). |
 | `ListMediaWorkflow` | 用户 / 服务账号 / root | Lists media workflows. |
@@ -39,6 +41,7 @@ API 版本：`2014-06-18`。请求方式：HTTP POST（表单参数）或 GET（
 | `QuerySnapshotTemplateList` | 用户 / 服务账号 / root | Queries snapshot templates by id. |
 | `QueryTranscodeTemplateList` | 用户 / 服务账号 / root | Queries transcode templates by id. |
 | `QueryWatermarkTemplateList` | 用户 / 服务账号 / root | Queries watermark templates by id. |
+| `RegisterBucket` | 用户 / 服务账号 / root | Registers a bucket in the user's own S3 compatible storage. The endpoint must be in the platform allowlist; the credentials are stored encrypted and probed (write, read, list, delete) before the bucket is accepted. |
 | `SearchMediaWorkflow` | 用户 / 服务账号 / root | Searches media workflows by name. |
 | `SearchPipeline` | 用户 / 服务账号 / root | Searches pipelines by name. |
 | `SubmitAnalysisJob` | 用户 / 服务账号 / root | Submits a content analysis job (scenes, black frames, silence, loudness). |
@@ -47,11 +50,13 @@ API 版本：`2014-06-18`。请求方式：HTTP POST（表单参数）或 GET（
 | `SubmitMediaWorkflowJob` | 用户 / 服务账号 / root | Starts a workflow execution. |
 | `SubmitSnapshotJob` | 用户 / 服务账号 / root | Submits a snapshot or sprite job. |
 | `SubmitTranscodeJob` | 用户 / 服务账号 / root | Submits a transcode job with a single output. |
+| `UpdateBucketCredentials` | 用户 / 服务账号 / root | Replaces the credentials of a bucket in the user's own storage; the new credentials are probed before they are stored. |
 | `UpdateMediaWorkflow` | 用户 / 服务账号 / root | Updates a media workflow. |
 | `UpdatePipeline` | 用户 / 服务账号 / root | Updates a pipeline. |
 | `UpdateSnapshotTemplate` | 用户 / 服务账号 / root | Updates a snapshot template. |
 | `UpdateTranscodeTemplate` | 用户 / 服务账号 / root | Updates a transcode template. |
 | `UpdateWatermarkTemplate` | 用户 / 服务账号 / root | Updates a watermark template. |
+| `ValidateBucket` | 用户 / 服务账号 / root | Runs the compatibility probe of a bucket again and records the result. |
 
 ## VOD 视频点播（openvod）
 

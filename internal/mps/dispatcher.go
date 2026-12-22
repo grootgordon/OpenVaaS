@@ -106,12 +106,13 @@ func (d *Dispatcher) logFailure(msg string, err error) {
 	d.logger.Error(msg, "error", err)
 }
 
-// Dispatch runs one round: top up every capability class that has healthy
-// workers.
+// Dispatch runs one round: enqueue the jobs that are waiting and have not
+// been enqueued yet, for every capability class that has healthy workers.
 func (d *Dispatcher) Dispatch(ctx context.Context) error { return d.fill(ctx, false) }
 
 // Reconcile re-enqueues waiting jobs whose id may have been lost from the
-// queue (Redis flushed, a worker died after popping).
+// queue (Redis flushed, a worker died after popping): those last enqueued
+// longer ago than ReconcileAfter.
 func (d *Dispatcher) Reconcile(ctx context.Context) error { return d.fill(ctx, true) }
 
 // QueueLimit returns the queue length cap of a capability class given the
@@ -159,9 +160,29 @@ func (d *Dispatcher) fill(ctx context.Context, staleOnly bool) error {
 		}
 		var ids []string
 		if staleOnly {
-			ids, err = d.store.StaleQueuedJobIDs(ctx, class, now-d.cfg.ReconcileAfter.Milliseconds(), room)
+			ids, err = d.store.StaleJobIDs(ctx, class, now-d.cfg.ReconcileAfter.Milliseconds(), room)
+			if err == nil {
+				// Only ids that are not in the queue any more are re-enqueued:
+				// a job that is still waiting in the queue needs no copy.
+				var queuedIDs []string
+				if queuedIDs, err = d.queue.IDs(ctx, class); err != nil {
+					err = fmt.Errorf("queue content of class %s: %w", class, err)
+				} else {
+					present := make(map[string]bool, len(queuedIDs))
+					for _, id := range queuedIDs {
+						present[id] = true
+					}
+					kept := ids[:0]
+					for _, id := range ids {
+						if !present[id] {
+							kept = append(kept, id)
+						}
+					}
+					ids = kept
+				}
+			}
 		} else {
-			ids, err = d.store.RunnableJobIDs(ctx, class, room)
+			ids, err = d.store.NewJobIDs(ctx, class, room)
 		}
 		if err != nil {
 			return fmt.Errorf("waiting jobs of class %s: %w", class, err)
@@ -169,21 +190,21 @@ func (d *Dispatcher) fill(ctx context.Context, staleOnly bool) error {
 		if len(ids) == 0 {
 			continue
 		}
-		pushed := make([]string, 0, len(ids))
+		// Record the enqueue time before pushing: a push that fails after
+		// the record only delays the job until the reconciliation, while
+		// the other order could enqueue the same id every round until the
+		// record succeeds.
+		if err := d.store.MarkEnqueued(ctx, ids, now); err != nil {
+			return fmt.Errorf("record enqueue time for class %s: %w", class, err)
+		}
+		pushed := 0
 		for _, id := range ids {
 			if err := d.queue.Push(ctx, class, id); err != nil {
 				// Stop at the first failure; the reconciliation retries.
 				d.logger.Warn("mps: enqueue failed", "class", class, "job_id", id, "error", err)
 				break
 			}
-			pushed = append(pushed, id)
-		}
-		if len(pushed) == 0 {
-			continue
-		}
-		if err := d.store.MarkEnqueued(ctx, pushed, now); err != nil {
-			// The ids are in the queue; only the bookkeeping failed.
-			d.logger.Warn("mps: failed to record enqueue time", "class", class, "error", err)
+			pushed++
 		}
 		metric := "openvaas_mps_dispatch_enqueued_total"
 		help := "Job ids put into a capability queue by the dispatcher"
@@ -191,8 +212,8 @@ func (d *Dispatcher) fill(ctx context.Context, staleOnly bool) error {
 			metric = "openvaas_mps_dispatch_reconciled_total"
 			help = "Job ids re-enqueued by the reconciliation"
 		}
-		if d.metrics != nil {
-			d.metrics.Inc(metric, help, float64(len(pushed)), "class", class)
+		if d.metrics != nil && pushed > 0 {
+			d.metrics.Inc(metric, help, float64(pushed), "class", class)
 		}
 	}
 	return nil

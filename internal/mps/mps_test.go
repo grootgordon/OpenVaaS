@@ -55,7 +55,16 @@ type testEnv struct {
 	store  storage.Store
 	bucket string
 	tenant int64
+	// s3 is the S3 compatible backend behind the store, nil for the
+	// filesystem backend. Tests that register tenant owned buckets need it.
+	s3 *storage.S3Config
+	// fakeS3 is true for the in-process S3 protocol fake, which accepts
+	// any credentials.
+	fakeS3 bool
 }
+
+// testMasterKey is a 32 byte key for the secret box used by the tests.
+const testMasterKey = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="
 
 func newTestMPS(t *testing.T) *testEnv {
 	t.Helper()
@@ -65,7 +74,20 @@ func newTestMPS(t *testing.T) *testEnv {
 	dir := t.TempDir()
 	cfg := DefaultConfig(dir)
 	cfg.Database = testenv.Database(t, filepath.Join(dir, "mps.db"))
-	cfg.Storage.Stores["local"] = testStoreConfig(t, dir)
+	storeCfg := testStoreConfig(t, dir)
+	cfg.Storage.Stores["local"] = storeCfg
+	cfg.Security.MasterKey = testMasterKey
+	env := &testEnv{bucket: "mps-1001", tenant: 1001}
+	if storeCfg.Type == "s3" {
+		s3 := storeCfg.S3Config
+		env.s3 = &s3
+		env.fakeS3 = testenv.RealS3Config() == nil
+		// Tenants may register own buckets on the test endpoint.
+		cfg.Storage.EndpointAllowlist = []EndpointPolicy{{
+			Endpoint: s3.Endpoint, Region: s3.Region, UseSSL: s3.UseSSL,
+			PathStyle: s3.PathStyle == nil || *s3.PathStyle,
+		}}
+	}
 	cfg.Server.Listen = "127.0.0.1:0"
 	cfg.Worker.Concurrency = 2
 	cfg.Worker.PollInterval = 100 * time.Millisecond
@@ -80,15 +102,11 @@ func newTestMPS(t *testing.T) *testEnv {
 		ts.Close()
 		srv.Close()
 	})
-	return &testEnv{
-		srv:    srv,
-		ts:     ts,
-		client: openapi.NewClient(ts.URL, demoAK, demoSK, APIVersion),
-		root:   openapi.NewClient(ts.URL, rootAK, rootSK, APIVersion),
-		store:  srv.stores.Default(),
-		bucket: "mps-1001",
-		tenant: 1001,
-	}
+	env.srv, env.ts = srv, ts
+	env.client = openapi.NewClient(ts.URL, demoAK, demoSK, APIVersion)
+	env.root = openapi.NewClient(ts.URL, rootAK, rootSK, APIVersion)
+	env.store = srv.stores.Default()
+	return env
 }
 
 // uploadSample generates a short test video and stores it as input/sample.mp4.
@@ -490,13 +508,14 @@ func TestTenantIsolation(t *testing.T) {
 	if err := e.doErr(t, other, "DeleteTranscodeTemplate", map[string]any{"TranscodeTemplateId": tplID}); !openapi.IsCode(err, "InvalidTemplateId.NotFound") {
 		t.Errorf("expected InvalidTemplateId.NotFound, got %v", err)
 	}
-	// It cannot use the first tenant's bucket.
+	// It cannot use the first tenant's bucket: the name does not exist in
+	// its own namespace, and nothing reveals that it exists elsewhere.
 	err := e.doErr(t, other, "SubmitJobs", map[string]any{
 		"Input":   map[string]any{"Bucket": e.bucket, "Object": "input/sample.mp4"},
 		"Outputs": []map[string]any{{"OutputObject": "steal.mp4", "TemplateId": tplID}},
 	})
-	if !openapi.IsCode(err, "Forbidden") {
-		t.Errorf("expected Forbidden, got %v", err)
+	if !openapi.IsCode(err, "InvalidBucket.NotFound") {
+		t.Errorf("expected InvalidBucket.NotFound, got %v", err)
 	}
 	// Regular tenants cannot act for another tenant.
 	if err := e.doErr(t, other, "QueryJob", map[string]any{"JobId": jobID, "TenantId": 1001}); !openapi.IsCode(err, "InvalidJobId.NotFound") {
@@ -506,11 +525,13 @@ func TestTenantIsolation(t *testing.T) {
 	if err := e.doErr(t, other, "CreateUser", map[string]any{"UserName": "x"}); !openapi.IsCode(err, "Forbidden") {
 		t.Errorf("expected Forbidden for CreateUser, got %v", err)
 	}
-	// Its own bucket was not created automatically; it can create one.
-	e.do(t, other, "CreateBucket", map[string]any{"Bucket": "other-bucket"})
-	buckets := e.do(t, other, "ListBuckets", nil)["BucketList"].([]any)
-	if len(buckets) != 1 || buckets[0].(map[string]any)["Bucket"] != "other-bucket" {
-		t.Errorf("unexpected buckets: %v", buckets)
+	// Regular tenants cannot create platform buckets, and no bucket was
+	// created for the new tenant automatically.
+	if err := e.doErr(t, other, "CreateBucket", map[string]any{"Bucket": "other-bucket"}); !openapi.IsCode(err, "Forbidden") {
+		t.Errorf("expected Forbidden for CreateBucket, got %v", err)
+	}
+	if buckets := e.do(t, other, "ListBuckets", nil)["BucketList"].([]any); len(buckets) != 0 {
+		t.Errorf("a new tenant must start without buckets: %v", buckets)
 	}
 
 	// The service account may act on behalf of a tenant.

@@ -22,7 +22,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 
 	// ------------------------------------------------------------ jobs
 	reg("SubmitJobs", openapi.AuthUser, "Submits a transcode job with one or more outputs.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, trusted, err := scope(req)
+		tenantID, _, err := scope(req)
 		if err != nil {
 			return nil, err
 		}
@@ -39,7 +39,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		if err := req.Bind(&in); err != nil {
 			return nil, err
 		}
-		jobs, err := svc.SubmitJobs(ctx, tenantID, trusted, SubmitJobsInput{
+		jobs, err := svc.SubmitJobs(ctx, tenantID, SubmitJobsInput{
 			Input: in.Input, Outputs: in.Outputs, OutputBucket: in.OutputBucket, OutputLocation: in.OutputLocation,
 			PipelineID: in.PipelineID.Int64(), UserData: in.UserData, ClientRequestID: in.ClientRequestID, Priority: in.Priority,
 		})
@@ -50,7 +50,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("SubmitTranscodeJob", openapi.AuthUser, "Submits a transcode job with a single output.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, trusted, err := scope(req)
+		tenantID, _, err := scope(req)
 		if err != nil {
 			return nil, err
 		}
@@ -67,7 +67,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		if err := req.Bind(&in); err != nil {
 			return nil, err
 		}
-		jobs, err := svc.SubmitJobs(ctx, tenantID, trusted, SubmitJobsInput{
+		jobs, err := svc.SubmitJobs(ctx, tenantID, SubmitJobsInput{
 			Input: in.Input, Outputs: []Output{in.Output}, OutputBucket: in.OutputBucket, OutputLocation: in.OutputLocation,
 			PipelineID: in.PipelineID.Int64(), UserData: in.UserData, ClientRequestID: in.ClientRequestID, Priority: in.Priority,
 		})
@@ -78,7 +78,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("SubmitSnapshotJob", openapi.AuthUser, "Submits a snapshot or sprite job.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, trusted, err := scope(req)
+		tenantID, _, err := scope(req)
 		if err != nil {
 			return nil, err
 		}
@@ -95,7 +95,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		if err := req.Bind(&in); err != nil {
 			return nil, err
 		}
-		job, err := svc.SubmitSnapshotJob(ctx, tenantID, trusted, struct {
+		job, err := svc.SubmitSnapshotJob(ctx, tenantID, struct {
 			Input           Input
 			SnapshotConfig  SnapshotConfig
 			OutputBucket    string
@@ -112,7 +112,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("SubmitMediaInfoJob", openapi.AuthUser, "Submits a media information job (ffprobe).", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, trusted, err := scope(req)
+		tenantID, _, err := scope(req)
 		if err != nil {
 			return nil, err
 		}
@@ -126,7 +126,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		if err := req.Bind(&in); err != nil {
 			return nil, err
 		}
-		job, err := svc.SubmitSimpleJob(ctx, tenantID, trusted, JobTypeMediaInfo, struct {
+		job, err := svc.SubmitSimpleJob(ctx, tenantID, JobTypeMediaInfo, struct {
 			Input           Input
 			AnalysisConfig  *ffmpeg.AnalysisConfig
 			PipelineID      int64
@@ -141,7 +141,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	reg("SubmitAnalysisJob", openapi.AuthUser, "Submits a content analysis job (scenes, black frames, silence, loudness).", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, trusted, err := scope(req)
+		tenantID, _, err := scope(req)
 		if err != nil {
 			return nil, err
 		}
@@ -156,7 +156,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		if err := req.Bind(&in); err != nil {
 			return nil, err
 		}
-		job, err := svc.SubmitSimpleJob(ctx, tenantID, trusted, JobTypeAnalysis, struct {
+		job, err := svc.SubmitSimpleJob(ctx, tenantID, JobTypeAnalysis, struct {
 			Input           Input
 			AnalysisConfig  *ffmpeg.AnalysisConfig
 			PipelineID      int64
@@ -632,7 +632,87 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 	})
 
 	// ------------------------------------------------------------ buckets
-	reg("CreateBucket", openapi.AuthUser, "Registers a bucket for jobs.", func(ctx context.Context, req *openapi.Request) (any, error) {
+	reg("CreateBucket", openapi.AuthService, "Registers a platform bucket for a user. Only the platform administrator and service accounts may call this.", func(ctx context.Context, req *openapi.Request) (any, error) {
+		tenantID, _, err := scope(req)
+		if err != nil {
+			return nil, err
+		}
+		name := req.String("Bucket")
+		if name == "" {
+			return nil, openapi.MissingParameter("Bucket")
+		}
+		b, err := svc.CreatePlatformBucket(ctx, tenantID, name, req.String("Store"))
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"Bucket": b}, nil
+	})
+
+	reg("RegisterBucket", openapi.AuthUser, "Registers a bucket in the user's own S3 compatible storage. The endpoint must be in the platform allowlist; the credentials are stored encrypted and probed (write, read, list, delete) before the bucket is accepted.", func(ctx context.Context, req *openapi.Request) (any, error) {
+		tenantID, _, err := scope(req)
+		if err != nil {
+			return nil, err
+		}
+		// The storage credentials are AccessKey / SecretKey: "AccessKeyId"
+		// is a common parameter of the protocol (the caller's own key) and
+		// is filtered out before binding.
+		var in struct {
+			Bucket    string `json:"Bucket" validate:"required"`
+			Endpoint  string `json:"Endpoint" validate:"required"`
+			Region    string `json:"Region"`
+			AccessKey string `json:"AccessKey" validate:"required"`
+			SecretKey string `json:"SecretKey" validate:"required"`
+		}
+		if err := req.Bind(&in); err != nil {
+			return nil, err
+		}
+		b, err := svc.RegisterBucket(ctx, tenantID, RegisterBucketInput{
+			Name: in.Bucket, Endpoint: in.Endpoint, Region: in.Region,
+			AccessKeyID: in.AccessKey, AccessKeySecret: in.SecretKey,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"Bucket": b}, nil
+	})
+
+	reg("UpdateBucketCredentials", openapi.AuthUser, "Replaces the credentials of a bucket in the user's own storage; the new credentials are probed before they are stored.", func(ctx context.Context, req *openapi.Request) (any, error) {
+		tenantID, _, err := scope(req)
+		if err != nil {
+			return nil, err
+		}
+		var in struct {
+			Bucket    string `json:"Bucket" validate:"required"`
+			AccessKey string `json:"AccessKey" validate:"required"`
+			SecretKey string `json:"SecretKey" validate:"required"`
+		}
+		if err := req.Bind(&in); err != nil {
+			return nil, err
+		}
+		b, err := svc.UpdateBucketCredentials(ctx, tenantID, in.Bucket, in.AccessKey, in.SecretKey)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"Bucket": b}, nil
+	})
+
+	reg("ValidateBucket", openapi.AuthUser, "Runs the compatibility probe of a bucket again and records the result.", func(ctx context.Context, req *openapi.Request) (any, error) {
+		tenantID, _, err := scope(req)
+		if err != nil {
+			return nil, err
+		}
+		name := req.String("Bucket")
+		if name == "" {
+			return nil, openapi.MissingParameter("Bucket")
+		}
+		b, err := svc.ValidateBucket(ctx, tenantID, name)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"Bucket": b}, nil
+	})
+
+	reg("DisableBucket", openapi.AuthUser, "Disables a bucket: jobs can no longer reference it.", func(ctx context.Context, req *openapi.Request) (any, error) {
 		tenantID, trusted, err := scope(req)
 		if err != nil {
 			return nil, err
@@ -641,7 +721,23 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		if name == "" {
 			return nil, openapi.MissingParameter("Bucket")
 		}
-		b, err := svc.CreateBucket(ctx, tenantID, trusted, name, req.String("Store"))
+		b, err := svc.SetBucketStatus(ctx, tenantID, name, BucketDisabled, trusted)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"Bucket": b}, nil
+	})
+
+	reg("EnableBucket", openapi.AuthUser, "Enables a bucket again.", func(ctx context.Context, req *openapi.Request) (any, error) {
+		tenantID, trusted, err := scope(req)
+		if err != nil {
+			return nil, err
+		}
+		name := req.String("Bucket")
+		if name == "" {
+			return nil, openapi.MissingParameter("Bucket")
+		}
+		b, err := svc.SetBucketStatus(ctx, tenantID, name, BucketActive, trusted)
 		if err != nil {
 			return nil, err
 		}
@@ -663,7 +759,7 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		return map[string]any{"BucketList": items}, nil
 	})
 
-	reg("DeleteBucket", openapi.AuthUser, "Unregisters a bucket.", func(ctx context.Context, req *openapi.Request) (any, error) {
+	reg("DeleteBucket", openapi.AuthUser, "Unregisters a bucket. Objects in the bucket are not deleted.", func(ctx context.Context, req *openapi.Request) (any, error) {
 		tenantID, trusted, err := scope(req)
 		if err != nil {
 			return nil, err
@@ -672,7 +768,14 @@ func RegisterActions(srv *openapi.Server, svc *Service) {
 		if name == "" {
 			return nil, openapi.MissingParameter("Bucket")
 		}
-		if err := svc.DeleteBucket(ctx, tenantID, trusted, name); err != nil {
+		b, err := svc.store.GetBucket(ctx, tenantID, name)
+		if err != nil {
+			return nil, err
+		}
+		if b.Kind == BucketKindPlatform && !trusted {
+			return nil, openapi.Forbidden("platform bucket %q can only be unregistered by the platform administrator or a service account", name)
+		}
+		if err := svc.DeleteBucket(ctx, tenantID, name); err != nil {
 			return nil, err
 		}
 		return map[string]any{"Bucket": name}, nil
