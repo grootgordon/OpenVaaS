@@ -19,183 +19,196 @@ import (
 // ---------------------------------------------------------------- API
 
 func registerWorkflowActions(srv *openapi.Server, svc *Service) {
-	reg := func(name string, doc string, h openapi.Handler) {
-		srv.RegisterVersioned(name, APIVersion, openapi.AuthUser, doc, h)
-	}
-
-	reg("AddMediaWorkflow", "Creates a media workflow (DAG of activities).", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
-		var in struct {
-			Name     string   `json:"Name" validate:"required"`
-			Topology Topology `json:"Topology" validate:"required"`
-		}
-		if err := req.Bind(&in); err != nil {
-			return nil, err
-		}
-		w, err := svc.CreateWorkflow(ctx, tenantID, in.Name, in.Topology)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"MediaWorkflow": workflowDTO(w)}, nil
-	})
-
-	reg("UpdateMediaWorkflow", "Updates a media workflow.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
-		var in struct {
-			MediaWorkflowID openapi.FlexInt64 `json:"MediaWorkflowId" validate:"required"`
-			Name            string            `json:"Name"`
-			Topology        *Topology         `json:"Topology"`
-		}
-		if err := req.Bind(&in); err != nil {
-			return nil, err
-		}
-		w, err := svc.UpdateWorkflow(ctx, tenantID, in.MediaWorkflowID.Int64(), in.Name, in.Topology)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"MediaWorkflow": workflowDTO(w)}, nil
-	})
-
-	reg("DeleteMediaWorkflow", "Deletes a media workflow.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
-		id, err := req.Int64("MediaWorkflowId")
-		if err != nil {
-			return nil, err
-		}
-		if id == 0 {
-			return nil, openapi.MissingParameter("MediaWorkflowId")
-		}
-		if err := svc.DeleteWorkflow(ctx, tenantID, id); err != nil {
-			return nil, err
-		}
-		return map[string]any{"MediaWorkflowId": fmt.Sprint(id)}, nil
-	})
-
-	list := func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
-		pageNo, pageSize, err := pageParams(req)
-		if err != nil {
-			return nil, err
-		}
-		items, total, err := svc.ListWorkflows(ctx, tenantID, pageNo, pageSize, req.String("Name"))
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"MediaWorkflowList": workflowList(items), "Total": total, "PageNo": pageNo, "PageSize": pageSize}, nil
-	}
-	reg("ListMediaWorkflow", "Lists media workflows.", list)
-	reg("SearchMediaWorkflow", "Searches media workflows by name.", list)
-
-	state := func(want string) openapi.Handler {
-		return func(ctx context.Context, req *openapi.Request) (any, error) {
+	registerTyped[AddMediaWorkflowRequest, AddMediaWorkflowResponse](srv, "AddMediaWorkflow", openapi.AuthUser, "Creates a media workflow (DAG of activities).",
+		func(ctx context.Context, req *openapi.Request, in *AddMediaWorkflowRequest) (*AddMediaWorkflowResponse, error) {
 			tenantID, _, err := scope(req)
 			if err != nil {
 				return nil, err
 			}
-			id, err := req.Int64("MediaWorkflowId")
+			if err := req.Bind(in); err != nil {
+				return nil, err
+			}
+			w, err := svc.CreateWorkflow(ctx, tenantID, in.Name, in.Topology)
 			if err != nil {
 				return nil, err
 			}
-			if id == 0 {
-				return nil, openapi.MissingParameter("MediaWorkflowId")
-			}
-			w, err := svc.SetWorkflowState(ctx, tenantID, id, want)
+			return &AddMediaWorkflowResponse{MediaWorkflow: workflowDTO(w)}, nil
+		})
+
+	registerTyped[UpdateMediaWorkflowRequest, UpdateMediaWorkflowResponse](srv, "UpdateMediaWorkflow", openapi.AuthUser, "Updates a media workflow.",
+		func(ctx context.Context, req *openapi.Request, in *UpdateMediaWorkflowRequest) (*UpdateMediaWorkflowResponse, error) {
+			tenantID, _, err := scope(req)
 			if err != nil {
 				return nil, err
 			}
-			return map[string]any{"MediaWorkflow": workflowDTO(w)}, nil
-		}
-	}
-	reg("ActivateMediaWorkflow", "Activates a media workflow.", state(WorkflowActive))
-	reg("DeactivateMediaWorkflow", "Deactivates a media workflow.", state(WorkflowInactive))
-
-	reg("SubmitMediaWorkflowJob", "Starts a workflow execution.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
-		var in struct {
-			MediaWorkflowID openapi.FlexInt64 `json:"MediaWorkflowId" validate:"required"`
-			Input           Input             `json:"Input" validate:"required"`
-			UserData        string            `json:"UserData"`
-			ClientRequestID string            `json:"ClientRequestId"`
-		}
-		if err := req.Bind(&in); err != nil {
-			return nil, err
-		}
-		exec, err := svc.SubmitWorkflow(ctx, tenantID, in.MediaWorkflowID.Int64(), in.Input, in.UserData, in.ClientRequestID)
-		if err != nil {
-			return nil, err
-		}
-		return map[string]any{"RunId": exec.ID, "MediaWorkflowExecution": exec}, nil
-	})
-
-	reg("QueryMediaWorkflowJob", "Queries workflow executions by run id.", func(ctx context.Context, req *openapi.Request) (any, error) {
-		tenantID, _, err := scope(req)
-		if err != nil {
-			return nil, err
-		}
-		ids, err := idList(req, "RunIds")
-		if err != nil {
-			return nil, err
-		}
-		if len(ids) == 0 {
-			return nil, openapi.MissingParameter("RunIds")
-		}
-		var out []*WorkflowExecution
-		for _, id := range ids {
-			e, err := svc.store.GetExecution(ctx, id)
-			if err != nil {
-				var apiErr *openapi.Error
-				if asAPIError(err, &apiErr) && apiErr.Code == "InvalidRunId.NotFound" {
-					continue
-				}
+			if err := req.Bind(in); err != nil {
 				return nil, err
 			}
-			if e.TenantID == tenantID {
-				out = append(out, e)
+			w, err := svc.UpdateWorkflow(ctx, tenantID, in.MediaWorkflowId.Int64(), in.Name, in.Topology)
+			if err != nil {
+				return nil, err
 			}
-		}
-		if out == nil {
-			out = []*WorkflowExecution{}
-		}
-		return map[string]any{"MediaWorkflowExecutionList": out}, nil
-	})
+			return &UpdateMediaWorkflowResponse{MediaWorkflow: workflowDTO(w)}, nil
+		})
 
-	reg("ListMediaWorkflowExecution", "Lists workflow executions.", func(ctx context.Context, req *openapi.Request) (any, error) {
+	registerTyped[DeleteMediaWorkflowRequest, DeleteMediaWorkflowResponse](srv, "DeleteMediaWorkflow", openapi.AuthUser, "Deletes a media workflow.",
+		func(ctx context.Context, req *openapi.Request, in *DeleteMediaWorkflowRequest) (*DeleteMediaWorkflowResponse, error) {
+			tenantID, _, err := scope(req)
+			if err != nil {
+				return nil, err
+			}
+			if err := req.Bind(in); err != nil {
+				return nil, err
+			}
+			id := in.MediaWorkflowId.Int64()
+			if err := svc.DeleteWorkflow(ctx, tenantID, id); err != nil {
+				return nil, err
+			}
+			return &DeleteMediaWorkflowResponse{MediaWorkflowId: fmt.Sprint(id)}, nil
+		})
+
+	// ListMediaWorkflow and SearchMediaWorkflow share one implementation
+	// (SearchMediaWorkflow passes Name).
+	list := func(ctx context.Context, req *openapi.Request, name string) ([]MediaWorkflow, int64, int, int, error) {
 		tenantID, _, err := scope(req)
 		if err != nil {
-			return nil, err
+			return nil, 0, 0, 0, err
 		}
 		pageNo, pageSize, err := pageParams(req)
 		if err != nil {
-			return nil, err
+			return nil, 0, 0, 0, err
 		}
-		wfID, err := req.Int64("MediaWorkflowId")
+		items, total, err := svc.ListWorkflows(ctx, tenantID, pageNo, pageSize, name)
 		if err != nil {
-			return nil, err
+			return nil, 0, 0, 0, err
 		}
-		items, total, err := svc.store.ListExecutions(ctx, tenantID, wfID, pageNo, pageSize)
+		return workflowList(items), total, pageNo, pageSize, nil
+	}
+	registerTyped[ListMediaWorkflowRequest, ListMediaWorkflowResponse](srv, "ListMediaWorkflow", openapi.AuthUser, "Lists media workflows.",
+		func(ctx context.Context, req *openapi.Request, in *ListMediaWorkflowRequest) (*ListMediaWorkflowResponse, error) {
+			items, total, pageNo, pageSize, err := list(ctx, req, "")
+			if err != nil {
+				return nil, err
+			}
+			return &ListMediaWorkflowResponse{MediaWorkflowList: items, Total: total, PageNo: pageNo, PageSize: pageSize}, nil
+		})
+	registerTyped[SearchMediaWorkflowRequest, SearchMediaWorkflowResponse](srv, "SearchMediaWorkflow", openapi.AuthUser, "Searches media workflows by name.",
+		func(ctx context.Context, req *openapi.Request, in *SearchMediaWorkflowRequest) (*SearchMediaWorkflowResponse, error) {
+			items, total, pageNo, pageSize, err := list(ctx, req, req.String("Name"))
+			if err != nil {
+				return nil, err
+			}
+			return &SearchMediaWorkflowResponse{MediaWorkflowList: items, Total: total, PageNo: pageNo, PageSize: pageSize}, nil
+		})
+
+	state := func(ctx context.Context, req *openapi.Request, id openapi.FlexInt64, want string) (MediaWorkflow, error) {
+		tenantID, _, err := scope(req)
 		if err != nil {
-			return nil, err
+			return MediaWorkflow{}, err
 		}
-		if items == nil {
-			items = []*WorkflowExecution{}
+		w, err := svc.SetWorkflowState(ctx, tenantID, id.Int64(), want)
+		if err != nil {
+			return MediaWorkflow{}, err
 		}
-		return map[string]any{"MediaWorkflowExecutionList": items, "Total": total, "PageNo": pageNo, "PageSize": pageSize}, nil
-	})
+		return workflowDTO(w), nil
+	}
+	registerTyped[ActivateMediaWorkflowRequest, ActivateMediaWorkflowResponse](srv, "ActivateMediaWorkflow", openapi.AuthUser, "Activates a media workflow.",
+		func(ctx context.Context, req *openapi.Request, in *ActivateMediaWorkflowRequest) (*ActivateMediaWorkflowResponse, error) {
+			if err := req.Bind(in); err != nil {
+				return nil, err
+			}
+			w, err := state(ctx, req, in.MediaWorkflowId, WorkflowActive)
+			if err != nil {
+				return nil, err
+			}
+			return &ActivateMediaWorkflowResponse{MediaWorkflow: w}, nil
+		})
+	registerTyped[DeactivateMediaWorkflowRequest, DeactivateMediaWorkflowResponse](srv, "DeactivateMediaWorkflow", openapi.AuthUser, "Deactivates a media workflow.",
+		func(ctx context.Context, req *openapi.Request, in *DeactivateMediaWorkflowRequest) (*DeactivateMediaWorkflowResponse, error) {
+			if err := req.Bind(in); err != nil {
+				return nil, err
+			}
+			w, err := state(ctx, req, in.MediaWorkflowId, WorkflowInactive)
+			if err != nil {
+				return nil, err
+			}
+			return &DeactivateMediaWorkflowResponse{MediaWorkflow: w}, nil
+		})
+
+	registerTyped[SubmitMediaWorkflowJobRequest, SubmitMediaWorkflowJobResponse](srv, "SubmitMediaWorkflowJob", openapi.AuthUser, "Starts a workflow execution.",
+		func(ctx context.Context, req *openapi.Request, in *SubmitMediaWorkflowJobRequest) (*SubmitMediaWorkflowJobResponse, error) {
+			tenantID, _, err := scope(req)
+			if err != nil {
+				return nil, err
+			}
+			if err := req.Bind(in); err != nil {
+				return nil, err
+			}
+			exec, err := svc.SubmitWorkflow(ctx, tenantID, in.MediaWorkflowId.Int64(), in.Input, in.UserData, in.ClientRequestID)
+			if err != nil {
+				return nil, err
+			}
+			return &SubmitMediaWorkflowJobResponse{RunId: exec.ID, MediaWorkflowExecution: exec}, nil
+		})
+
+	registerTyped[QueryMediaWorkflowJobRequest, QueryMediaWorkflowJobResponse](srv, "QueryMediaWorkflowJob", openapi.AuthUser, "Queries workflow executions by run id.",
+		func(ctx context.Context, req *openapi.Request, in *QueryMediaWorkflowJobRequest) (*QueryMediaWorkflowJobResponse, error) {
+			tenantID, _, err := scope(req)
+			if err != nil {
+				return nil, err
+			}
+			ids, err := idList(req, "RunIds")
+			if err != nil {
+				return nil, err
+			}
+			if len(ids) == 0 {
+				return nil, openapi.MissingParameter("RunIds")
+			}
+			var out []*WorkflowExecution
+			for _, id := range ids {
+				e, err := svc.store.GetExecution(ctx, id)
+				if err != nil {
+					var apiErr *openapi.Error
+					if asAPIError(err, &apiErr) && apiErr.Code == "InvalidRunId.NotFound" {
+						continue
+					}
+					return nil, err
+				}
+				if e.TenantID == tenantID {
+					out = append(out, e)
+				}
+			}
+			if out == nil {
+				out = []*WorkflowExecution{}
+			}
+			return &QueryMediaWorkflowJobResponse{MediaWorkflowExecutionList: out}, nil
+		})
+
+	registerTyped[ListMediaWorkflowExecutionRequest, ListMediaWorkflowExecutionResponse](srv, "ListMediaWorkflowExecution", openapi.AuthUser, "Lists workflow executions.",
+		func(ctx context.Context, req *openapi.Request, in *ListMediaWorkflowExecutionRequest) (*ListMediaWorkflowExecutionResponse, error) {
+			tenantID, _, err := scope(req)
+			if err != nil {
+				return nil, err
+			}
+			pageNo, pageSize, err := pageParams(req)
+			if err != nil {
+				return nil, err
+			}
+			wfID, err := req.Int64("MediaWorkflowId")
+			if err != nil {
+				return nil, err
+			}
+			items, total, err := svc.store.ListExecutions(ctx, tenantID, wfID, pageNo, pageSize)
+			if err != nil {
+				return nil, err
+			}
+			if items == nil {
+				items = []*WorkflowExecution{}
+			}
+			return &ListMediaWorkflowExecutionResponse{
+				MediaWorkflowExecutionList: items, Total: total, PageNo: pageNo, PageSize: pageSize,
+			}, nil
+		})
 }
 
 // SubmitWorkflow validates the request and creates a workflow execution.

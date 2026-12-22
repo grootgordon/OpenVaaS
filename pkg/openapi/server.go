@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -87,6 +88,11 @@ type Action struct {
 	Auth    AuthLevel
 	Doc     string
 	Handler Handler
+	// Request and Response are the contract types of an action registered
+	// with RegisterTyped (nil for untyped actions). The contract generator
+	// reflects over them.
+	Request  reflect.Type
+	Response reflect.Type
 }
 
 // Request is a parsed OpenAPI request.

@@ -1,54 +1,111 @@
-// Command openvaas-apidoc prints the OpenAPI action index of every service
-// as Markdown. It registers the actions on bare servers, so no database or
-// object store is needed.
+// Command openvaas-apidoc generates the API artifacts of the OpenVaaS
+// services from the typed action registry: the action index, the contract
+// snapshot, and (as the generator grows) the OpenAPI document, the
+// Markdown reference, the TypeScript types and the SDK sources.
 //
-//	go run ./cmd/openvaas-apidoc > docs/API-ACTIONS.md
+//	go run ./cmd/openvaas-apidoc             # print the action index
+//	go run ./cmd/openvaas-apidoc -write       # regenerate the committed artifacts
+//
+// It registers the actions on bare servers, so no database or object store
+// is needed.
 package main
 
 import (
+	"bytes"
+	"flag"
 	"fmt"
+	"log"
 	"os"
+	"path/filepath"
 
 	"github.com/grootgordon/OpenVaaS/internal/mps"
 	"github.com/grootgordon/OpenVaaS/internal/vod"
+	"github.com/grootgordon/OpenVaaS/pkg/audit"
+	"github.com/grootgordon/OpenVaaS/pkg/contract"
 	"github.com/grootgordon/OpenVaaS/pkg/identity"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
 func main() {
-	out := os.Stdout
-	fmt.Fprintln(out, "# OpenVaaS OpenAPI 动作索引")
-	fmt.Fprintln(out)
-	fmt.Fprintln(out, "本文件由 `go run ./cmd/openvaas-apidoc` 生成，列出各服务注册的全部动作。")
-	fmt.Fprintln(out, "参数与示例见 [API-MPS.md](API-MPS.md) 与 [API-VOD.md](API-VOD.md)。")
-	fmt.Fprintln(out)
+	write := flag.Bool("write", false, "write the generated artifacts into the repository instead of printing the action index")
+	flag.Parse()
 
 	mpsSrv := openapi.NewServer("MPS", mps.APIVersion, nil)
 	mps.RegisterActions(mpsSrv, nil)
-	section(out, "MPS 媒体处理（openmps）", mpsSrv)
+	audit.RegisterActions(mpsSrv, nil)
+	identity.RegisterAdminActions(mpsSrv, nil, nil)
 
 	vodSrv := openapi.NewServer("VOD", vod.APIVersion, nil)
 	vod.RegisterActions(vodSrv, nil)
-	section(out, "VOD 视频点播（openvod）", vodSrv)
 
 	idSrv := openapi.NewServer("IAM", identity.AdminVersion, nil)
 	identity.RegisterAdminActions(idSrv, nil, nil)
-	section(out, "用户与访问密钥（MPS 与 VOD 均提供）", idSrv)
-}
 
-func section(out *os.File, title string, srv *openapi.Server) {
-	fmt.Fprintf(out, "## %s\n\n", title)
-	fmt.Fprintf(out, "API 版本：`%s`。请求方式：HTTP POST（表单参数）或 GET（查询串），响应 JSON。\n\n", srv.Version)
-	fmt.Fprintln(out, "| 动作 | 身份 | 说明 |")
-	fmt.Fprintln(out, "|---|---|---|")
-	for _, a := range srv.Actions() {
-		fmt.Fprintf(out, "| `%s` | %s | %s |\n", a.Name, authName(a.Auth), a.Doc)
+	if !*write {
+		printIndex(mpsSrv, vodSrv, idSrv)
+		return
 	}
-	fmt.Fprintln(out)
+	root, err := contract.ModuleRoot(".")
+	if err != nil {
+		log.Fatal(err)
+	}
+	writeFile(filepath.Join(root, "docs", "API-ACTIONS.md"), func() []byte { return indexMarkdown(mpsSrv, vodSrv, idSrv) })
+
+	docs, err := contract.LoadDocs(root, "internal/mps", "pkg/ffmpeg", "pkg/openapi", "pkg/audit", "pkg/identity")
+	if err != nil {
+		log.Fatal(err)
+	}
+	doc := contract.Build(mpsSrv, docs)
+	snapshot, err := contract.Snapshot(doc)
+	if err != nil {
+		log.Fatal(err)
+	}
+	writeFile(filepath.Join(root, "docs", "contract", "mps.json"), func() []byte { return snapshot })
+	fmt.Printf("MPS contract: %d typed actions\n", len(doc.Actions))
 }
 
-func authName(l openapi.AuthLevel) string {
-	switch l {
+func writeFile(path string, content func() []byte) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile(path, content(), 0o644); err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println("wrote", path)
+}
+
+func printIndex(mpsSrv, vodSrv, idSrv *openapi.Server) {
+	_, _ = os.Stdout.Write(indexMarkdown(mpsSrv, vodSrv, idSrv))
+}
+
+func indexMarkdown(mpsSrv, vodSrv, idSrv *openapi.Server) []byte {
+	var buf bytes.Buffer
+	fmt.Fprintln(&buf, "# OpenVaaS OpenAPI 动作索引")
+	fmt.Fprintln(&buf)
+	fmt.Fprintln(&buf, "本文件由 `go run ./cmd/openvaas-apidoc -write` 生成，列出各服务注册的全部动作。")
+	fmt.Fprintln(&buf, "参数与示例见 [API-MPS.md](API-MPS.md) 与 [API-VOD.md](API-VOD.md)。")
+	fmt.Fprintln(&buf)
+	section(&buf, "MPS 媒体处理（openmps）", mpsSrv)
+	section(&buf, "VOD 视频点播（openvod）", vodSrv)
+	section(&buf, "用户与访问密钥（MPS 与 VOD 均提供）", idSrv)
+	return buf.Bytes()
+}
+
+func section(buf *bytes.Buffer, title string, srv *openapi.Server) {
+	fmt.Fprintf(buf, "## %s\n\n", title)
+	fmt.Fprintf(buf, "API 版本：`%s`。请求方式：HTTP POST（表单参数）或 GET（查询串），响应 JSON。\n\n", srv.Version)
+	fmt.Fprintln(buf, "| 动作 | 身份 | 说明 |")
+	fmt.Fprintln(buf, "|---|---|---|")
+	for _, a := range srv.Actions() {
+		fmt.Fprintf(buf, "| `%s` | %s | %s |\n", a.Name, authText(a.Auth), a.Doc)
+	}
+	fmt.Fprintln(buf)
+}
+
+func authText(level openapi.AuthLevel) string {
+	switch level {
+	case openapi.AuthNone:
+		return "无需签名"
 	case openapi.AuthUser:
 		return "用户 / 服务账号 / root"
 	case openapi.AuthService:
@@ -56,5 +113,5 @@ func authName(l openapi.AuthLevel) string {
 	case openapi.AuthRoot:
 		return "root"
 	}
-	return "无需签名"
+	return level.String()
 }
