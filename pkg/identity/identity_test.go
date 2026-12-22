@@ -4,6 +4,7 @@ import (
 	"context"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/grootgordon/OpenVaaS/pkg/db"
@@ -22,7 +23,7 @@ func newTestStore(t *testing.T) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := NewStore(d, "test_", box, "root-ak", "root-sk")
+	st := NewStore(d, box, "root-ak", "root-sk")
 	if err := st.Migrate(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -149,6 +150,86 @@ func TestAccessKeys(t *testing.T) {
 	}
 }
 
+// TestSharedIdentityDatabase covers the M1 requirement that MPS and VOD
+// point at one identity database: two Store instances (two services) on the
+// same file see each other's tenants, and concurrent bootstrapping of the
+// same demo tenant converges instead of failing (G-01, G-36).
+func TestSharedIdentityDatabase(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "identity.db")
+	box, _ := secret.NewBox("")
+
+	newStore := func() *Store {
+		t.Helper()
+		d, err := db.Open(db.Config{Path: path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { d.Close() })
+		st := NewStore(d, box, "", "")
+		if err := st.Migrate(ctx); err != nil {
+			t.Fatal(err)
+		}
+		return st
+	}
+	mps := newStore()
+	vod := newStore()
+
+	// A tenant created through one store resolves through the other.
+	if _, err := mps.EnsureTenant(ctx, "demo", RoleUser, 1001); err != nil {
+		t.Fatal(err)
+	}
+	demo, err := vod.GetTenantByName(ctx, "demo")
+	if err != nil || demo.ID != 1001 {
+		t.Fatalf("vod sees mps tenant: %+v, %v", demo, err)
+	}
+
+	// Concurrent bootstrapping of the same tenant and key converges.
+	const n = 8
+	errCh := make(chan error, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			d, err := db.Open(db.Config{Path: path})
+			if err != nil {
+				errCh <- err
+				return
+			}
+			defer d.Close()
+			st := NewStore(d, box, "", "")
+			if err := st.Migrate(ctx); err != nil {
+				errCh <- err
+				return
+			}
+			tt, err := st.EnsureTenant(ctx, "demo", RoleUser, 1001)
+			if err != nil {
+				errCh <- err
+				return
+			}
+			if err := st.EnsureAccessKey(ctx, tt.ID, "openvaas-demo", "demo-secret"); err != nil {
+				errCh <- err
+				return
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Errorf("concurrent bootstrap: %v", err)
+	}
+
+	tenants, total, err := vod.ListTenants(ctx, 1, 100)
+	if err != nil || total != 1 || len(tenants) != 1 {
+		t.Fatalf("exactly one tenant after concurrent bootstrap: %d/%d %v %v", len(tenants), total, tenants, err)
+	}
+	p, sk, err := vod.LookupAccessKey(ctx, "openvaas-demo")
+	if err != nil || sk != "demo-secret" || p.TenantID != 1001 {
+		t.Fatalf("LookupAccessKey = %+v, %q, %v", p, sk, err)
+	}
+}
+
 func TestSecretsAreEncryptedAtRest(t *testing.T) {
 	ctx := context.Background()
 	d, err := db.Open(db.Config{Path: filepath.Join(t.TempDir(), "id.db")})
@@ -161,14 +242,14 @@ func TestSecretsAreEncryptedAtRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := NewStore(d, "test_", box, "", "")
+	st := NewStore(d, box, "", "")
 	if err := st.Migrate(ctx); err != nil {
 		t.Fatal(err)
 	}
 	tenant, _ := st.CreateTenant(ctx, "alice", RoleUser, 0)
 	ak, _ := st.CreateAccessKey(ctx, tenant.ID)
 	var cipher string
-	if err := d.QueryRowContext(ctx, `SELECT secret_cipher FROM test_access_keys WHERE access_key_id = ?`, ak.AccessKeyID).Scan(&cipher); err != nil {
+	if err := d.QueryRowContext(ctx, `SELECT secret_cipher FROM access_keys WHERE access_key_id = ?`, ak.AccessKeyID).Scan(&cipher); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(cipher, ak.AccessKeySecret) || !strings.HasPrefix(cipher, "v1:") {

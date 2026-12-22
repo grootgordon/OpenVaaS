@@ -41,6 +41,9 @@ func main() {
 	if *concurrency > 0 {
 		cfg.Worker.Concurrency = *concurrency
 	}
+	// Workers never bootstrap identities or demo resources: several workers
+	// run at once and the control plane owns bootstrapping (G-36).
+	cfg.Bootstrap.Disabled = true
 
 	srv, err := mps.New(cfg, logger)
 	if err != nil {

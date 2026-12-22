@@ -71,13 +71,15 @@ func newTestVOD(t *testing.T) *vodEnv {
 	dir := t.TempDir()
 	ctx, cancel := context.WithCancel(context.Background())
 
-	// MPS with a shared object store root.
+	// MPS with a shared object store root and a shared identity database
+	// (the production wiring of DESIGN-PLATFORM.md 4.2).
 	mcfg := mps.DefaultConfig(filepath.Join(dir, "mps"))
 	mcfg.Server.Listen = "127.0.0.1:0"
 	mcfg.Worker.Concurrency = 2
 	mcfg.Worker.PollInterval = 100 * time.Millisecond
 	mcfg.Callback.Interval = 100 * time.Millisecond
 	mcfg.Storage.Stores["local"] = testStoreConfig(t, dir)
+	mcfg.Identity.Database.Path = filepath.Join(dir, "identity.db")
 	mpsSrv, err := mps.New(mcfg, testLogger())
 	if err != nil {
 		t.Fatalf("start mps: %v", err)
@@ -95,6 +97,7 @@ func newTestVOD(t *testing.T) *vodEnv {
 	vcfg.Server.PublicEndpoint = "http://" + ln.Addr().String()
 	vcfg.MPS.Endpoint = mpsHTTP.URL
 	vcfg.Storage.Stores["local"] = mcfg.Storage.Stores["local"]
+	vcfg.Identity.Database.Path = mcfg.Identity.Database.Path
 	vcfg.Worker.CallbackInterval = 100 * time.Millisecond
 	vcfg.Worker.ReconcileInterval = time.Second
 	vcfg.Worker.URLUploadConcurrency = 1

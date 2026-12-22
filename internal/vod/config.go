@@ -15,7 +15,13 @@ type Config struct {
 		PublicEndpoint string `yaml:"public_endpoint"`
 	} `yaml:"server"`
 	Database db.Config `yaml:"database"`
-	Storage  struct {
+	// Identity points at the shared identity database (tenants and access
+	// keys). When unset, the service database is used. MPS and VOD must
+	// point at the same identity database (DESIGN-PLATFORM.md 4.2).
+	Identity struct {
+		Database db.Config `yaml:"database"`
+	} `yaml:"identity"`
+	Storage struct {
 		Default         string                         `yaml:"default"`
 		Stores          map[string]storage.StoreConfig `yaml:"stores"`
 		PerTenantBucket bool                           `yaml:"per_tenant_bucket"`

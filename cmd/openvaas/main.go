@@ -67,6 +67,10 @@ func main() {
 	mpsCfg := mps.DefaultConfig(filepath.Join(*dataDir, "mps"))
 	mpsCfg.Server.Listen = *mpsListen
 	mpsCfg.Storage.Stores["local"] = local
+	// One identity database for both services: a tenant holds one set of
+	// credentials for MPS and VOD (DESIGN-PLATFORM.md 4.2).
+	identityDB := filepath.Join(*dataDir, "identity.db")
+	mpsCfg.Identity.Database.Path = identityDB
 	if err := loadOptional(filepath.Join(*configDir, "mps.yaml"), &mpsCfg); err != nil {
 		logger.Error("failed to load mps.yaml", "error", err)
 		os.Exit(1)
@@ -110,6 +114,7 @@ func main() {
 	vodCfg.MPS.Endpoint = mpsEndpoint
 	vodCfg.CDN.PlaybackPort = portOf(*edgeListen)
 	vodCfg.Storage.Stores["local"] = local
+	vodCfg.Identity.Database.Path = identityDB
 	if err := loadOptional(filepath.Join(*configDir, "vod.yaml"), &vodCfg); err != nil {
 		logger.Error("failed to load vod.yaml", "error", err)
 		os.Exit(1)

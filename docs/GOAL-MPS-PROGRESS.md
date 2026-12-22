@@ -33,7 +33,7 @@
 
 ### M1 公共基座
 
-- [ ] M1.1 身份库共用 + VOD 接线 + 引导幂等 + worker 去引导（G-01/G-36）
+- [x] M1.1 身份库共用 + VOD 接线 + 引导幂等 + worker 去引导（G-01/G-36）
 - [ ] M1.2 MySQL 驱动选择与双迁移脚本 + 构建期 SQL 检查（G-37/G-45）
 - [ ] M1.3 Redis 队列分发：分发器/回收器/对账/降级恢复/worker 心跳登记/能力类队列配置（G-43/G-46，7.3–7.6）
 - [ ] M1.4 桶按租户命名空间 + RegisterBucket 套件 + 隔离漏洞修复（G-30/G-31）
@@ -73,6 +73,19 @@
   区域与 HTTPS 按存储实例配置；未知大小上传走分片；拷贝用 CopyObject；列目录 1000 键分页客户端截断；
   预签名 V4。刻意不用的厂商特有能力与云厂商复核清单（8 项）都在文档里。
 - **回归**：`make vet` 干净；`make test`（默认 fs 后端）13 个包全 ok。
+
+### M1.1 身份库共用（2026-12-22）
+
+- 表名中性化（`tenants`/`access_keys`），建表语句挪进 `pkg/identity/migrations/0001_identity_init.sql`
+  （迁移名与主库 `0001_init.sql` 区分，共享 schema_migrations 不冲突——为此踩过一个坑，见提交记录）。
+- `identity.database` 配置项（MPS 与 VOD 的 Config 均支持）；不配时用服务自己的库。
+- 一体化进程 `openvaas serve` 把两个服务指向同一个 `identity.db`。
+- `EnsureTenant`/`EnsureAccessKey` 幂等且并发安全（输了插入竞争就回读/回写）。
+- `cmd/openmps-worker` 不再执行引导（`bootstrap.disabled`）。
+- 测试：`pkg/identity` 新增 `TestSharedIdentityDatabase`（两服务共库互见 + 8 路并发引导收敛）；
+  `internal/vod` 与 `internal/e2e` 的测试环境改为 MPS/VOD 共享身份库（D7 回归）。
+- 证据：`make test` 与 `make test-minio` 全绿；一体化进程真实冒烟：`openvaas serve` 起后
+  `scripts/demo.sh` 完整走通（上传→转码→边缘 HLS MISS/HIT→403→PlayAuth），身份解析正常。
 
 ### 待办
 

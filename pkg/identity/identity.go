@@ -1,12 +1,15 @@
 // Package identity implements the multi-tenant user and access key model
 // shared by the MPS and VOD control planes (the equivalent of Alibaba Cloud
-// RAM users and access keys). Each service owns its own tables, prefixed
-// with the service name.
+// RAM users and access keys). Both services point at the same identity
+// database: a standalone one when identity.database is configured, or the
+// service's own database otherwise. Tables use neutral names because the
+// database may hold only identity data.
 package identity
 
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,6 +20,9 @@ import (
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 	"github.com/grootgordon/OpenVaaS/pkg/secret"
 )
+
+//go:embed migrations/*.sql
+var migrationFS embed.FS
 
 // Status values.
 const (
@@ -53,7 +59,6 @@ type AccessKey struct {
 // Store persists tenants and access keys.
 type Store struct {
 	db     *sql.DB
-	prefix string
 	box    *secret.Box
 	rootAK string
 	rootSK string
@@ -62,36 +67,16 @@ type Store struct {
 
 // NewStore creates a store. rootAK/rootSK are the bootstrap administrator
 // credentials taken from configuration (empty disables root access).
-func NewStore(d *sql.DB, prefix string, box *secret.Box, rootAK, rootSK string) *Store {
-	return &Store{db: d, prefix: prefix, box: box, rootAK: rootAK, rootSK: rootSK, rootID: 1}
+func NewStore(d *sql.DB, box *secret.Box, rootAK, rootSK string) *Store {
+	return &Store{db: d, box: box, rootAK: rootAK, rootSK: rootSK, rootID: 1}
 }
 
-func (s *Store) tenants() string    { return s.prefix + "tenants" }
-func (s *Store) accessKeys() string { return s.prefix + "access_keys" }
+func (s *Store) tenants() string    { return "tenants" }
+func (s *Store) accessKeys() string { return "access_keys" }
 
-// Migrate creates the identity tables.
+// Migrate applies the identity migrations.
 func (s *Store) Migrate(ctx context.Context) error {
-	stmt := fmt.Sprintf(`
-CREATE TABLE IF NOT EXISTS %s (
-	id INTEGER PRIMARY KEY,
-	name TEXT NOT NULL UNIQUE,
-	role TEXT NOT NULL DEFAULT 'user',
-	status TEXT NOT NULL DEFAULT 'Active',
-	created_at INTEGER NOT NULL,
-	updated_at INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS %s (
-	id INTEGER PRIMARY KEY AUTOINCREMENT,
-	tenant_id INTEGER NOT NULL,
-	access_key_id TEXT NOT NULL UNIQUE,
-	secret_cipher TEXT NOT NULL,
-	status TEXT NOT NULL DEFAULT 'Active',
-	created_at INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_%s_tenant ON %s(tenant_id);
-`, s.tenants(), s.accessKeys(), s.accessKeys(), s.accessKeys())
-	_, err := s.db.ExecContext(ctx, stmt)
-	return err
+	return db.Migrate(ctx, s.db, migrationFS, "migrations")
 }
 
 // ---------------------------------------------------------------- tenants
@@ -141,6 +126,29 @@ func (s *Store) CreateTenant(ctx context.Context, name, role string, id int64) (
 
 func isUnique(err error) bool {
 	return err != nil && strings.Contains(strings.ToLower(err.Error()), "unique")
+}
+
+// EnsureTenant returns the tenant with the given name, creating it when it
+// does not exist. It is safe to call from every process bootstrapping the
+// same shared identity database concurrently: when two processes race, the
+// loser of the insert re-reads the winner's row instead of failing startup
+// (DESIGN-PLATFORM.md 4.2).
+func (s *Store) EnsureTenant(ctx context.Context, name, role string, id int64) (*Tenant, error) {
+	if t, err := s.GetTenantByName(ctx, name); err == nil {
+		return t, nil
+	} else if !openapi.IsCode(err, "EntityNotExists.User") {
+		return nil, err
+	}
+	t, err := s.CreateTenant(ctx, name, role, id)
+	if err == nil {
+		return t, nil
+	}
+	if !openapi.IsCode(err, "EntityAlreadyExists.User") {
+		return nil, err
+	}
+	// Lost the race (or the id is taken by another tenant): the name is what
+	// identifies the bootstrap tenant, so return the existing row.
+	return s.GetTenantByName(ctx, name)
 }
 
 // GetTenant loads a tenant by id.
@@ -265,28 +273,35 @@ func (s *Store) CreateAccessKey(ctx context.Context, tenantID int64) (*AccessKey
 	return &AccessKey{ID: id, TenantID: tenantID, AccessKeyID: ak, AccessKeySecret: sk, Status: StatusActive, CreatedAt: db.Time(now)}, nil
 }
 
-// EnsureAccessKey inserts a specific credential pair (bootstrap).
+// EnsureAccessKey inserts a specific credential pair (bootstrap), or rotates
+// the secret when the pair already exists. Safe against concurrent
+// bootstrapping: a lost insert race falls back to the update path.
 func (s *Store) EnsureAccessKey(ctx context.Context, tenantID int64, ak, sk string) error {
 	cipher, err := s.box.Encrypt(sk)
 	if err != nil {
 		return err
 	}
-	var id int64
-	err = s.db.QueryRowContext(ctx, fmt.Sprintf("SELECT id FROM %s WHERE access_key_id = ?", s.accessKeys()), ak).Scan(&id)
-	switch {
-	case err == nil:
-		_, err = s.db.ExecContext(ctx, fmt.Sprintf(
-			"UPDATE %s SET tenant_id = ?, secret_cipher = ?, status = ? WHERE id = ?", s.accessKeys()),
-			tenantID, cipher, StatusActive, id)
-		return err
-	case errors.Is(err, sql.ErrNoRows):
+	upsert := func() error {
+		res, err := s.db.ExecContext(ctx, fmt.Sprintf(
+			"UPDATE %s SET tenant_id = ?, secret_cipher = ?, status = ? WHERE access_key_id = ?", s.accessKeys()),
+			tenantID, cipher, StatusActive, ak)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n > 0 {
+			return nil
+		}
 		_, err = s.db.ExecContext(ctx, fmt.Sprintf(
 			"INSERT INTO %s(tenant_id, access_key_id, secret_cipher, status, created_at) VALUES(?, ?, ?, ?, ?)", s.accessKeys()),
 			tenantID, ak, cipher, StatusActive, db.Now())
 		return err
-	default:
-		return err
 	}
+	err = upsert()
+	if err != nil && isUnique(err) {
+		// Another process inserted the key between the UPDATE and the INSERT.
+		err = upsert()
+	}
+	return err
 }
 
 // ListAccessKeys returns the keys of a tenant (secrets are never returned).

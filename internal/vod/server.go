@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"embed"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"net"
@@ -35,6 +36,7 @@ type Server struct {
 	cfg     Config
 	logger  *slog.Logger
 	db      *sql.DB
+	identDB *sql.DB // nil when the identity store shares the service database
 	stores  *storage.Registry
 	box     *secret.Box
 	ident   *identity.Store
@@ -78,9 +80,22 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 	if !box.Encrypted() {
 		logger.Warn("vod: no master key configured, secrets are stored in plaintext (development only)")
 	}
-	ident := identity.NewStore(d, "vod_", box, cfg.Security.RootAccessKeyID, cfg.Security.RootAccessKeySecret)
+	// The identity store lives in its own database when configured: MPS and
+	// VOD share one set of tenants and access keys (DESIGN-PLATFORM.md 4.2).
+	identDB := d
+	if cfg.Identity.Database.Path != "" || cfg.Identity.Database.DSN != "" {
+		identDB, err = db.Open(cfg.Identity.Database)
+		if err != nil {
+			d.Close()
+			return nil, fmt.Errorf("vod: identity database: %w", err)
+		}
+	}
+	ident := identity.NewStore(identDB, box, cfg.Security.RootAccessKeyID, cfg.Security.RootAccessKeySecret)
 	if err := ident.Migrate(ctx); err != nil {
 		d.Close()
+		if identDB != d {
+			identDB.Close()
+		}
 		return nil, err
 	}
 	metrics := httpx.NewMetrics()
@@ -100,7 +115,7 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 		return err
 	})
 
-	s := &Server{cfg: cfg, logger: logger, db: d, stores: stores, box: box, ident: ident, store: store, svc: svc, mps: mps, api: api, metrics: metrics}
+	s := &Server{cfg: cfg, logger: logger, db: d, identDB: identDB, stores: stores, box: box, ident: ident, store: store, svc: svc, mps: mps, api: api, metrics: metrics}
 	if err := s.bootstrap(ctx); err != nil {
 		d.Close()
 		return nil, err
@@ -187,24 +202,19 @@ func exactRoot(h http.Handler) http.Handler {
 	})
 }
 
-// bootstrap creates the configured demo tenant and provisions it. A failure
-// to provision (for example because MPS is not up yet) is not fatal: the
-// tenant is provisioned lazily on its first request.
+// bootstrap creates the configured demo tenant and provisions it. It is
+// idempotent and safe against MPS (or another VOD process) bootstrapping the
+// same shared identity database concurrently. A failure to provision (for
+// example because MPS is not up yet) is not fatal: the tenant is provisioned
+// lazily on its first request.
 func (s *Server) bootstrap(ctx context.Context) error {
 	demo := s.cfg.Bootstrap.DemoTenant
 	if !demo.Enabled || demo.AccessKeyID == "" || demo.AccessKeySecret == "" {
 		return nil
 	}
-	t, err := s.ident.GetTenantByName(ctx, demo.Name)
-	var apiErr *openapi.Error
-	if err != nil && (!errors.As(err, &apiErr) || apiErr.Code != "EntityNotExists.User") {
+	t, err := s.ident.EnsureTenant(ctx, demo.Name, identity.RoleUser, demo.ID)
+	if err != nil {
 		return err
-	}
-	if t == nil {
-		t, err = s.ident.CreateTenant(ctx, demo.Name, identity.RoleUser, demo.ID)
-		if err != nil {
-			return err
-		}
 	}
 	if err := s.ident.EnsureAccessKey(ctx, t.ID, demo.AccessKeyID, demo.AccessKeySecret); err != nil {
 		return err
@@ -297,8 +307,11 @@ func (s *Server) Run(ctx context.Context) error {
 	return err
 }
 
-// Close releases the database.
+// Close releases the databases.
 func (s *Server) Close() error {
 	s.StopBackground()
+	if s.identDB != s.db {
+		s.identDB.Close()
+	}
 	return s.db.Close()
 }
