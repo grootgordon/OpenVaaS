@@ -1,4 +1,4 @@
-# OpenVOD on containers.
+# OpenVaaS on containers.
 #
 #   docker compose -f deploy/docker-compose.yaml --profile quickstart up --build
 #       One container running MPS + worker + VOD + edge with the local
@@ -12,9 +12,9 @@
 # Copy deploy/.env.example to deploy/.env and fill in the secrets first.
 # The image is built from deploy/Dockerfile (context: repository root).
 
-name: openvod
+name: openvaas
 
-x-openvod-env: &openvod-env
+x-openvaas-env: &openvaas-env
   # Object store (S3 compatible)
   S3_ENDPOINT: "${S3_ENDPOINT:?set S3_ENDPOINT, for example minio.example:9000}"
   S3_REGION: "${S3_REGION:-us-east-1}"
@@ -22,30 +22,30 @@ x-openvod-env: &openvod-env
   S3_SECRET_KEY: "${S3_SECRET_KEY:?set S3_SECRET_KEY}"
   S3_USE_SSL: "${S3_USE_SSL:-false}"
   # Secrets
-  OPENVOD_MASTER_KEY: "${OPENVOD_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
-  OPENVOD_ROOT_AK: "${OPENVOD_ROOT_AK:-openvod-root}"
-  OPENVOD_ROOT_SK: "${OPENVOD_ROOT_SK:?set OPENVOD_ROOT_SK}"
-  OPENVOD_MPS_SERVICE_AK: "${OPENVOD_MPS_SERVICE_AK:-openvod-mps-service}"
-  OPENVOD_MPS_SERVICE_SK: "${OPENVOD_MPS_SERVICE_SK:?set OPENVOD_MPS_SERVICE_SK}"
-  OPENVOD_DEMO_AK: "${OPENVOD_DEMO_AK:-openvod-demo}"
-  OPENVOD_DEMO_SK: "${OPENVOD_DEMO_SK:?set OPENVOD_DEMO_SK}"
-  OPENVOD_INTERNAL_TOKEN: "${OPENVOD_INTERNAL_TOKEN:?set OPENVOD_INTERNAL_TOKEN}"
-  OPENVOD_MPS_CALLBACK_SECRET: "${OPENVOD_MPS_CALLBACK_SECRET:?set OPENVOD_MPS_CALLBACK_SECRET}"
+  OPENVAAS_MASTER_KEY: "${OPENVAAS_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
+  OPENVAAS_ROOT_AK: "${OPENVAAS_ROOT_AK:-openvaas-root}"
+  OPENVAAS_ROOT_SK: "${OPENVAAS_ROOT_SK:?set OPENVAAS_ROOT_SK}"
+  OPENMPS_SERVICE_AK: "${OPENMPS_SERVICE_AK:-openmps-service}"
+  OPENMPS_SERVICE_SK: "${OPENMPS_SERVICE_SK:?set OPENMPS_SERVICE_SK}"
+  OPENVAAS_DEMO_AK: "${OPENVAAS_DEMO_AK:-openvaas-demo}"
+  OPENVAAS_DEMO_SK: "${OPENVAAS_DEMO_SK:?set OPENVAAS_DEMO_SK}"
+  OPENVAAS_INTERNAL_TOKEN: "${OPENVAAS_INTERNAL_TOKEN:?set OPENVAAS_INTERNAL_TOKEN}"
+  OPENMPS_CALLBACK_SECRET: "${OPENMPS_CALLBACK_SECRET:?set OPENMPS_CALLBACK_SECRET}"
 
 services:
   # ---------------------------------------------------------------- quickstart
-  openvod:
+  openvaas:
     profiles: ["quickstart"]
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    command: ["openvod", "serve", "--data", "/var/lib/openvod"]
+    command: ["openvaas", "serve", "--data", "/var/lib/openvaas"]
     ports:
       - "8080:8080"   # VOD OpenAPI, upload gateway, console, player
       - "8082:8082"   # CDN edge (routes by Host)
       - "8090:8090"   # MPS OpenAPI
     volumes:
-      - openvod-data:/var/lib/openvod
+      - openvaas-data:/var/lib/openvaas
     restart: unless-stopped
 
   # ---------------------------------------------------------------- S3 backed
@@ -53,11 +53,11 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    command: ["openvod-mps", "-config", "/etc/openvod/mps.yaml"]
-    environment: *openvod-env
+    command: ["openmps", "-config", "/etc/openvaas/mps.yaml"]
+    environment: *openvaas-env
     volumes:
-      - ./config/mps.yaml:/etc/openvod/mps.yaml:ro
-      - mps-data:/var/lib/openvod
+      - ./config/mps.yaml:/etc/openvaas/mps.yaml:ro
+      - mps-data:/var/lib/openvaas
     ports:
       - "8090:8090"
     restart: unless-stopped
@@ -66,11 +66,11 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    command: ["openvod-mps-worker", "-config", "/etc/openvod/mps.yaml", "-concurrency", "2"]
-    environment: *openvod-env
+    command: ["openmps-worker", "-config", "/etc/openvaas/mps.yaml", "-concurrency", "2"]
+    environment: *openvaas-env
     volumes:
-      - ./config/mps.yaml:/etc/openvod/mps.yaml:ro
-      - mps-data:/var/lib/openvod          # shares the job database with mps
+      - ./config/mps.yaml:/etc/openvaas/mps.yaml:ro
+      - mps-data:/var/lib/openvaas          # shares the job database with mps
     depends_on: [mps]
     restart: unless-stopped
 
@@ -78,28 +78,28 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    command: ["openvod-vod", "-config", "/etc/openvod/vod.yaml"]
+    command: ["openvod", "-config", "/etc/openvaas/vod.yaml"]
     environment:
       S3_ENDPOINT: "${S3_ENDPOINT:?set S3_ENDPOINT, for example minio.example:9000}"
       S3_REGION: "${S3_REGION:-us-east-1}"
       S3_ACCESS_KEY: "${S3_ACCESS_KEY:?set S3_ACCESS_KEY}"
       S3_SECRET_KEY: "${S3_SECRET_KEY:?set S3_SECRET_KEY}"
       S3_USE_SSL: "${S3_USE_SSL:-false}"
-      OPENVOD_MASTER_KEY: "${OPENVOD_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
-      OPENVOD_ROOT_AK: "${OPENVOD_ROOT_AK:-openvod-root}"
-      OPENVOD_ROOT_SK: "${OPENVOD_ROOT_SK:?set OPENVOD_ROOT_SK}"
-      OPENVOD_MPS_SERVICE_AK: "${OPENVOD_MPS_SERVICE_AK:-openvod-mps-service}"
-      OPENVOD_MPS_SERVICE_SK: "${OPENVOD_MPS_SERVICE_SK:?set OPENVOD_MPS_SERVICE_SK}"
-      OPENVOD_DEMO_AK: "${OPENVOD_DEMO_AK:-openvod-demo}"
-      OPENVOD_DEMO_SK: "${OPENVOD_DEMO_SK:?set OPENVOD_DEMO_SK}"
-      OPENVOD_INTERNAL_TOKEN: "${OPENVOD_INTERNAL_TOKEN:?set OPENVOD_INTERNAL_TOKEN}"
-      OPENVOD_MPS_CALLBACK_SECRET: "${OPENVOD_MPS_CALLBACK_SECRET:?set OPENVOD_MPS_CALLBACK_SECRET}"
+      OPENVAAS_MASTER_KEY: "${OPENVAAS_MASTER_KEY:?generate a base64 32 byte key with openssl rand -base64 32}"
+      OPENVAAS_ROOT_AK: "${OPENVAAS_ROOT_AK:-openvaas-root}"
+      OPENVAAS_ROOT_SK: "${OPENVAAS_ROOT_SK:?set OPENVAAS_ROOT_SK}"
+      OPENMPS_SERVICE_AK: "${OPENMPS_SERVICE_AK:-openmps-service}"
+      OPENMPS_SERVICE_SK: "${OPENMPS_SERVICE_SK:?set OPENMPS_SERVICE_SK}"
+      OPENVAAS_DEMO_AK: "${OPENVAAS_DEMO_AK:-openvaas-demo}"
+      OPENVAAS_DEMO_SK: "${OPENVAAS_DEMO_SK:?set OPENVAAS_DEMO_SK}"
+      OPENVAAS_INTERNAL_TOKEN: "${OPENVAAS_INTERNAL_TOKEN:?set OPENVAAS_INTERNAL_TOKEN}"
+      OPENMPS_CALLBACK_SECRET: "${OPENMPS_CALLBACK_SECRET:?set OPENMPS_CALLBACK_SECRET}"
       OPENVOD_PUBLIC_ENDPOINT: "${OPENVOD_PUBLIC_ENDPOINT:-http://localhost:8080}"
       OPENVOD_CNAME_SUFFIX: "${OPENVOD_CNAME_SUFFIX:-openvod.local}"
       OPENVOD_PLAYBACK_PORT: "${OPENVOD_PLAYBACK_PORT:-8082}"
     volumes:
-      - ./config/vod.yaml:/etc/openvod/vod.yaml:ro
-      - vod-data:/var/lib/openvod
+      - ./config/vod.yaml:/etc/openvaas/vod.yaml:ro
+      - vod-data:/var/lib/openvaas
     ports:
       - "8080:8080"
     depends_on: [mps]
@@ -109,18 +109,18 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
-    command: ["openvod-edge", "-config", "/etc/openvod/edge.yaml"]
-    environment: *openvod-env
+    command: ["openvaas-edge", "-config", "/etc/openvaas/edge.yaml"]
+    environment: *openvaas-env
     volumes:
-      - ./config/edge.yaml:/etc/openvod/edge.yaml:ro
-      - edge-cache:/var/lib/openvod
+      - ./config/edge.yaml:/etc/openvaas/edge.yaml:ro
+      - edge-cache:/var/lib/openvaas
     ports:
       - "8082:8080"
     depends_on: [vod]
     restart: unless-stopped
 
 volumes:
-  openvod-data:
+  openvaas-data:
   mps-data:
   vod-data:
   edge-cache:

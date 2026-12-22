@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
 // APIVersion is the MPS API version (same as Alibaba Cloud MPS).

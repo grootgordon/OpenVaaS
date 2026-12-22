@@ -1,4 +1,4 @@
-# openvod-vod configuration for a single machine with the local filesystem
+# openvod configuration for a single machine with the local filesystem
 # object store. ${VAR} and ${VAR:-default} are expanded from the environment.
 
 server:
@@ -19,22 +19,22 @@ storage:
   # One bucket per tenant (ovod-<user id>) instead of a shared bucket.
   per_tenant_bucket: true
   bucket_prefix: ovod-
-  shared_bucket: openvod
+  shared_bucket: openvaas
 
 security:
-  master_key: "${OPENVOD_MASTER_KEY:-}"
-  root_access_key_id: "${OPENVOD_ROOT_AK:-openvod-root}"
-  root_access_key_secret: "${OPENVOD_ROOT_SK:-openvod-root-secret}"
+  master_key: "${OPENVAAS_MASTER_KEY:-}"
+  root_access_key_id: "${OPENVAAS_ROOT_AK:-openvaas-root}"
+  root_access_key_secret: "${OPENVAAS_ROOT_SK:-openvaas-root-secret}"
   # Shared token for the internal APIs (MPS callbacks, edge configuration).
-  internal_token: "${OPENVOD_INTERNAL_TOKEN:-openvod-internal-token}"
+  internal_token: "${OPENVAAS_INTERNAL_TOKEN:-openvaas-internal-token}"
 
 mps:
-  endpoint: "${OPENVOD_MPS_ENDPOINT:-http://127.0.0.1:8090}"
-  access_key_id: "${OPENVOD_MPS_SERVICE_AK:-openvod-mps-service}"
-  access_key_secret: "${OPENVOD_MPS_SERVICE_SK:-openvod-mps-service-secret}"
+  endpoint: "${OPENVAAS_MPS_ENDPOINT:-http://127.0.0.1:8090}"
+  access_key_id: "${OPENMPS_SERVICE_AK:-openmps-service}"
+  access_key_secret: "${OPENMPS_SERVICE_SK:-openmps-service-secret}"
   # Where MPS posts job events; defaults to <public_endpoint>/internal/mps/callback.
   callback_url: ""
-  callback_secret: "${OPENVOD_MPS_CALLBACK_SECRET:-openvod-mps-callback-secret}"
+  callback_secret: "${OPENMPS_CALLBACK_SECRET:-openmps-callback-secret}"
   timeout: 30s
 
 bootstrap:
@@ -42,8 +42,8 @@ bootstrap:
     enabled: true
     id: 1001
     name: demo
-    access_key_id: "${OPENVOD_DEMO_AK:-openvod-demo}"
-    access_key_secret: "${OPENVOD_DEMO_SK:-openvod-demo-secret}"
+    access_key_id: "${OPENVAAS_DEMO_AK:-openvaas-demo}"
+    access_key_secret: "${OPENVAAS_DEMO_SK:-openvaas-demo-secret}"
 
 cdn:
   # Every tenant gets a default playback domain <domain_prefix><user id>.<cname_suffix>.

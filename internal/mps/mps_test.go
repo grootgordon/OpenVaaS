@@ -16,28 +16,28 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/hlsutil"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/webhook"
 	"github.com/johannesboyne/gofakes3"
 	"github.com/johannesboyne/gofakes3/backend/s3mem"
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/hlsutil"
-	"github.com/openvod/openvod/pkg/openapi"
-	"github.com/openvod/openvod/pkg/storage"
-	"github.com/openvod/openvod/pkg/webhook"
 )
 
 const (
-	demoAK = "openvod-demo"
-	demoSK = "openvod-demo-secret"
-	rootAK = "openvod-root"
-	rootSK = "openvod-root-secret"
+	demoAK = "openvaas-demo"
+	demoSK = "openvaas-demo-secret"
+	rootAK = "openvaas-root"
+	rootSK = "openvaas-root-secret"
 )
 
 // testStoreConfig returns the object store used by the integration tests.
-// Set OPENVOD_TEST_S3=1 to run everything against an in-process S3 protocol
+// Set OPENVAAS_TEST_S3=1 to run everything against an in-process S3 protocol
 // server (gofakes3) instead of the local filesystem.
 func testStoreConfig(t *testing.T, dir string) storage.StoreConfig {
 	t.Helper()
-	if os.Getenv("OPENVOD_TEST_S3") != "" {
+	if os.Getenv("OPENVAAS_TEST_S3") != "" {
 		fake := gofakes3.New(s3mem.New(), gofakes3.WithLogger(gofakes3.DiscardLog())).Server()
 		ts := httptest.NewServer(fake)
 		t.Cleanup(ts.Close)
@@ -55,7 +55,7 @@ func testStoreConfig(t *testing.T, dir string) storage.StoreConfig {
 
 func testLogger() *slog.Logger {
 	level := slog.LevelError
-	if os.Getenv("OPENVOD_TEST_VERBOSE") != "" {
+	if os.Getenv("OPENVAAS_TEST_VERBOSE") != "" {
 		level = slog.LevelDebug
 	}
 	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
@@ -327,7 +327,7 @@ func TestTranscodeWatermarkAndEncryption(t *testing.T) {
 	e.uploadSample(t, "input/sample.mp4")
 	key := base64.StdEncoding.EncodeToString([]byte("0123456789abcdef"))
 	tpl := hlsTemplate(320, 240, "300")
-	tpl.Watermarks = []ffmpeg.Watermark{{Type: "Text", Content: "OpenVOD", Position: "TopRight", Opacity: 0.8, FontSize: 20}}
+	tpl.Watermarks = []ffmpeg.Watermark{{Type: "Text", Content: "OpenVaaS", Position: "TopRight", Opacity: 0.8, FontSize: 20}}
 	tplID := e.addTranscodeTemplate(t, "hls-wm-enc", tpl)
 
 	out := e.do(t, e.client, "SubmitJobs", map[string]any{
@@ -527,7 +527,7 @@ func TestTenantIsolation(t *testing.T) {
 	}
 
 	// The service account may act on behalf of a tenant.
-	svc := openapi.NewClient(e.ts.URL, "openvod-mps-service", "openvod-mps-service-secret", APIVersion)
+	svc := openapi.NewClient(e.ts.URL, "openmps-service", "openmps-service-secret", APIVersion)
 	job := e.do(t, svc, "QueryJob", map[string]any{"JobId": jobID, "TenantId": 1001})["Job"].(map[string]any)
 	if job["JobId"] != jobID {
 		t.Errorf("service account delegation failed: %v", job)

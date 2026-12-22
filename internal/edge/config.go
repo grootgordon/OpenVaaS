@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 // Config is the edge node configuration.
@@ -55,7 +55,7 @@ func DefaultConfig(dataDir string) Config {
 		"local": {Type: "fs", Root: filepath.Join(dataDir, "objects")},
 	}
 	c.ControlPlane.Endpoint = "http://127.0.0.1:8080"
-	c.ControlPlane.InternalToken = "openvod-internal-token"
+	c.ControlPlane.InternalToken = "openvaas-internal-token"
 	c.ControlPlane.SyncInterval = 10 * time.Second
 	c.ControlPlane.UsageInterval = 60 * time.Second
 	return c

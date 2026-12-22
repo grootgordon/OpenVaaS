@@ -9,11 +9,11 @@ import (
 	"path"
 	"strings"
 
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/idgen"
-	"github.com/openvod/openvod/pkg/openapi"
-	"github.com/openvod/openvod/pkg/secret"
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/idgen"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/secret"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 // Service implements the MPS business logic: bucket authorization, template

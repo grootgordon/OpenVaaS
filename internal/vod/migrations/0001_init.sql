@@ -1,4 +1,4 @@
--- OpenVOD VOD schema. Portable SQL: ? placeholders, INTEGER unix-ms
+-- OpenVaaS VOD schema. Portable SQL: ? placeholders, INTEGER unix-ms
 -- timestamps, TEXT for JSON.
 
 CREATE TABLE IF NOT EXISTS vod_tenant_settings (

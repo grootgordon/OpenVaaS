@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvod/openvod/pkg/idgen"
-	"github.com/openvod/openvod/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/idgen"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
 // URL auth types (Alibaba Cloud CDN A / B / C schemes).

@@ -3,8 +3,8 @@ package mps
 import (
 	"time"
 
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
 // Job types.

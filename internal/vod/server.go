@@ -1,6 +1,6 @@
-// Package vod implements the OpenVOD Video on Demand control plane: media
-// assets, upload, transcode orchestration on top of MPS, playback, CDN
-// domain management and multi-tenancy.
+// Package vod implements OpenVOD, the video on demand service of OpenVaaS:
+// media assets, upload, transcode orchestration on top of OpenMPS, playback,
+// CDN domain management and multi-tenancy.
 package vod
 
 import (
@@ -16,12 +16,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openvod/openvod/pkg/db"
-	"github.com/openvod/openvod/pkg/httpx"
-	"github.com/openvod/openvod/pkg/identity"
-	"github.com/openvod/openvod/pkg/openapi"
-	"github.com/openvod/openvod/pkg/secret"
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/db"
+	"github.com/grootgordon/OpenVaaS/pkg/httpx"
+	"github.com/grootgordon/OpenVaaS/pkg/identity"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/secret"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 //go:embed migrations/*.sql
@@ -91,8 +91,8 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 	api := openapi.NewServer("VOD", APIVersion, ident)
 	api.Logger = logger
 	api.OnAction = func(action string, status int, dur time.Duration) {
-		metrics.Inc("openvod_api_requests_total", "OpenAPI requests", 1, "service", "vod", "action", action, "status", itoa(status))
-		metrics.Observe("openvod_api_request_duration_seconds", "OpenAPI request duration", dur.Seconds(), "service", "vod", "action", action)
+		metrics.Inc("openvaas_api_requests_total", "OpenAPI requests", 1, "service", "vod", "action", action, "status", itoa(status))
+		metrics.Observe("openvaas_api_request_duration_seconds", "OpenAPI request duration", dur.Seconds(), "service", "vod", "action", action)
 	}
 	RegisterActions(api, svc)
 	identity.RegisterAdminActions(api, ident, func(ctx context.Context, t *identity.Tenant) error {

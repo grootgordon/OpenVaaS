@@ -1,4 +1,4 @@
-module github.com/openvod/openvod
+module github.com/grootgordon/OpenVaaS
 
 go 1.26.0
 

@@ -21,28 +21,28 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grootgordon/OpenVaaS/internal/mps"
+	"github.com/grootgordon/OpenVaaS/pkg/hlsutil"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/webhook"
 	"github.com/johannesboyne/gofakes3"
 	"github.com/johannesboyne/gofakes3/backend/s3mem"
-	"github.com/openvod/openvod/internal/mps"
-	"github.com/openvod/openvod/pkg/hlsutil"
-	"github.com/openvod/openvod/pkg/openapi"
-	"github.com/openvod/openvod/pkg/storage"
-	"github.com/openvod/openvod/pkg/webhook"
 )
 
 const (
-	demoAK = "openvod-demo"
-	demoSK = "openvod-demo-secret"
-	rootAK = "openvod-root"
-	rootSK = "openvod-root-secret"
+	demoAK = "openvaas-demo"
+	demoSK = "openvaas-demo-secret"
+	rootAK = "openvaas-root"
+	rootSK = "openvaas-root-secret"
 )
 
 // testStoreConfig returns the object store used by the integration tests.
-// Set OPENVOD_TEST_S3=1 to run everything against an in-process S3 protocol
+// Set OPENVAAS_TEST_S3=1 to run everything against an in-process S3 protocol
 // server (gofakes3) instead of the local filesystem.
 func testStoreConfig(t *testing.T, dir string) storage.StoreConfig {
 	t.Helper()
-	if os.Getenv("OPENVOD_TEST_S3") != "" {
+	if os.Getenv("OPENVAAS_TEST_S3") != "" {
 		fake := gofakes3.New(s3mem.New(), gofakes3.WithLogger(gofakes3.DiscardLog())).Server()
 		ts := httptest.NewServer(fake)
 		t.Cleanup(ts.Close)
@@ -60,7 +60,7 @@ func testStoreConfig(t *testing.T, dir string) storage.StoreConfig {
 
 func testLogger() *slog.Logger {
 	level := slog.LevelError
-	if os.Getenv("OPENVOD_TEST_VERBOSE") != "" {
+	if os.Getenv("OPENVAAS_TEST_VERBOSE") != "" {
 		level = slog.LevelDebug
 	}
 	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))
@@ -134,7 +134,7 @@ func newTestVOD(t *testing.T) *vodEnv {
 		baseURL:   "http://" + ln.Addr().String(),
 		client:    openapi.NewClient("http://"+ln.Addr().String(), demoAK, demoSK, APIVersion),
 		root:      openapi.NewClient("http://"+ln.Addr().String(), rootAK, rootSK, APIVersion),
-		mpsClient: openapi.NewClient(mpsHTTP.URL, "openvod-mps-service", "openvod-mps-service-secret", mps.APIVersion),
+		mpsClient: openapi.NewClient(mpsHTTP.URL, "openmps-service", "openmps-service-secret", mps.APIVersion),
 		store:     srv.stores.Default(),
 		dir:       dir,
 		cancel:    cancel,
@@ -723,7 +723,7 @@ func TestVODEndToEnd(t *testing.T) {
 			_ = json.Unmarshal(raw, &out)
 			return resp.StatusCode, out
 		}
-		const token = "openvod-internal-token"
+		const token = "openvaas-internal-token"
 		if status, _ := internal("GET", "/internal/edge/domains", nil, ""); status != http.StatusForbidden {
 			t.Errorf("edge domains without token: status %d, want 403", status)
 		}
@@ -821,7 +821,7 @@ func TestVODEndToEnd(t *testing.T) {
 		mu.Lock()
 		defer mu.Unlock()
 		if !sigOK || !vodSigOK {
-			t.Errorf("callback signatures: openvod=%v vod=%v", sigOK, vodSigOK)
+			t.Errorf("callback signatures: openvaas=%v vod=%v", sigOK, vodSigOK)
 		}
 		for _, ev := range events {
 			if ev["EventType"] == "UploadComplete" {

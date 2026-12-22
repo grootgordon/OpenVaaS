@@ -1,6 +1,6 @@
-# VOD OpenAPI（openvod-vod）
+# OpenVOD OpenAPI（openvod）
 
-VOD 是点播控制面：媒资、上传、转码编排（通过 MPS 的 OpenAPI）、截图、播放鉴权、CDN 域名控制面、多租户。
+OpenVOD 是点播控制面：媒资、上传、转码编排（通过 MPS 的 OpenAPI）、截图、播放鉴权、CDN 域名控制面、多租户。
 API 版本 `2017-03-21`，动作命名与参数风格对齐阿里云 VOD。全部动作见 [API-ACTIONS.md](API-ACTIONS.md)。
 
 签名、参数风格、错误格式与 [MPS](API-MPS.md#协议与签名) 完全相同（阿里云 V1 签名）。服务账号与 root 必须传 `TenantId`。
@@ -257,9 +257,9 @@ GET /api/playinfo?playauth=<PlayAuth>
 VOD 以 `POST` 推送 JSON：
 
 ```
-X-OpenVOD-Timestamp: 1767322445
-X-OpenVOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "\n" + body))
-X-OpenVOD-Event: TranscodeComplete
+X-OpenVaaS-Timestamp: 1767322445
+X-OpenVaaS-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "\n" + body))
+X-OpenVaaS-Event: TranscodeComplete
 X-VOD-Timestamp: 1767322445
 X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云兼容写法
 ```

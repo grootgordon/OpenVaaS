@@ -1,4 +1,4 @@
--- OpenVOD MPS schema. Portable SQL: ? placeholders, INTEGER unix-ms
+-- OpenVaaS MPS schema. Portable SQL: ? placeholders, INTEGER unix-ms
 -- timestamps, TEXT for JSON.
 
 CREATE TABLE IF NOT EXISTS mps_buckets (

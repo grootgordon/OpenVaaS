@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvod/openvod/pkg/db"
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/openapi"
-	"github.com/openvod/openvod/pkg/secret"
+	"github.com/grootgordon/OpenVaaS/pkg/db"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/secret"
 )
 
 // Store is the persistence layer of the VOD control plane.

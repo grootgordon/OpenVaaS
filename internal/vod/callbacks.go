@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvod/openvod/pkg/idgen"
-	"github.com/openvod/openvod/pkg/openapi"
-	"github.com/openvod/openvod/pkg/webhook"
+	"github.com/grootgordon/OpenVaaS/pkg/idgen"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/webhook"
 )
 
 func eventAllowed(allowed []string, event string) bool {
@@ -136,7 +136,7 @@ func (s *Service) DeliverCallbacks(ctx context.Context) error {
 			return err
 		}
 		req.Header.Set("Content-Type", "application/json; charset=utf-8")
-		req.Header.Set("User-Agent", "openvod-vod/1.0")
+		req.Header.Set("User-Agent", "openvod/1.0")
 		req.Header.Set(webhook.HeaderTimestamp, ts)
 		req.Header.Set(webhook.HeaderSignature, webhook.Sign(st.CallbackKey, ts, body))
 		req.Header.Set(webhook.HeaderEvent, c.EventType)

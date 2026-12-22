@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/secret"
-	"github.com/openvod/openvod/pkg/webhook"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/secret"
+	"github.com/grootgordon/OpenVaaS/pkg/webhook"
 )
 
 // Event is one job completion event delivered to a pipeline's webhook.

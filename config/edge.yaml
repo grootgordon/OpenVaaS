@@ -1,4 +1,4 @@
-# openvod-edge configuration.
+# openvaas-edge configuration.
 # ${VAR} and ${VAR:-default} are expanded from the environment.
 server:
   listen: ":8082"
@@ -19,7 +19,7 @@ storage:
       root: ./data/objects
 control_plane:
   endpoint: http://127.0.0.1:8080
-  internal_token: openvod-internal-token
+  internal_token: openvaas-internal-token
   sync_interval: 10s
   usage_interval: 60s
 log:

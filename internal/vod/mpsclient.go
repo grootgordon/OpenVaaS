@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
 // MPSVersion is the MPS OpenAPI version VOD talks to.
@@ -111,7 +111,7 @@ func NewMPSClient(cfg MPSConfig, logger *slog.Logger) *MPSClient {
 		timeout = 30 * time.Second
 	}
 	c.HTTP = &http.Client{Timeout: timeout}
-	c.UserAgent = "openvod-vod/1.0"
+	c.UserAgent = "openvod/1.0"
 	return &MPSClient{api: c, logger: logger}
 }
 

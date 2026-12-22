@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvod/openvod/pkg/idgen"
+	"github.com/grootgordon/OpenVaaS/pkg/idgen"
 )
 
 // Client calls an Alibaba Cloud style RPC OpenAPI.
@@ -37,7 +37,7 @@ func NewClient(endpoint, accessKeyID, accessKeySecret, version string) *Client {
 		AccessKeySecret: accessKeySecret,
 		Version:         version,
 		HTTP:            &http.Client{Timeout: 30 * time.Second},
-		UserAgent:       "openvod-sdk-go/1.0",
+		UserAgent:       "openvaas-sdk-go/1.0",
 	}
 }
 

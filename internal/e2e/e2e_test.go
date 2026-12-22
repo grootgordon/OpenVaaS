@@ -20,17 +20,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openvod/openvod/internal/edge"
-	"github.com/openvod/openvod/internal/mps"
-	"github.com/openvod/openvod/internal/vod"
-	"github.com/openvod/openvod/pkg/hlsutil"
-	"github.com/openvod/openvod/pkg/openapi"
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/internal/edge"
+	"github.com/grootgordon/OpenVaaS/internal/mps"
+	"github.com/grootgordon/OpenVaaS/internal/vod"
+	"github.com/grootgordon/OpenVaaS/pkg/hlsutil"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 const (
-	demoAK = "openvod-demo"
-	demoSK = "openvod-demo-secret"
+	demoAK = "openvaas-demo"
+	demoSK = "openvaas-demo-secret"
 	domain = "play-1001.openvod.local"
 )
 
@@ -42,7 +42,7 @@ type env struct {
 
 func logger() *slog.Logger {
 	level := slog.LevelError
-	if os.Getenv("OPENVOD_TEST_VERBOSE") != "" {
+	if os.Getenv("OPENVAAS_TEST_VERBOSE") != "" {
 		level = slog.LevelDebug
 	}
 	return slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level}))

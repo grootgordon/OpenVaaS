@@ -3,7 +3,7 @@ package edge
 import (
 	"strings"
 
-	"github.com/openvod/openvod/pkg/hlsutil"
+	"github.com/grootgordon/OpenVaaS/pkg/hlsutil"
 )
 
 // extraURITags are the tags carrying a URI attribute that

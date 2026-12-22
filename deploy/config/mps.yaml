@@ -1,11 +1,11 @@
-# openvod-mps in containers, backed by an S3 compatible object store.
+# openmps in containers, backed by an S3 compatible object store.
 # ${VAR} and ${VAR:-default} are expanded from the environment.
 
 server:
   listen: ":8090"
 
 database:
-  path: /var/lib/openvod/mps.db
+  path: /var/lib/openvaas/mps.db
 
 storage:
   default: s3
@@ -22,19 +22,19 @@ storage:
 ffmpeg:
   binary: ffmpeg
   probe_binary: ffprobe
-  work_dir: /var/lib/openvod/work
+  work_dir: /var/lib/openvaas/work
 
 security:
-  master_key: "${OPENVOD_MASTER_KEY}"
-  root_access_key_id: "${OPENVOD_ROOT_AK}"
-  root_access_key_secret: "${OPENVOD_ROOT_SK}"
+  master_key: "${OPENVAAS_MASTER_KEY}"
+  root_access_key_id: "${OPENVAAS_ROOT_AK}"
+  root_access_key_secret: "${OPENVAAS_ROOT_SK}"
 
 bootstrap:
   service_account:
     id: 2
     name: vod-service
-    access_key_id: "${OPENVOD_MPS_SERVICE_AK}"
-    access_key_secret: "${OPENVOD_MPS_SERVICE_SK}"
+    access_key_id: "${OPENMPS_SERVICE_AK}"
+    access_key_secret: "${OPENMPS_SERVICE_SK}"
 
 worker:
   enabled: false       # the mps-worker container runs the workers

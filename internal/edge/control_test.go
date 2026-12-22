@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openvod/openvod/pkg/config"
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/config"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 func TestTasks(t *testing.T) {
@@ -390,7 +390,7 @@ func TestConfigFile(t *testing.T) {
 	eq(t, cfg.Storage.Stores["local"].Type, "fs")
 	eq(t, cfg.Storage.Stores["local"].Root, "./data/objects")
 	eq(t, cfg.ControlPlane.Endpoint, "http://127.0.0.1:8080")
-	eq(t, cfg.ControlPlane.InternalToken, "openvod-internal-token")
+	eq(t, cfg.ControlPlane.InternalToken, "openvaas-internal-token")
 	eq(t, cfg.ControlPlane.SyncInterval, 10*time.Second)
 	eq(t, cfg.ControlPlane.UsageInterval, 60*time.Second)
 	eq(t, cfg.Log.AccessLog, "")

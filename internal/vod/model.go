@@ -3,7 +3,7 @@ package vod
 import (
 	"time"
 
-	"github.com/openvod/openvod/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
 )
 
 // Asset statuses.

@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openvod/openvod/pkg/idgen"
+	"github.com/grootgordon/OpenVaaS/pkg/idgen"
 )
 
 // Role is the identity role behind an access key.

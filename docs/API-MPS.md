@@ -1,6 +1,6 @@
-# MPS OpenAPI（openvod-mps）
+# OpenMPS OpenAPI（openmps）
 
-MPS 是独立的媒体处理服务：只依赖 FFmpeg、对象存储和自身的数据库，不感知 VOD。
+OpenMPS 是独立的媒体处理服务：只依赖 FFmpeg、对象存储和自身的数据库，不感知 VOD。
 API 版本 `2014-06-18`，动作命名与参数风格对齐阿里云 MPS。全部动作见 [API-ACTIONS.md](API-ACTIONS.md)。
 
 - [协议与签名](#协议与签名)
@@ -191,7 +191,7 @@ Action=SubmitJobs&Input.Bucket=my-bucket&Input.Object=in/movie.mp4
 `DeleteWatermarkTemplate`，`ListWatermarkTemplate`，`QueryWatermarkTemplateList`。
 
 ```json
-{"Type": "Text", "Content": "OpenVOD", "Position": "TopRight", "Opacity": 0.8, "FontSize": 24, "FontColor": "white"}
+{"Type": "Text", "Content": "OpenVaaS", "Position": "TopRight", "Opacity": 0.8, "FontSize": 24, "FontColor": "white"}
 ```
 
 | 字段 | 说明 |
@@ -225,10 +225,10 @@ Action=SubmitJobs&Input.Bucket=my-bucket&Input.Object=in/movie.mp4
 - 作业进入终态（`Success` / `Fail`）后，MPS 向 `URL` 发起 `POST`：
 
 ```
-X-OpenVOD-Timestamp: 1767322445
-X-OpenVOD-Signature: hex(HMAC-SHA1(Secret, timestamp + "\n" + body))
-X-OpenVOD-Event: TranscodeComplete
-X-OpenVOD-Delivery: <uuid>
+X-OpenVaaS-Timestamp: 1767322445
+X-OpenVaaS-Signature: hex(HMAC-SHA1(Secret, timestamp + "\n" + body))
+X-OpenVaaS-Event: TranscodeComplete
+X-OpenVaaS-Delivery: <uuid>
 ```
 
 ```json
@@ -241,7 +241,7 @@ X-OpenVOD-Delivery: <uuid>
 }]}
 ```
 
-- 接收方应校验签名（允许 5 分钟偏差）并按 `X-OpenVOD-Delivery` 去重。
+- 接收方应校验签名（允许 5 分钟偏差）并按 `X-OpenVaaS-Delivery` 去重。
 - 投递失败按指数退避重试（2s、4s、8s…，最多 5 分钟一次），超过上限后放弃并记录在通知表里。
 
 ---

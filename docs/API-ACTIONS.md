@@ -1,9 +1,9 @@
-# OpenVOD OpenAPI 动作索引
+# OpenVaaS OpenAPI 动作索引
 
-本文件由 `go run ./cmd/openvod-apidoc` 生成，列出各服务注册的全部动作。
+本文件由 `go run ./cmd/openvaas-apidoc` 生成，列出各服务注册的全部动作。
 参数与示例见 [API-MPS.md](API-MPS.md) 与 [API-VOD.md](API-VOD.md)。
 
-## MPS 媒体处理（openvod-mps）
+## MPS 媒体处理（openmps）
 
 API 版本：`2014-06-18`。请求方式：HTTP POST（表单参数）或 GET（查询串），响应 JSON。
 
@@ -53,7 +53,7 @@ API 版本：`2014-06-18`。请求方式：HTTP POST（表单参数）或 GET（
 | `UpdateTranscodeTemplate` | 用户 / 服务账号 / root | Updates a transcode template. |
 | `UpdateWatermarkTemplate` | 用户 / 服务账号 / root | Updates a watermark template. |
 
-## VOD 视频点播（openvod-vod）
+## VOD 视频点播（openvod）
 
 API 版本：`2017-03-21`。请求方式：HTTP POST（表单参数）或 GET（查询串），响应 JSON。
 

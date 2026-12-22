@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/openvod/openvod/pkg/db"
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/db"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 // Config is the VOD service configuration.
@@ -85,20 +85,20 @@ func DefaultConfig(dataDir string) Config {
 	}
 	c.Storage.PerTenantBucket = true
 	c.Storage.BucketPrefix = "ovod-"
-	c.Storage.SharedBucket = "openvod"
-	c.Security.RootAccessKeyID = "openvod-root"
-	c.Security.RootAccessKeySecret = "openvod-root-secret"
-	c.Security.InternalToken = "openvod-internal-token"
+	c.Storage.SharedBucket = "openvaas"
+	c.Security.RootAccessKeyID = "openvaas-root"
+	c.Security.RootAccessKeySecret = "openvaas-root-secret"
+	c.Security.InternalToken = "openvaas-internal-token"
 	c.MPS.Endpoint = "http://127.0.0.1:8090"
-	c.MPS.AccessKeyID = "openvod-mps-service"
-	c.MPS.AccessKeySecret = "openvod-mps-service-secret"
-	c.MPS.CallbackSecret = "openvod-mps-callback-secret"
+	c.MPS.AccessKeyID = "openmps-service"
+	c.MPS.AccessKeySecret = "openmps-service-secret"
+	c.MPS.CallbackSecret = "openmps-callback-secret"
 	c.MPS.Timeout = 30 * time.Second
 	c.Bootstrap.DemoTenant.Enabled = true
 	c.Bootstrap.DemoTenant.ID = 1001
 	c.Bootstrap.DemoTenant.Name = "demo"
-	c.Bootstrap.DemoTenant.AccessKeyID = "openvod-demo"
-	c.Bootstrap.DemoTenant.AccessKeySecret = "openvod-demo-secret"
+	c.Bootstrap.DemoTenant.AccessKeyID = "openvaas-demo"
+	c.Bootstrap.DemoTenant.AccessKeySecret = "openvaas-demo-secret"
 	c.CDN.CNAMESuffix = "openvod.local"
 	c.CDN.DomainPrefix = "play-"
 	c.Upload.TokenTTL = 6 * time.Hour
@@ -144,7 +144,7 @@ func (c *Config) applyDefaults() {
 		c.Storage.BucketPrefix = "ovod-"
 	}
 	if c.Storage.SharedBucket == "" {
-		c.Storage.SharedBucket = "openvod"
+		c.Storage.SharedBucket = "openvaas"
 	}
 	if c.CDN.CNAMESuffix == "" {
 		c.CDN.CNAMESuffix = "openvod.local"
@@ -153,7 +153,7 @@ func (c *Config) applyDefaults() {
 		c.CDN.DomainPrefix = "play-"
 	}
 	if c.Security.InternalToken == "" {
-		c.Security.InternalToken = "openvod-internal-token"
+		c.Security.InternalToken = "openvaas-internal-token"
 	}
 	if c.Upload.TokenTTL <= 0 {
 		c.Upload.TokenTTL = 6 * time.Hour

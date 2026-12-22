@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/openvod/openvod/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
 // AdminVersion is the API version of the user / access key actions.

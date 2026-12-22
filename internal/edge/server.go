@@ -1,4 +1,4 @@
-// Package edge implements the OpenVOD CDN edge node: an HTTP caching
+// Package edge implements the OpenVaaS CDN edge node: an HTTP caching
 // reverse proxy in front of the object store, routed by Host header. It
 // has no database; domains, purge/preload tasks and usage reporting come
 // from the VOD control plane over a small internal HTTP API. When the
@@ -25,8 +25,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/openvod/openvod/pkg/httpx"
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/httpx"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 // X-Cache values.
@@ -267,7 +267,7 @@ func (s *Server) lookupDomain(host string) *domain {
 // route dispatches the health and metrics endpoints and hands everything
 // else to the domain handler.
 func (s *Server) route(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Via", "openvod-edge")
+	w.Header().Set("Via", "openvaas-edge")
 	switch r.URL.Path {
 	case "/healthz":
 		w.Header().Set("Content-Type", "application/json")
@@ -282,7 +282,7 @@ func (s *Server) route(w http.ResponseWriter, r *http.Request) {
 			"cache_bytes": s.cache.bytes(),
 		})
 	case "/metrics":
-		s.metrics.Set("openvod_edge_cache_bytes", "Bytes currently stored in the disk cache", float64(s.cache.bytes()))
+		s.metrics.Set("openvaas_edge_cache_bytes", "Bytes currently stored in the disk cache", float64(s.cache.bytes()))
 		s.metrics.Handler().ServeHTTP(w, r)
 	default:
 		s.handleObject(w, r)

@@ -1,4 +1,4 @@
-// Command openvod-mps runs the Media Processing Service control plane
+// Command openmps runs the Media Processing Service control plane
 // (OpenAPI, scheduler, notifier) together with an optional embedded
 // transcode worker.
 package main
@@ -11,8 +11,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/openvod/openvod/internal/mps"
-	"github.com/openvod/openvod/pkg/config"
+	"github.com/grootgordon/OpenVaaS/internal/mps"
+	"github.com/grootgordon/OpenVaaS/pkg/config"
 )
 
 func main() {

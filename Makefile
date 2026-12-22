@@ -1,4 +1,4 @@
-# OpenVOD - build, test and run targets.
+# OpenVaaS - build, test and run targets.
 #
 #   make build     build every binary into ./bin
 #   make test      run all tests (needs ffmpeg for the integration tests)
@@ -7,7 +7,7 @@
 
 GO ?= go
 BIN := bin
-SERVICES := openvod openvod-mps openvod-mps-worker openvod-vod openvod-edge ovod
+SERVICES := openvaas openmps openmps-worker openvod openvaas-edge ovaas
 
 .PHONY: all build test test-unit vet fmt run demo clean
 
@@ -33,7 +33,7 @@ fmt:
 	gofmt -w cmd internal pkg
 
 run: build
-	$(BIN)/openvod serve --data ./data
+	$(BIN)/openvaas serve --data ./data
 
 demo: build
 	./scripts/demo.sh

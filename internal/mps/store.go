@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvod/openvod/pkg/db"
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/db"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
 // Store is the persistence layer of the MPS control plane.

@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/hlsutil"
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/hlsutil"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 // processor carries the per-job state of one execution.

@@ -1,4 +1,4 @@
-// Command openvod-edge runs the OpenVOD CDN edge node.
+// Command openvaas-edge runs the OpenVaaS CDN edge node.
 package main
 
 import (
@@ -9,8 +9,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/openvod/openvod/internal/edge"
-	"github.com/openvod/openvod/pkg/config"
+	"github.com/grootgordon/OpenVaaS/internal/edge"
+	"github.com/grootgordon/OpenVaaS/pkg/config"
 )
 
 func main() {
@@ -25,7 +25,7 @@ func main() {
 	cfg := edge.DefaultConfig("./data")
 	if *configPath != "" {
 		if err := config.Load(*configPath, &cfg); err != nil {
-			logger.Error("openvod-edge: load configuration", "error", err)
+			logger.Error("openvaas-edge: load configuration", "error", err)
 			os.Exit(1)
 		}
 	}
@@ -34,7 +34,7 @@ func main() {
 	}
 	srv, err := edge.New(cfg, logger)
 	if err != nil {
-		logger.Error("openvod-edge: start", "error", err)
+		logger.Error("openvaas-edge: start", "error", err)
 		os.Exit(1)
 	}
 	defer srv.Close()
@@ -42,8 +42,8 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	if err := srv.Run(ctx); err != nil {
-		logger.Error("openvod-edge: stopped", "error", err)
+		logger.Error("openvaas-edge: stopped", "error", err)
 		os.Exit(1)
 	}
-	logger.Info("openvod-edge: stopped")
+	logger.Info("openvaas-edge: stopped")
 }

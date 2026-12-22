@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenVOD 控制台</title>
+<title>OpenVaaS 控制台</title>
 <style>
   :root {
     --bg: #f6f7f9; --panel: #ffffff; --line: #e3e5ea; --text: #1c1e22; --muted: #6b7280;
@@ -52,7 +52,7 @@
 </head>
 <body>
 <header>
-  <h1>OpenVOD 控制台</h1>
+  <h1>OpenVaaS 控制台</h1>
   <div class="who"><span id="whoami"></span><button class="ghost" id="logout" hidden>退出</button></div>
 </header>
 
@@ -62,9 +62,9 @@
   <div id="login" class="panel login">
     <h2 style="margin-top:0;font-size:15px">使用 AccessKey 登录</h2>
     <label for="ak">AccessKeyId</label>
-    <input id="ak" autocomplete="username" placeholder="openvod-demo">
+    <input id="ak" autocomplete="username" placeholder="openvaas-demo">
     <label for="sk">AccessKeySecret</label>
-    <input id="sk" type="password" autocomplete="current-password" placeholder="openvod-demo-secret">
+    <input id="sk" type="password" autocomplete="current-password" placeholder="openvaas-demo-secret">
     <button class="act" id="signin">登录</button>
     <p class="hint">密钥只保存在当前标签页的 sessionStorage 中，请求在浏览器内用阿里云 V1 签名后直接发往本服务。
       浏览器要求在 localhost 或 HTTPS 下才允许使用 WebCrypto。</p>
@@ -135,7 +135,7 @@
   const VERSION = '2017-03-21';
   const $ = (id) => document.getElementById(id);
   const msg = $('msg');
-  const state = { ak: sessionStorage.getItem('ovod.ak') || '', sk: sessionStorage.getItem('ovod.sk') || '', groups: [] };
+  const state = { ak: sessionStorage.getItem('openvod.ak') || '', sk: sessionStorage.getItem('openvod.sk') || '', groups: [] };
 
   function say(text, isErr) { msg.textContent = text || ''; msg.className = isErr ? 'err' : ''; }
 
@@ -321,7 +321,7 @@
     showTab('videos');
   }
   function leave() {
-    sessionStorage.removeItem('ovod.ak'); sessionStorage.removeItem('ovod.sk');
+    sessionStorage.removeItem('openvod.ak'); sessionStorage.removeItem('openvod.sk');
     state.ak = state.sk = '';
     $('login').hidden = false; $('app').hidden = true; $('logout').hidden = true; $('whoami').textContent = '';
     say('');
@@ -332,7 +332,7 @@
     if (!state.ak || !state.sk) return say('请输入 AccessKeyId 和 AccessKeySecret', true);
     try {
       await api('ListVideos', { PageSize: 1 });
-      sessionStorage.setItem('ovod.ak', state.ak); sessionStorage.setItem('ovod.sk', state.sk);
+      sessionStorage.setItem('openvod.ak', state.ak); sessionStorage.setItem('openvod.sk', state.sk);
       say('登录成功');
       enter();
     } catch (e) { say('登录失败：' + e.message, true); }

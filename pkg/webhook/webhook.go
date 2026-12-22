@@ -2,11 +2,11 @@
 //
 // Signature scheme (used for both MPS -> VOD and VOD -> tenant callbacks):
 //
-//	X-OpenVOD-Timestamp: unix seconds
-//	X-OpenVOD-Signature: hex(HMAC-SHA1(secret, timestamp + "\n" + body))
+//	X-OpenVaaS-Timestamp: unix seconds
+//	X-OpenVaaS-Signature: hex(HMAC-SHA1(secret, timestamp + "\n" + body))
 //
 // The receiver rejects timestamps outside a tolerance window and should
-// de-duplicate deliveries by X-OpenVOD-Delivery.
+// de-duplicate deliveries by X-OpenVaaS-Delivery.
 package webhook
 
 import (
@@ -22,14 +22,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/openvod/openvod/pkg/idgen"
+	"github.com/grootgordon/OpenVaaS/pkg/idgen"
 )
 
 const (
-	HeaderTimestamp = "X-OpenVOD-Timestamp"
-	HeaderSignature = "X-OpenVOD-Signature"
-	HeaderEvent     = "X-OpenVOD-Event"
-	HeaderDelivery  = "X-OpenVOD-Delivery"
+	HeaderTimestamp = "X-OpenVaaS-Timestamp"
+	HeaderSignature = "X-OpenVaaS-Signature"
+	HeaderEvent     = "X-OpenVaaS-Event"
+	HeaderDelivery  = "X-OpenVaaS-Delivery"
 )
 
 // Sign computes the callback signature.
@@ -102,7 +102,7 @@ func (s *Sender) Send(ctx context.Context, d Delivery) error {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
-	req.Header.Set("User-Agent", "openvod-webhook/1.0")
+	req.Header.Set("User-Agent", "openvaas-webhook/1.0")
 	req.Header.Set(HeaderTimestamp, ts)
 	req.Header.Set(HeaderSignature, Sign(d.Secret, ts, d.Payload))
 	req.Header.Set(HeaderEvent, d.Event)

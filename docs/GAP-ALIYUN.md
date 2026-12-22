@@ -1,6 +1,6 @@
 # 对标阿里云 MPS / VOD：差距与取舍
 
-> **基准**：OpenVOD `149c69c`；阿里云帮助中心在线文档（Mts/2014-06-18、Vod/2017-03-21），查阅日期 2026-12-22。
+> **基准**：OpenVaaS `149c69c`；阿里云帮助中心在线文档（Mts/2014-06-18、Vod/2017-03-21），查阅日期 2026-12-22。
 > **口径**：借鉴阿里云的领域模型和接口风格，**不做 1:1 兼容**；**不做 RAM / STS**，多租户 + 每个业务方独立 AK/SK 即可。
 > 所以本文回答的是"阿里云有什么、我们有什么、哪些要补、哪些不做"，而不是"还差多少个接口"。
 > **顺序**：已定为 MPS 优先——MPS 先独立交付，公共部分一次做好，VOD 随后接入。第 9 节的优先级按这个顺序标注。
@@ -10,7 +10,7 @@
 
 ## 1. 结论
 
-OpenVOD 现在是一个**能跑通全链路的最小模型**：上传 → 转码 → 播放，MPS 独立、VOD 以 MPS 为底座、自带 CDN 边缘、多租户隔离，
+OpenVaaS 现在是一个**能跑通全链路的最小模型**：上传 → 转码 → 播放，MPS 独立、VOD 以 MPS 为底座、自带 CDN 边缘、多租户隔离，
 112 个动作，`go test ./...` 全部通过。它和阿里云的主要差距不在接口数量，而在三件事：
 
 1. **接入体系还不存在。** 接口没有类型化契约，只有 Go 客户端和 CLI；没有多语言 SDK、上传 SDK、播放器 SDK，也没有在线调试。
@@ -23,7 +23,7 @@ OpenVOD 现在是一个**能跑通全链路的最小模型**：上传 → 转码
 路线已定为 **MPS 优先**。MPS 对外交付之前，除了接入体系的公共部分，还有三类自身的问题要解决：存储接入（业务方怎么登记自己的桶）、
 引擎加固（稳定性、画质）、作业分发（换到 MySQL 之后怎么把作业发给 worker），见第 7 节。
 
-| 维度 | 阿里云 | OpenVOD | 取舍 |
+| 维度 | 阿里云 | OpenVaaS | 取舍 |
 |---|---|---|---|
 | 产品形态 | MPS、VOD 两个产品 + CDN + RAM + STS | 一套代码：MPS、VOD、边缘节点 + 租户 | 一致，保持 |
 | OpenAPI | MPS 97 个、VOD 196 个动作；V1/V3 签名；限流；审计；在线调试 | MPS 43 个、VOD 60 个、租户管理 9 个；V1 签名；无限流与审计 | 定契约、补限流与审计，动作按需增补 |
@@ -40,7 +40,7 @@ OpenVOD 现在是一个**能跑通全链路的最小模型**：上传 → 转码
 
 ### 2.1 媒体处理（MPS）
 
-| 能力 | 阿里云 MPS | OpenVOD MPS | 取舍 |
+| 能力 | 阿里云 MPS | OpenMPS | 取舍 |
 |---|---|---|---|
 | 封装格式 | 视频：HLS、DASH、CMAF、MP4、FLV、MOV、MKV 等；动图：GIF、WebP | mp4、hls（ts / fmp4 分片）、flv、mkv、webm、mov、ts 及常见音频 | 保持；DASH、动图按需求 |
 | 视频编码 | H.264、H.265、H.266、AV1、VP9、AVS2 等 | H.264、H.265、VP9、VP8、AV1、MPEG-4 | 保持 |
@@ -66,7 +66,7 @@ OpenVOD 现在是一个**能跑通全链路的最小模型**：上传 → 转码
 
 VOD 的各项完善排在 VOD 接入阶段，下表的取舍不变。
 
-| 能力 | 阿里云 VOD | OpenVOD VOD | 取舍 |
+| 能力 | 阿里云 VOD | OpenVOD | 取舍 |
 |---|---|---|---|
 | 上传方式 | 控制台、PC 客户端、上传 SDK、对象存储 SDK 直传、URL 拉取、流式拉取、存量媒资注册、上传加速 | 上传凭证 + 上传网关（单次、表单、分片），URL 拉取 | 保持经网关上传；补断点续传、存量媒资登记 |
 | 上传凭证 | 对象存储临时凭证，默认 3000 秒，客户端直传对象存储 | 上传网关令牌，默认 6 小时 | 保持 |
@@ -89,7 +89,7 @@ VOD 的各项完善排在 VOD 接入阶段，下表的取舍不变。
 
 ### 2.3 账号与权限
 
-| | 阿里云 | OpenVOD |
+| | 阿里云 | OpenVaaS |
 |---|---|---|
 | 身份 | 主账号、RAM 用户、角色 | 租户（业务方）、平台管理员、服务账号 |
 | 凭证 | 永久 AK/SK、STS 临时凭证 | AK/SK |
@@ -106,7 +106,7 @@ AK 没有名称和用途信息（G-02）、配额没有接口（G-03，随 VOD �
 
 ### 3.1 协议与网关
 
-| 能力 | 阿里云 | OpenVOD | 取舍 |
+| 能力 | 阿里云 | OpenVaaS | 取舍 |
 |---|---|---|---|
 | 签名 | V1（HMAC-SHA1）与 V3（ACS3-HMAC-SHA256） | V1，算法与阿里云一致 | 保持 V1，不做 V3 |
 | 临时凭证 | STS 临时 AK/SK + SecurityToken | 无；`SecurityToken` 参数被接受但不校验 | 不做；播放用 PlayAuth，控制台用 AK/SK 登录 |
@@ -120,7 +120,7 @@ AK 没有名称和用途信息（G-02）、配额没有接口（G-03，随 VOD �
 
 ### 3.2 覆盖情况
 
-| | OpenVOD | 阿里云 | 动作同名 | 改了名的对应接口 | 阿里云当前列表里没有的 |
+| | OpenVaaS | 阿里云 | 动作同名 | 改了名的对应接口 | 阿里云当前列表里没有的 |
 |---|---|---|---|---|---|
 | MPS | 43 | 97 | 17 | 17 | 9 |
 | VOD | 60 | 196 | 40 | 14 | 6 |
@@ -136,14 +136,14 @@ AK 没有名称和用途信息（G-02）、配额没有接口（G-03，随 VOD �
 
 ### 3.3 MPS 动作对照
 
-| OpenVOD | 阿里云对应 | 备注 |
+| OpenVaaS | 阿里云对应 | 备注 |
 |---|---|---|
 | `SubmitJobs` | `SubmitJobs` | 作业状态取值不同 |
 | `SubmitTranscodeJob` | — | 扩展 |
 | `SubmitSnapshotJob` | `SubmitSnapshotJob` | |
 | `SubmitMediaInfoJob` | `SubmitMediaInfoJob` | |
-| `SubmitAnalysisJob` | `SubmitAnalysisJob` | 语义不同：阿里云分析适用哪些预置模板，OpenVOD 做场景、黑场、静音、响度分析 |
-| `QueryJobList` | `QueryJobList` | 阿里云截图、媒体信息、分析作业另有查询接口，OpenVOD 一个接口查所有类型 |
+| `SubmitAnalysisJob` | `SubmitAnalysisJob` | 语义不同：阿里云分析适用哪些预置模板，OpenVaaS 做场景、黑场、静音、响度分析 |
+| `QueryJobList` | `QueryJobList` | 阿里云截图、媒体信息、分析作业另有查询接口，OpenVaaS 一个接口查所有类型 |
 | `QueryJob` | — | 扩展 |
 | `ListJobs` | `ListJob` | |
 | `CancelJob` | `CancelJob` | |
@@ -162,13 +162,13 @@ AK 没有名称和用途信息（G-02）、配额没有接口（G-03，随 VOD �
 | `DeleteWatermarkTemplate` | `DeleteWaterMarkTemplate` | |
 | `ListWatermarkTemplate` | `SearchWaterMarkTemplate` | |
 | `QueryWatermarkTemplateList` | `QueryWaterMarkTemplateList` | |
-| `AddPipeline` | `AddPipeline` | 阿里云的通知走消息队列，OpenVOD 走 Webhook |
+| `AddPipeline` | `AddPipeline` | 阿里云的通知走消息队列，OpenVaaS 走 Webhook |
 | `UpdatePipeline` | `UpdatePipeline` | |
 | `DeletePipeline` | `DeletePipeline` | |
 | `ListPipeline` | — | 扩展 |
 | `SearchPipeline` | `SearchPipeline` | |
 | `QueryPipelineList` | `QueryPipelineList` | |
-| `AddMediaWorkflow` | `AddMediaWorkflow` | 阿里云新建即激活、可按上传事件触发；OpenVOD 默认未激活、只能手动提交 |
+| `AddMediaWorkflow` | `AddMediaWorkflow` | 阿里云新建即激活、可按上传事件触发；OpenVaaS 默认未激活、只能手动提交 |
 | `UpdateMediaWorkflow` | `UpdateMediaWorkflow` | |
 | `DeleteMediaWorkflow` | `DeleteMediaWorkflow` | |
 | `ActivateMediaWorkflow` | `ActivateMediaWorkflow` | |
@@ -182,11 +182,11 @@ AK 没有名称和用途信息（G-02）、配额没有接口（G-03，随 VOD �
 | `ListBuckets` | `ListAllMediaBucket` | |
 | `DeleteBucket` | `UnbindInputBucket`、`UnbindOutputBucket` | |
 
-阿里云 MPS 还有 61 个动作是 OpenVOD 没有的：4 个是按作业类型的查询接口和工作流触发模式，其余 57 个属于媒体库、智能标签、审核、视频 DNA、数字水印、智能生产和自定义库，对应 2.1 节里"按需求"或"不做"的能力。
+阿里云 MPS 还有 61 个动作是 OpenVaaS 没有的：4 个是按作业类型的查询接口和工作流触发模式，其余 57 个属于媒体库、智能标签、审核、视频 DNA、数字水印、智能生产和自定义库，对应 2.1 节里"按需求"或"不做"的能力。
 
 ### 3.4 VOD 动作对照
 
-| 分类 | OpenVOD | 阿里云对应 | 备注 |
+| 分类 | OpenVaaS | 阿里云对应 | 备注 |
 |---|---|---|---|
 | 上传 | `CreateUploadVideo` | `CreateUploadVideo` | 凭证类型不同：对象存储临时凭证对上传网关令牌 |
 | 上传 | `RefreshUploadVideo` | `RefreshUploadVideo` | |
@@ -200,7 +200,7 @@ AK 没有名称和用途信息（G-02）、配额没有接口（G-03，随 VOD �
 | 媒资 | `DeleteVideo` | `DeleteVideo` | 阿里云支持批量，以及"是否删源文件和转码流" |
 | 媒资 | `DeleteVideos` | — | 扩展 |
 | 媒资 | `ListVideos` | `GetVideoList` | |
-| 媒资 | `SearchMedia` | `SearchMedia` | 阿里云有搜索协议，OpenVOD 是关键字匹配 |
+| 媒资 | `SearchMedia` | `SearchMedia` | 阿里云有搜索协议，OpenVaaS 是关键字匹配 |
 | 媒资 | `GetMediaInfo` | — | 扩展，最接近 `GetMezzanineInfo` |
 | 媒资 | `GetImageInfo` | `GetImageInfo` | |
 | 媒资 | `UpdateImageInfo` | `UpdateImageInfos` | |
@@ -228,7 +228,7 @@ AK 没有名称和用途信息（G-02）、配额没有接口（G-03，随 VOD �
 | 媒体处理 | `GetTranscodeTask` | `GetTranscodeTask` | |
 | 媒体处理 | `ListTranscodeTask` | `ListTranscodeTask` | |
 | 媒体处理 | `SubmitSnapshotJob` | `SubmitSnapshotJob` | |
-| 媒体处理 | `ListSnapshotJob` | `ListSnapshots` | 语义不同：阿里云返回截图图片，OpenVOD 返回截图任务 |
+| 媒体处理 | `ListSnapshotJob` | `ListSnapshots` | 语义不同：阿里云返回截图图片，OpenVaaS 返回截图任务 |
 | 播放与回调 | `GetPlayInfo` | `GetPlayInfo` | 格式取值、码率单位不同 |
 | 播放与回调 | `GetVideoPlayAuth` | `GetVideoPlayAuth` | 有效期参数名与返回结构不同 |
 | 播放与回调 | `SetMessageCallback` | `SetMessageCallback` | 鉴权算法不同，见第 4 节 |
@@ -249,7 +249,7 @@ AK 没有名称和用途信息（G-02）、配额没有接口（G-03，随 VOD �
 | CDN | `SetVodPlayerAccessKey` | `SetAppPlayKey` | |
 | CDN | `DescribeVodUsageData` | — | 扩展，最接近 `DescribeVodStorageData`、`DescribeVodTranscodeData` |
 
-### 3.5 阿里云有而 OpenVOD 没有的，怎么取舍
+### 3.5 阿里云有而 OpenVaaS 没有的，怎么取舍
 
 | 能力 | 阿里云接口 | 取舍 |
 |---|---|---|
@@ -270,7 +270,7 @@ AK 没有名称和用途信息（G-02）、配额没有接口（G-03，随 VOD �
 | 云剪辑、多码率清单编辑 | 共 18 个 | 不做 |
 | 直播转点播、资源组 | `ListLiveRecordVideo`、`ChangeResourceGroup` | 不做 |
 
-### 3.6 OpenVOD 自身的契约问题
+### 3.6 OpenVaaS 自身的契约问题
 
 这些和阿里云无关，是接入前必须处理的：
 
@@ -287,25 +287,25 @@ AK 没有名称和用途信息（G-02）、配额没有接口（G-03，随 VOD �
 
 ## 4. 事件通知
 
-| | 阿里云 | OpenVOD |
+| | 阿里云 | OpenVaaS |
 |---|---|---|
 | 通道 | HTTP 回调、消息队列回调 | HTTP 回调 |
 | 事件 | 23 类 | 6 类 |
 | 转码通知粒度 | 单路完成、全部完成 | 仅全部完成（G-13） |
-| 鉴权 | `X-VOD-TIMESTAMP`、`X-VOD-SIGNATURE`，签名是 `md5(回调URL\|时间戳\|AuthKey)` | `X-OpenVOD-Timestamp`、`X-OpenVOD-Signature`，签名是 `HMAC-SHA1(AuthKey, 时间戳 + "\n" + body)` |
+| 鉴权 | `X-VOD-TIMESTAMP`、`X-VOD-SIGNATURE`，签名是 `md5(回调URL\|时间戳\|AuthKey)` | `X-OpenVaaS-Timestamp`、`X-OpenVaaS-Signature`，签名是 `HMAC-SHA1(AuthKey, 时间戳 + "\n" + body)` |
 | 重试 | 失败后再试 2 次 | 指数退避，最多 5 次，落库可查 |
 | 单次请求覆盖回调地址 | 支持 | 不支持 |
 
 两处要注意：
 
-- OpenVOD 回调时还额外发了一组 `X-VOD-Timestamp`、`X-VOD-Signature` 头，文档注释写的是"阿里云兼容写法"，但算法是 HMAC-SHA1，和阿里云的 MD5 算法并不相同。按阿里云文档写验签的接入方会校验失败（G-14）。
-- `FileUploadComplete` 在 OpenVOD 里表示"辅助文件上传完成"，视频上传完成的事件叫 `UploadComplete`，名字容易误读（G-13）。
+- OpenVaaS 回调时还额外发了一组 `X-VOD-Timestamp`、`X-VOD-Signature` 头，文档注释写的是"阿里云兼容写法"，但算法是 HMAC-SHA1，和阿里云的 MD5 算法并不相同。按阿里云文档写验签的接入方会校验失败（G-14）。
+- `FileUploadComplete` 在 OpenVaaS 里表示"辅助文件上传完成"，视频上传完成的事件叫 `UploadComplete`，名字容易误读（G-13）。
 
 ---
 
 ## 5. 控制台
 
-| | 阿里云 | OpenVOD |
+| | 阿里云 | OpenVaaS |
 |---|---|---|
 | 登录 | RAM 身份，控制台使用临时凭证 | AccessKey 登录；密钥存在浏览器的 sessionStorage 里，请求在浏览器内签名 |
 | VOD 页面 | 媒资库；配置管理（存储、分类、转码模板组、水印、工作流、回调）；分发加速（域名、刷新预热）；审核；数据服务；应用管理 | 视频（上传、列表、播放、转码、删除）、分类、域名（增删） |
@@ -318,9 +318,9 @@ AK 没有名称和用途信息（G-02）、配额没有接口（G-03，随 VOD �
 
 ## 6. SDK
 
-| 类别 | 阿里云 | OpenVOD |
+| 类别 | 阿里云 | OpenVaaS |
 |---|---|---|
-| 服务端 SDK | Java、Go、PHP、Python、.NET、C++、TypeScript、Swift | Go 通用客户端（`pkg/openapi.Client`）和 CLI `ovod` |
+| 服务端 SDK | Java、Go、PHP、Python、.NET、C++、TypeScript、Swift | Go 通用客户端（`pkg/openapi.Client`）和 CLI `ovaas` |
 | 上传 SDK | 服务端：Java、Python、PHP、C/C++；客户端：Web、Android、iOS、小程序、鸿蒙 | 无 |
 | 播放器 SDK | Web、Android、iOS、Flutter、鸿蒙，分内核与 UI 组件两层 | 一个演示播放页（hls.js 与原生 HLS） |
 | 调试与示例 | 在线调试台，自动生成各语言 SDK 示例 | 无 |
@@ -365,7 +365,7 @@ MPS 优先后，下面这些从"以后再说"变成了交付前要解决的。�
 
 **可观测**（G-35、G-46）
 
-- 独立部署的 worker 进程不提供 HTTP，转码指标看不到（`cmd/openvod-mps-worker/main.go`）。
+- 独立部署的 worker 进程不提供 HTTP，转码指标看不到（`cmd/openmps-worker/main.go`）。
 - 耗时直方图上限是 60 秒，转码任务全部饱和；没有队列深度、租约过期、worker 心跳指标。
 - worker 没有登记和心跳，看不到有哪些 worker 在线、各自的负载，弹性扩缩容没有依据。
 - worker 收到退出信号会中断在跑的作业，作业重新入队后从零重跑（`internal/mps/worker.go` 的 `runJob`）；缩容和发布都会这样。
@@ -393,7 +393,7 @@ MPS 优先后，下面这些从"以后再说"变成了交付前要解决的。�
 
 ## 8. VOD 与 MPS 的分层
 
-OpenVOD 已经采用了"VOD 编排、MPS 执行"的结构，这一点与阿里云一致：
+OpenVaaS 已经采用了"VOD 编排、MPS 执行"的结构，这一点与阿里云一致：
 
 - MPS 不感知 VOD，只认租户、桶、对象、模板、作业。
 - VOD 通过 MPS 的 OpenAPI 提交作业，用服务账号加 `TenantId` 代租户操作。

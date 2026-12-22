@@ -1,11 +1,11 @@
-// Command ovod is a small command line client for the OpenVOD OpenAPI.
+// Command ovaas is a small command line client for the OpenVaaS OpenAPI.
 // It signs requests with the Alibaba Cloud V1 signature, so it can talk to
-// both OpenVOD and compatible services.
+// both OpenVaaS and compatible services.
 //
-//	ovod --ak <id> --sk <secret> GetVideoInfo --VideoId <id>
-//	ovod upload ./movie.mp4 --Title "My movie" --TemplateGroupId 1
-//	ovod play <videoId> --auth
-//	ovod wait <videoId>
+//	ovaas --ak <id> --sk <secret> GetVideoInfo --VideoId <id>
+//	ovaas upload ./movie.mp4 --Title "My movie" --TemplateGroupId 1
+//	ovaas play <videoId> --auth
+//	ovaas wait <videoId>
 package main
 
 import (
@@ -24,15 +24,15 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvod/openvod/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
 const defaultVersion = "2017-03-21"
 
 func main() {
-	endpoint := flag.String("endpoint", envOr("OPENVOD_ENDPOINT", "http://127.0.0.1:8080"), "OpenAPI endpoint")
-	ak := flag.String("ak", os.Getenv("OPENVOD_ACCESS_KEY_ID"), "access key id (env OPENVOD_ACCESS_KEY_ID)")
-	sk := flag.String("sk", os.Getenv("OPENVOD_ACCESS_KEY_SECRET"), "access key secret (env OPENVOD_ACCESS_KEY_SECRET)")
+	endpoint := flag.String("endpoint", envOr("OPENVAAS_ENDPOINT", "http://127.0.0.1:8080"), "OpenAPI endpoint")
+	ak := flag.String("ak", os.Getenv("OPENVAAS_ACCESS_KEY_ID"), "access key id (env OPENVAAS_ACCESS_KEY_ID)")
+	sk := flag.String("sk", os.Getenv("OPENVAAS_ACCESS_KEY_SECRET"), "access key secret (env OPENVAAS_ACCESS_KEY_SECRET)")
 	version := flag.String("version", defaultVersion, "API version")
 	jsonParams := flag.String("json", "", "JSON object with request parameters (merged with --Name value flags)")
 	pretty := flag.Bool("pretty", true, "pretty print JSON output")
@@ -46,7 +46,7 @@ func main() {
 		return
 	}
 	if *ak == "" || *sk == "" {
-		fail("access key is required: pass --ak/--sk or set OPENVOD_ACCESS_KEY_ID / OPENVOD_ACCESS_KEY_SECRET")
+		fail("access key is required: pass --ak/--sk or set OPENVAAS_ACCESS_KEY_ID / OPENVAAS_ACCESS_KEY_SECRET")
 	}
 	client := openapi.NewClient(*endpoint, *ak, *sk, *version)
 	client.HTTP = &http.Client{Timeout: *timeout}
@@ -76,13 +76,13 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintf(os.Stderr, `ovod - OpenVOD command line client
+	fmt.Fprintf(os.Stderr, `ovaas - OpenVaaS command line client
 
 Usage:
-  ovod [flags] <Action> [--Param value ...] [--Param2=value ...]
-  ovod [flags] upload <file> [--Title ...] [--TemplateGroupId ...] [--CategoryId ...]
-  ovod [flags] play <videoId> [--PlayDomain ...] [--auth]
-  ovod [flags] wait <videoId> [--TemplateGroupId ...] [--poll 2s] [--max 30m]
+  ovaas [flags] <Action> [--Param value ...] [--Param2=value ...]
+  ovaas [flags] upload <file> [--Title ...] [--TemplateGroupId ...] [--CategoryId ...]
+  ovaas [flags] play <videoId> [--PlayDomain ...] [--auth]
+  ovaas [flags] wait <videoId> [--TemplateGroupId ...] [--poll 2s] [--max 30m]
 
 Flags:
 `)
@@ -256,7 +256,7 @@ func cmdUpload(ctx context.Context, client *openapi.Client, endpoint string, arg
 	_ = json.Unmarshal(body, &upload)
 	return map[string]any{
 		"VideoId": videoID, "Size": st.Size(), "Upload": upload,
-		"Next": "ovod wait " + videoID + "  |  ovod play " + videoID,
+		"Next": "ovaas wait " + videoID + "  |  ovaas play " + videoID,
 	}, nil
 }
 

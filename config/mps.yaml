@@ -1,4 +1,4 @@
-# openvod-mps configuration for a single machine with the local filesystem
+# openmps configuration for a single machine with the local filesystem
 # object store. ${VAR} and ${VAR:-default} are expanded from the environment.
 
 server:
@@ -22,23 +22,23 @@ ffmpeg:
 security:
   # Base64 encoded 32 byte key used to encrypt secrets at rest. Empty means
   # plaintext storage, which is only acceptable in development.
-  master_key: "${OPENVOD_MASTER_KEY:-}"
-  root_access_key_id: "${OPENVOD_ROOT_AK:-openvod-root}"
-  root_access_key_secret: "${OPENVOD_ROOT_SK:-openvod-root-secret}"
+  master_key: "${OPENVAAS_MASTER_KEY:-}"
+  root_access_key_id: "${OPENVAAS_ROOT_AK:-openvaas-root}"
+  root_access_key_secret: "${OPENVAAS_ROOT_SK:-openvaas-root-secret}"
 
 bootstrap:
   # Trusted service account used by VOD to submit jobs on behalf of tenants.
   service_account:
     id: 2
     name: vod-service
-    access_key_id: "${OPENVOD_MPS_SERVICE_AK:-openvod-mps-service}"
-    access_key_secret: "${OPENVOD_MPS_SERVICE_SK:-openvod-mps-service-secret}"
+    access_key_id: "${OPENMPS_SERVICE_AK:-openmps-service}"
+    access_key_secret: "${OPENMPS_SERVICE_SK:-openmps-service-secret}"
   demo_tenant:
     enabled: true
     id: 1001
     name: demo
-    access_key_id: "${OPENVOD_DEMO_AK:-openvod-demo}"
-    access_key_secret: "${OPENVOD_DEMO_SK:-openvod-demo-secret}"
+    access_key_id: "${OPENVAAS_DEMO_AK:-openvaas-demo}"
+    access_key_secret: "${OPENVAAS_DEMO_SK:-openvaas-demo-secret}"
 
 worker:
   enabled: true        # run an embedded worker in the control plane process

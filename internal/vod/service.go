@@ -19,11 +19,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openvod/openvod/pkg/httpx"
-	"github.com/openvod/openvod/pkg/identity"
-	"github.com/openvod/openvod/pkg/idgen"
-	"github.com/openvod/openvod/pkg/openapi"
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/httpx"
+	"github.com/grootgordon/OpenVaaS/pkg/identity"
+	"github.com/grootgordon/OpenVaaS/pkg/idgen"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 // Service implements the VOD business logic.
@@ -110,7 +110,7 @@ func (s *Service) Settings(ctx context.Context, tenantID int64) (*TenantSettings
 			return nil, err
 		}
 		events := []string{"TranscodeComplete", "SnapshotComplete", "MediaInfoComplete", "AnalysisComplete"}
-		pipelineID, err := s.mps.EnsurePipeline(ctx, tenantID, "openvod-vod", s.cfg.MPS.CallbackURL, s.cfg.MPS.CallbackSecret, events)
+		pipelineID, err := s.mps.EnsurePipeline(ctx, tenantID, "openvod", s.cfg.MPS.CallbackURL, s.cfg.MPS.CallbackSecret, events)
 		if err != nil {
 			return nil, err
 		}

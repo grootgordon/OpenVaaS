@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openvod/openvod/pkg/idgen"
+	"github.com/grootgordon/OpenVaaS/pkg/idgen"
 )
 
 // Middleware wraps an http.Handler.
@@ -378,8 +378,8 @@ func HTTPMetrics(m *Metrics, service string) Middleware {
 			if sw.status == 0 {
 				sw.status = http.StatusOK
 			}
-			m.Inc("openvod_http_requests_total", "Total HTTP requests", 1, "service", service, "method", r.Method, "status", strconv.Itoa(sw.status))
-			m.Observe("openvod_http_request_duration_seconds", "HTTP request duration", time.Since(start).Seconds(), "service", service, "method", r.Method)
+			m.Inc("openvaas_http_requests_total", "Total HTTP requests", 1, "service", service, "method", r.Method, "status", strconv.Itoa(sw.status))
+			m.Observe("openvaas_http_request_duration_seconds", "HTTP request duration", time.Since(start).Seconds(), "service", service, "method", r.Method)
 		})
 	}
 }

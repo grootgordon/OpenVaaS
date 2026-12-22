@@ -14,10 +14,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvod/openvod/pkg/idgen"
-	"github.com/openvod/openvod/pkg/openapi"
-	"github.com/openvod/openvod/pkg/storage"
-	"github.com/openvod/openvod/pkg/webhook"
+	"github.com/grootgordon/OpenVaaS/pkg/idgen"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/webhook"
 )
 
 func writeJSON(w http.ResponseWriter, status int, body any) {

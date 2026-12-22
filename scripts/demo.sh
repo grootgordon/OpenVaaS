@@ -2,23 +2,23 @@
 # End-to-end demo: upload a generated sample, transcode it, print play URLs
 # and pull the HLS master playlist through the CDN edge.
 #
-#   ./bin/openvod serve --data ./data &     # in another terminal
+#   ./bin/openvaas serve --data ./data &     # in another terminal
 #   ./scripts/demo.sh
 #
 # Environment:
-#   OPENVOD_ENDPOINT           VOD endpoint (default http://127.0.0.1:8080)
-#   OPENVOD_ACCESS_KEY_ID      default openvod-demo
-#   OPENVOD_ACCESS_KEY_SECRET  default openvod-demo-secret
-#   OPENVOD_TEMPLATE_GROUP_ID  default 1 (the built-in standard group)
+#   OPENVAAS_ENDPOINT           VOD endpoint (default http://127.0.0.1:8080)
+#   OPENVAAS_ACCESS_KEY_ID      default openvaas-demo
+#   OPENVAAS_ACCESS_KEY_SECRET  default openvaas-demo-secret
+#   OPENVAAS_TEMPLATE_GROUP_ID  default 1 (the built-in standard group)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CLI="${OVOD:-$ROOT/bin/ovod}"
-export OPENVOD_ENDPOINT="${OPENVOD_ENDPOINT:-http://127.0.0.1:8080}"
-export OPENVOD_ACCESS_KEY_ID="${OPENVOD_ACCESS_KEY_ID:-openvod-demo}"
-export OPENVOD_ACCESS_KEY_SECRET="${OPENVOD_ACCESS_KEY_SECRET:-openvod-demo-secret}"
-GROUP_ID="${OPENVOD_TEMPLATE_GROUP_ID:-1}"
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/openvod-demo.XXXXXX")"
+CLI="${OVAAS:-$ROOT/bin/ovaas}"
+export OPENVAAS_ENDPOINT="${OPENVAAS_ENDPOINT:-http://127.0.0.1:8080}"
+export OPENVAAS_ACCESS_KEY_ID="${OPENVAAS_ACCESS_KEY_ID:-openvaas-demo}"
+export OPENVAAS_ACCESS_KEY_SECRET="${OPENVAAS_ACCESS_KEY_SECRET:-openvaas-demo-secret}"
+GROUP_ID="${OPENVAAS_TEMPLATE_GROUP_ID:-1}"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/openvaas-demo.XXXXXX")"
 
 for tool in "$CLI" ffmpeg python3 curl; do
   command -v "$tool" >/dev/null 2>&1 || { echo "missing dependency: $tool" >&2; exit 1; }
@@ -32,7 +32,7 @@ ffmpeg -y -hide_banner -loglevel error \
   -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest "$SAMPLE"
 
 echo "==> Uploading with automatic transcoding (template group $GROUP_ID)"
-"$CLI" upload "$SAMPLE" --Title "OpenVOD demo" --TemplateGroupId "$GROUP_ID" > "$WORK/upload.json"
+"$CLI" upload "$SAMPLE" --Title "OpenVaaS demo" --TemplateGroupId "$GROUP_ID" > "$WORK/upload.json"
 VIDEO_ID="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["VideoId"])' "$WORK/upload.json")"
 echo "    VideoId: $VIDEO_ID"
 
@@ -81,5 +81,5 @@ curl -s -o /dev/null -w '    HTTP %{http_code}\n' --resolve "$HOST:$PORT:127.0.0
 PLAYER_URL="$("$CLI" play "$VIDEO_ID" --auth | python3 -c 'import json,sys; print(json.load(sys.stdin)["PlayerURL"])')"
 echo
 echo "Player:  $PLAYER_URL"
-echo "Console: $OPENVOD_ENDPOINT/console/"
+echo "Console: $OPENVAAS_ENDPOINT/console/"
 echo "Work directory: $WORK"

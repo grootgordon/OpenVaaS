@@ -11,10 +11,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/httpx"
-	"github.com/openvod/openvod/pkg/openapi"
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/httpx"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 // WorkerConfig configures a transcode worker.
@@ -211,8 +211,8 @@ func (w *Worker) observe(job *Job, outcome string, start time.Time) {
 	if w.metrics == nil {
 		return
 	}
-	w.metrics.Inc("openvod_mps_jobs_total", "MPS jobs finished by outcome", 1, "type", job.Type, "outcome", outcome)
-	w.metrics.Observe("openvod_mps_job_duration_seconds", "MPS job processing duration", time.Since(start).Seconds(), "type", job.Type)
+	w.metrics.Inc("openvaas_mps_jobs_total", "MPS jobs finished by outcome", 1, "type", job.Type, "outcome", outcome)
+	w.metrics.Observe("openvaas_mps_job_duration_seconds", "MPS job processing duration", time.Since(start).Seconds(), "type", job.Type)
 }
 
 // isRetryable classifies failures. Deterministic failures (bad input, bad

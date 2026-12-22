@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 const (
@@ -346,7 +346,7 @@ func TestCacheMissThenHit(t *testing.T) {
 	eq(t, r.Header().Get("Content-Length"), "11")
 	eq(t, r.Header().Get("Accept-Ranges"), "bytes")
 	eq(t, r.Header().Get("Cache-Control"), "public, max-age=60")
-	eq(t, r.Header().Get("Via"), "openvod-edge")
+	eq(t, r.Header().Get("Via"), "openvaas-edge")
 	if etag := r.Header().Get("ETag"); len(etag) < 3 || etag[0] != '"' || etag[len(etag)-1] != '"' {
 		t.Errorf("ETag = %q, want a quoted value", etag)
 	}
@@ -526,10 +526,10 @@ func TestDomainRouting(t *testing.T) {
 	// name ("{labels} value"), so only the HELP lines and the series are
 	// checked here.
 	for _, want := range []string{
-		`# HELP openvod_edge_cache_bytes `,
-		`# HELP openvod_edge_requests_total `,
-		`# HELP openvod_edge_bytes_total `,
-		`# HELP openvod_edge_cache_lookups_total `,
+		`# HELP openvaas_edge_cache_bytes `,
+		`# HELP openvaas_edge_requests_total `,
+		`# HELP openvaas_edge_bytes_total `,
+		`# HELP openvaas_edge_cache_lookups_total `,
 		`{domain="vod.example.com",status="200"} 2`,
 		`{result="hit"} 1`,
 		`{result="miss"} 1`,

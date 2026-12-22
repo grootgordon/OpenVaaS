@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
 // APIVersion is the VOD API version (same as Alibaba Cloud VOD).

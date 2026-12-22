@@ -1,8 +1,11 @@
 # Build output
 /bin/
+/openvaas
+/openvaas-*
+/openmps
+/openmps-worker
 /openvod
-/ovod
-/openvod-*
+/ovaas
 
 # Runtime data (databases, objects, cache, work files)
 /data/

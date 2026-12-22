@@ -1,5 +1,5 @@
-// Package mps implements the OpenVOD Media Processing Service: an
-// independent media processing control plane (templates, jobs, pipelines,
+// Package mps implements OpenMPS, the media processing service of OpenVaaS:
+// an independent media processing control plane (templates, jobs, pipelines,
 // workflows) and its FFmpeg workers.
 package mps
 
@@ -19,14 +19,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openvod/openvod/pkg/db"
-	"github.com/openvod/openvod/pkg/ffmpeg"
-	"github.com/openvod/openvod/pkg/httpx"
-	"github.com/openvod/openvod/pkg/identity"
-	"github.com/openvod/openvod/pkg/openapi"
-	"github.com/openvod/openvod/pkg/secret"
-	"github.com/openvod/openvod/pkg/storage"
-	"github.com/openvod/openvod/pkg/webhook"
+	"github.com/grootgordon/OpenVaaS/pkg/db"
+	"github.com/grootgordon/OpenVaaS/pkg/ffmpeg"
+	"github.com/grootgordon/OpenVaaS/pkg/httpx"
+	"github.com/grootgordon/OpenVaaS/pkg/identity"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/secret"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/webhook"
 )
 
 //go:embed migrations/*.sql
@@ -95,17 +95,17 @@ func DefaultConfig(dataDir string) Config {
 	c.FFmpeg.Binary = "ffmpeg"
 	c.FFmpeg.ProbeBinary = "ffprobe"
 	c.FFmpeg.WorkDir = filepath.Join(dataDir, "work")
-	c.Security.RootAccessKeyID = "openvod-root"
-	c.Security.RootAccessKeySecret = "openvod-root-secret"
+	c.Security.RootAccessKeyID = "openvaas-root"
+	c.Security.RootAccessKeySecret = "openvaas-root-secret"
 	c.Bootstrap.ServiceAccount.ID = 2
 	c.Bootstrap.ServiceAccount.Name = "vod-service"
-	c.Bootstrap.ServiceAccount.AccessKeyID = "openvod-mps-service"
-	c.Bootstrap.ServiceAccount.AccessKeySecret = "openvod-mps-service-secret"
+	c.Bootstrap.ServiceAccount.AccessKeyID = "openmps-service"
+	c.Bootstrap.ServiceAccount.AccessKeySecret = "openmps-service-secret"
 	c.Bootstrap.DemoTenant.Enabled = true
 	c.Bootstrap.DemoTenant.ID = 1001
 	c.Bootstrap.DemoTenant.Name = "demo"
-	c.Bootstrap.DemoTenant.AccessKeyID = "openvod-demo"
-	c.Bootstrap.DemoTenant.AccessKeySecret = "openvod-demo-secret"
+	c.Bootstrap.DemoTenant.AccessKeyID = "openvaas-demo"
+	c.Bootstrap.DemoTenant.AccessKeySecret = "openvaas-demo-secret"
 	c.Worker.Enabled = true
 	c.Worker.ID = "worker-1"
 	c.Worker.Concurrency = 2
@@ -233,8 +233,8 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 	api := openapi.NewServer("MPS", APIVersion, ident)
 	api.Logger = logger
 	api.OnAction = func(action string, status int, dur time.Duration) {
-		metrics.Inc("openvod_api_requests_total", "OpenAPI requests", 1, "service", "mps", "action", action, "status", fmt.Sprint(status))
-		metrics.Observe("openvod_api_request_duration_seconds", "OpenAPI request duration", dur.Seconds(), "service", "mps", "action", action)
+		metrics.Inc("openvaas_api_requests_total", "OpenAPI requests", 1, "service", "mps", "action", action, "status", fmt.Sprint(status))
+		metrics.Observe("openvaas_api_request_duration_seconds", "OpenAPI request duration", dur.Seconds(), "service", "mps", "action", action)
 	}
 	RegisterActions(api, svc)
 	identity.RegisterAdminActions(api, ident, nil)

@@ -1,4 +1,4 @@
-// Command openvod-mps-worker runs a dedicated transcode worker. Workers are
+// Command openmps-worker runs a dedicated transcode worker. Workers are
 // stateless and coordinate through job leases in the MPS database, so any
 // number of them can run against the same control plane.
 package main
@@ -11,8 +11,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/openvod/openvod/internal/mps"
-	"github.com/openvod/openvod/pkg/config"
+	"github.com/grootgordon/OpenVaaS/internal/mps"
+	"github.com/grootgordon/OpenVaaS/pkg/config"
 )
 
 func main() {

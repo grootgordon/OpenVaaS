@@ -11,6 +11,9 @@
 
 ## 1. 目标与边界
 
+OpenVaaS 是产品名，下面有两套服务：**OpenMPS**（媒体处理）和 **OpenVOD**（视频点播），本文分别简称 MPS 和 VOD。
+平台共用的部分——身份、对象存储接入、OpenAPI 框架、SDK 内核、控制台外壳、CDN 边缘节点——只做一次，两套服务都接。
+
 ### 1.1 目标
 
 1. **MPS 先独立交付**：业务方拿到 AK/SK、SDK 和文档，把对象存储里的文件交给 MPS 处理，通过查询和回调拿到结果。
@@ -258,7 +261,7 @@ VOD 用服务账号加 `TenantId` 登记 `ovod-<租户ID>` 的逻辑不用变。
 ### 6.2 契约即代码
 
 1. 把 43 个动作里写在闭包内的匿名请求结构体提成命名类型，`map[string]any` 返回值换成命名响应结构体，字段加文档标注。
-2. 把 `cmd/openvod-apidoc` 升级为生成器，从注册表反射出每个动作的参数和返回，一次生成：OpenAPI 3.0 文档、Markdown 接口参考、TypeScript 类型声明、各语言 SDK 源码（10.3）、契约快照。
+2. 把 `cmd/openvaas-apidoc` 升级为生成器，从注册表反射出每个动作的参数和返回，一次生成：OpenAPI 3.0 文档、Markdown 接口参考、TypeScript 类型声明、各语言 SDK 源码（10.3）、契约快照。
 3. 集成测试里为每个动作保存一份响应快照。CI 里对比快照，契约被意外改动就直接失败。`internal/vod` 和 `internal/e2e` 的测试同时作为契约的回归网。
 
 以 Go 类型为准、不手写 OpenAPI 的原因：这些动作本来就定义在 Go 里，以它为准不用再抄一遍，也不会两边漂移。
@@ -297,7 +300,7 @@ VOD 正在解码 MPS 的一组字段。类型化的时候这些不能动，到 V
 | `SubmitSnapshotJob`：输出 WebVTT | 播放器进度条缩略图 | 2 |
 | `QueryJobList`：可取 ffmpeg 日志尾部 | 排障 | 2 |
 
-CLI `ovod` 现在默认指向 VOD 的地址和版本号，调 MPS 要手动加两个参数（G-40）。阶段 1 加一个 `mps` 子命令：默认用 MPS 的地址和版本，并支持等待作业结束。
+CLI `ovaas` 现在默认指向 VOD 的地址和版本号，调 MPS 要手动加两个参数（G-40）。阶段 1 加一个 `mps` 子命令：默认用 MPS 的地址和版本，并支持等待作业结束。
 
 ### 6.5 接口调试台
 
@@ -401,7 +404,7 @@ worker 失联 ──▶ 租约过期 ──▶ 回收器改回"排队中" ──
 
 - `dispatch.mode`：`db`（数据库轮询）或 `queue`（Redis 队列）。一体化进程和单机开发默认 `db`，保持零依赖；生产用 `queue`。
 - `dispatch.redis.mode`：`standalone`（单机）或 `cluster`（集群）。见 7.5。
-- `dispatch.redis.addr` / `dispatch.redis.password` / `dispatch.redis.tls`：配置文件里只写环境变量名，例如 `${OPENVOD_REDIS_ADDR}`，值由平台注入容器，不进仓库。
+- `dispatch.redis.addr` / `dispatch.redis.password` / `dispatch.redis.tls`：配置文件里只写环境变量名，例如 `${OPENVAAS_REDIS_ADDR}`，值由平台注入容器，不进仓库。
   控制面和 worker 的容器都要注入：分发器是队列唯一的写入者，worker 要从队列取作业。
 - `worker.capability.*`：标签怎么映射成能力类（标签键、算作 GPU 的取值、能力类名的拼法）。阶段 0 按平台约定填。
 
@@ -411,7 +414,7 @@ worker 失联 ──▶ 租约过期 ──▶ 回收器改回"排队中" ──
 
 - 两种模式只影响客户端怎么连接，队列的用法不变。从单机切到集群只改配置，不改代码。
 - 生产集群的连接方式（地址、密码、是否加密）由平台用环境变量注入容器，配置文件里只写变量名，沿用现有的 `${VAR}` 写法。
-  变量名沿用 `OPENVOD_` 前缀，建议 `OPENVOD_REDIS_ADDR`、`OPENVOD_REDIS_PASSWORD`、`OPENVOD_REDIS_TLS`，阶段 0 与平台约定后定。
+  变量名沿用 `OPENVAAS_` 前缀，建议 `OPENVAAS_REDIS_ADDR`、`OPENVAAS_REDIS_PASSWORD`、`OPENVAAS_REDIS_TLS`，阶段 0 与平台约定后定。
 - 队列上的操作都是单键操作：入队、弹出、查长度都只针对一个键，没有跨键的事务和脚本。这是集群模式的要求，实现时不能破坏。
 - 一个队列整体落在集群的一个分片上，不会分散到多个分片。分发量很小，每个作业只有一个 ID，一个分片远远够用。用集群得到的是故障自动切换和整体容量，不是把一个队列拆开。
 - 持久化不强求。数据库是作业状态的唯一事实，队列丢了由对账补回（7.4）。
@@ -569,7 +572,7 @@ ffmpeg 不会自动用上 GPU：编码器要显式指定，不指定的话用的
 
 | 必须 | 现状 | 验收 |
 |---|---|---|
-| worker 暴露指标和健康检查 | 独立部署的 worker 进程不提供 HTTP，转码指标看不到（`cmd/openvod-mps-worker/main.go`） | 分机部署时能抓到 worker 的指标 |
+| worker 暴露指标和健康检查 | 独立部署的 worker 进程不提供 HTTP，转码指标看不到（`cmd/openmps-worker/main.go`） | 分机部署时能抓到 worker 的指标 |
 | 耗时统计 | 直方图上限是 60 秒，转码任务全部饱和；只有作业总耗时 | 上限覆盖长片；下载、探测、转码、上传分阶段统计 |
 | 保留 ffmpeg 日志 | 日志随临时目录一起删除，失败的作业无从排查 | 能按作业取到最近一次尝试的日志尾部 |
 | 队列与存活指标 | 没有队列深度、租约过期、worker 心跳 | 队列长度、分发延迟、认领失败数、对账补入数、租约过期、在线 worker 及其负载都能查到，并暴露给弹性伸缩（7.6） |
@@ -596,7 +599,7 @@ ffmpeg 不会自动用上 GPU：编码器要显式指定，不指定的话用的
 
 | 层 | 内容 | 来源 |
 |---|---|---|
-| `core` | 凭证（AK/SK，支持环境变量 `OPENVOD_ACCESS_KEY_ID`、`OPENVOD_ACCESS_KEY_SECRET`）、服务地址（`OPENVOD_MPS_ENDPOINT`、`OPENVOD_VOD_ENDPOINT`）、V1 签名、超时与重试、统一错误 | 手写，每种语言几百行 |
+| `core` | 凭证（AK/SK，支持环境变量 `OPENVAAS_ACCESS_KEY_ID`、`OPENVAAS_ACCESS_KEY_SECRET`）、服务地址（`OPENVAAS_MPS_ENDPOINT`、`OPENVAAS_VOD_ENDPOINT`）、V1 签名、超时与重试、统一错误 | 手写，每种语言几百行 |
 | 接口层 | 每个动作一个方法，以及请求、响应类型 | 生成 |
 | 辅助 | 等待作业结束、回调验签 | 手写 |
 
@@ -619,7 +622,7 @@ ffmpeg 不会自动用上 GPU：编码器要显式指定，不指定的话用的
 
 - 生成器用 Go 的 `text/template`，一种语言一套模板。不用 openapi-generator：它面向 REST（路径、查询串、请求体），这里是扁平的 RPC 调用，自己写模板更短也更可控。
 - 生成结果提交到各语言的 SDK 仓库（或本仓库的 `sdk/` 目录），使用者不需要 Go 工具链。
-- 发布流程：契约有变 → CI 重新生成 → 四种语言各跑一遍冒烟测试（对 `openvod serve` 起的一体化环境提交作业、查询、等回调并验签）→ 按语义化版本发到公司制品库。
+- 发布流程：契约有变 → CI 重新生成 → 四种语言各跑一遍冒烟测试（对 `openvaas serve` 起的一体化环境提交作业、查询、等回调并验签）→ 按语义化版本发到公司制品库。
 - SDK 版本和契约快照绑定，CHANGELOG 由契约 diff 生成。
 
 ### 10.4 目标用法
@@ -627,7 +630,7 @@ ffmpeg 不会自动用上 GPU：编码器要显式指定，不指定的话用的
 以下是目标形态的示意，参数名与接口文档一致（Python 用下划线命名）。
 
 ```go
-client := mps.NewClient(openvod.NewCredentials(ak, sk), "https://mps.example.com")
+client := mps.NewClient(openvaas.NewCredentials(ak, sk), "https://mps.example.com")
 job, err := client.SubmitMediaInfoJob(ctx, &mps.SubmitMediaInfoJobRequest{
     Input: mps.Input{Bucket: "media", Object: "src/movie.mp4"},
 })
@@ -642,13 +645,13 @@ client.waitJob(job.getJob().getJobId());
 ```
 
 ```python
-client = openvod.MpsClient(ak, sk, endpoint="https://mps.example.com")
+client = openvaas.MpsClient(ak, sk, endpoint="https://mps.example.com")
 job = client.submit_media_info_job(bucket="media", object="src/movie.mp4")
 client.wait_job(job["Job"]["JobId"])
 ```
 
 ```ts
-const client = new OpenVOD.MpsClient({ accessKeyId: ak, accessKeySecret: sk, mpsEndpoint: 'https://mps.example.com' });
+const client = new OpenVaaS.MpsClient({ accessKeyId: ak, accessKeySecret: sk, mpsEndpoint: 'https://mps.example.com' });
 const job = await client.submitMediaInfoJob({ Input: { Bucket: 'media', Object: 'src/movie.mp4' } });
 await client.waitJob(job.Job.JobId);
 ```
@@ -751,7 +754,7 @@ POST /upload/video/{id}/complete?token=…&parts=M  ──▶ 服务端合并   
 | `vid` + `PlayAuth` | 业务服务端调 `GetVideoPlayAuth` 取 `PlayAuth`，播放器 SDK 用它换取播放信息（`/api/playinfo?playauth=`，已有） | 推荐：播放地址不经过业务方 |
 
 ```ts
-import { Player } from '@openvod/player';
+import { Player } from '@openvaas/player';
 
 const player = new Player({
   container: '#player',

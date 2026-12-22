@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/openvod/openvod/pkg/openapi"
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
 // TranscodeTemplate describes a transcode preset. The JSON shape follows the

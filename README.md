@@ -1,22 +1,23 @@
-# OpenVOD
+# OpenVaaS
 
-从 0 到 1 构建的点播视频云：对标阿里云 **MPS（媒体处理）** + **VOD（视频点播）**，含 CDN 边缘节点与多租户。
-一套代码同时提供三个独立服务和一条"一条命令跑起来"的快速上手路径。
+从 0 到 1 构建的视频云平台：对标阿里云 **MPS（媒体处理）** + **VOD（视频点播）**，含 CDN 边缘节点与多租户。
+平台名是 OpenVaaS，下面有两套服务：**OpenMPS**（媒体处理）和 **OpenVOD**（视频点播）；身份、对象存储抽象、OpenAPI 框架、SDK 内核和边缘节点是平台共用的部分。
+一套代码同时提供这些独立服务和一条"一条命令跑起来"的快速上手路径。
 
 ```
-上传 ──▶ openvod-vod ──(签名 OpenAPI)──▶ openvod-mps ──▶ FFmpeg Worker ──▶ 对象存储
+上传 ──▶ openvod ──(签名 OpenAPI)──▶ openmps ──▶ FFmpeg Worker ──▶ 对象存储
             │  媒资 / 转码编排 / 播放 / CDN 控制面 / 租户                 │
             └─────────────── 回调 + 定时对账 ◀──────────────────────────┘
-播放 ──▶ openvod-edge（缓存 · URL 鉴权 · Referer · HLS 改写 · 回源）──▶ 对象存储
+播放 ──▶ openvaas-edge（缓存 · URL 鉴权 · Referer · HLS 改写 · 回源）──▶ 对象存储
 ```
 
 | 服务 | 二进制 | 职责 |
 |---|---|---|
-| MPS 媒体处理 | `openvod-mps`、`openvod-mps-worker` | 独立的媒体处理服务：模板、作业、流水线、工作流、FFmpeg 执行、通知。只依赖 FFmpeg + 对象存储 + 自己的库 |
-| VOD 视频点播 | `openvod-vod` | 媒资（视频/图片/辅助文件/分类）、上传网关、转码编排、截图、播放鉴权、CDN 域名控制面、多租户、Console |
-| CDN 边缘 | `openvod-edge` | 按 Host 路由的缓存代理：URL 鉴权（A/B/C）、Referer、缓存规则、Range、HLS 播放列表改写、刷新/预热、用量上报 |
-| 一体化 | `openvod` | 单进程启动以上全部组件（开发/演示用） |
-| CLI | `ovod` | 阿里云 V1 签名的命令行客户端：调用任意动作、上传、等转码、取播放地址 |
+| OpenMPS 媒体处理 | `openmps`、`openmps-worker` | 独立的媒体处理服务：模板、作业、流水线、工作流、FFmpeg 执行、通知。只依赖 FFmpeg + 对象存储 + 自己的库 |
+| OpenVOD 视频点播 | `openvod` | 媒资（视频/图片/辅助文件/分类）、上传网关、转码编排、截图、播放鉴权、CDN 域名控制面、多租户、Console |
+| CDN 边缘（平台共用） | `openvaas-edge` | 按 Host 路由的缓存代理：URL 鉴权（A/B/C）、Referer、缓存规则、Range、HLS 播放列表改写、刷新/预热、用量上报 |
+| 一体化 | `openvaas` | 单进程启动以上全部组件（开发/演示用） |
+| CLI（平台共用） | `ovaas` | 阿里云 V1 签名的命令行客户端：调用任意动作、上传、等转码、取播放地址 |
 
 设计文档见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)，API 文档见 [docs/API-MPS.md](docs/API-MPS.md)、[docs/API-VOD.md](docs/API-VOD.md)、[docs/API-ACTIONS.md](docs/API-ACTIONS.md)（112 个动作的索引）。
 对标阿里云 MPS / VOD 的差距与取舍见 [docs/GAP-ALIYUN.md](docs/GAP-ALIYUN.md)，MPS 优先的路线图与平台设计（多租户接入、存储接入、作业分发、MySQL 改造、SDK、控制台）见 [docs/DESIGN-PLATFORM.md](docs/DESIGN-PLATFORM.md)。
@@ -29,18 +30,18 @@
 
 ```bash
 make build                      # 编译全部二进制到 ./bin
-./bin/openvod serve --data ./data
+./bin/openvaas serve --data ./data
 ```
 
 启动后：
 
 | 入口 | 地址 |
 |---|---|
-| VOD OpenAPI / 上传网关 / 播放器页 | http://127.0.0.1:8080/ |
-| MPS OpenAPI | http://127.0.0.1:8090/ |
+| OpenVOD OpenAPI / 上传网关 / 播放器页 | http://127.0.0.1:8080/ |
+| OpenMPS OpenAPI | http://127.0.0.1:8090/ |
 | CDN 边缘节点（按 Host 路由） | http://127.0.0.1:8082/ |
-| 演示租户 AccessKey | `openvod-demo` / `openvod-demo-secret` |
-| 平台管理员 AccessKey | `openvod-root` / `openvod-root-secret` |
+| 演示租户 AccessKey | `openvaas-demo` / `openvaas-demo-secret` |
+| 平台管理员 AccessKey | `openvaas-root` / `openvaas-root-secret` |
 
 演示租户（UserId 1001）已自动开通：对象桶 `ovod-1001`、默认播放域名 `play-1001.openvod.local`、
 默认转码模板组 `standard`（LD/SD/HD 三档 HLS）。
@@ -48,22 +49,22 @@ make build                      # 编译全部二进制到 ./bin
 ### 上传 → 转码 → 播放
 
 ```bash
-export OPENVOD_ACCESS_KEY_ID=openvod-demo
-export OPENVOD_ACCESS_KEY_SECRET=openvod-demo-secret
+export OPENVAAS_ACCESS_KEY_ID=openvaas-demo
+export OPENVAAS_ACCESS_KEY_SECRET=openvaas-demo-secret
 
 # 1. 上传并自动转码（TemplateGroupId=1 是默认模板组）
-./bin/ovod upload ./movie.mp4 --Title "我的视频" --TemplateGroupId 1
+./bin/ovaas upload ./movie.mp4 --Title "我的视频" --TemplateGroupId 1
 # → {"VideoId":"5655...","Size":95625,"Upload":{"Status":"Completed"},...}
 
 # 2. 等待转码完成
-./bin/ovod wait 5655...
+./bin/ovaas wait 5655...
 
 # 3. 取播放地址（带 URL 鉴权签名）
-./bin/ovod play 5655...
+./bin/ovaas play 5655...
 # → PlayURL: http://play-1001.openvod.local:8082/video/5655.../hls_LD/index.m3u8?auth_key=...
 
 # 4. 播放器页（浏览器打开）
-./bin/ovod play 5655... --auth      # 打印 /play?playauth=... 地址
+./bin/ovaas play 5655... --auth      # 打印 /play?playauth=... 地址
 ```
 
 播放域名需要解析到本机，二选一：
@@ -83,10 +84,10 @@ curl --resolve play-1001.openvod.local:8082:127.0.0.1 \
 ### 调用任意 OpenAPI 动作
 
 ```bash
-./bin/ovod ListVideos --PageSize 10
-./bin/ovod GetPlayInfo --VideoId <id> --Formats '["hls"]'
-./bin/ovod SubmitSnapshotJob --VideoId <id> --Count 3 --CoverSnapshot true
-./bin/ovod --json '{"Outputs":[{"OutputObject":"out/a.m3u8","TemplateId":"1"}]}' SubmitJobs ...
+./bin/ovaas ListVideos --PageSize 10
+./bin/ovaas GetPlayInfo --VideoId <id> --Formats '["hls"]'
+./bin/ovaas SubmitSnapshotJob --VideoId <id> --Count 3 --CoverSnapshot true
+./bin/ovaas --json '{"Outputs":[{"OutputObject":"out/a.m3u8","TemplateId":"1"}]}' SubmitJobs ...
 ```
 
 每个服务根路径 `GET /api/actions` 也会列出自己注册的全部动作。
@@ -97,13 +98,13 @@ curl --resolve play-1001.openvod.local:8082:127.0.0.1 \
 
 ```
 cmd/                      各服务入口
-  openvod/                一体化进程（快速上手）
-  openvod-mps/            MPS 控制面（可内嵌 worker）
-  openvod-mps-worker/     MPS 独立转码 worker
-  openvod-vod/            VOD 控制面
-  openvod-edge/           CDN 边缘节点
-  ovod/                   CLI
-  openvod-apidoc/         生成 API 动作索引
+  openvaas/              一体化进程（快速上手）
+  openmps/               OpenMPS 控制面（可内嵌 worker）
+  openmps-worker/        OpenMPS 独立转码 worker
+  openvod/               OpenVOD 控制面
+  openvaas-edge/         CDN 边缘节点
+  ovaas/                 CLI
+  openvaas-apidoc/       生成 API 动作索引
 pkg/                      共享基础包
   openapi/                阿里云风格 RPC 框架：签名、参数绑定、错误、分页、客户端
   storage/                对象存储抽象：本地 FS / S3（MinIO、Ceph、OSS、AWS）
@@ -141,8 +142,8 @@ docs/                     架构与 API 文档
 ```bash
 make test                               # 全部测试（集成测试需要 ffmpeg）
 go test ./pkg/...                       # 基础包单元测试
-OPENVOD_TEST_S3=1 go test ./internal/.. # 对象存储切换为 S3 协议（进程内 gofakes3）再跑一遍集成测试
-OPENVOD_TEST_VERBOSE=1 go test ./internal/vod -run TestVODEndToEnd -v
+OPENVAAS_TEST_S3=1 go test ./internal/.. # 对象存储切换为 S3 协议（进程内 gofakes3）再跑一遍集成测试
+OPENVAAS_TEST_VERBOSE=1 go test ./internal/vod -run TestVODEndToEnd -v
 ```
 
 | 层次 | 覆盖内容 |
@@ -172,15 +173,15 @@ docker compose -f deploy/docker-compose.yaml up --build
 
 ## 与阿里云的对应关系
 
-| OpenVOD | 阿里云 |
+| OpenVaaS | 阿里云 |
 |---|---|
-| `openvod-mps` | MPS（媒体处理），API 版本 `2014-06-18`，动作命名与模板 JSON 结构借鉴阿里云 |
-| `openvod-vod` | VOD（视频点播），API 版本 `2017-03-21`，动作命名与参数风格借鉴阿里云 |
+| `openmps` | MPS（媒体处理），API 版本 `2014-06-18`，动作命名与模板 JSON 结构借鉴阿里云 |
+| `openvod` | VOD（视频点播），API 版本 `2017-03-21`，动作命名与参数风格借鉴阿里云 |
 | 用户 / AccessKey 管理动作 | RAM 风格的动作名（`CreateUser`、`CreateAccessKey`…），API 版本 `2015-05-01`；只有租户与 AK/SK，没有策略和角色 |
 | 请求签名 | V1 签名（HMAC-SHA1），算法与阿里云 V1 一致 |
 | URL 鉴权 | CDN 的 A / B / C 三种方式 |
 
-接口借鉴阿里云的领域模型和风格，但没有逐一对齐：同名动作的参数和返回结构大多不同，**不能直接用阿里云官方 SDK 调用**，以 OpenVOD 自己的接口文档和 SDK 为准。
+接口借鉴阿里云的领域模型和风格，但没有逐一对齐：同名动作的参数和返回结构大多不同，**不能直接用阿里云官方 SDK 调用**，以 OpenVaaS 自己的接口文档和 SDK 为准。
 
 ## 已知限制
 

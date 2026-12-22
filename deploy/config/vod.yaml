@@ -1,11 +1,11 @@
-# openvod-vod in containers, backed by an S3 compatible object store.
+# openvod in containers, backed by an S3 compatible object store.
 
 server:
   listen: ":8080"
   public_endpoint: "${OPENVOD_PUBLIC_ENDPOINT}"
 
 database:
-  path: /var/lib/openvod/vod.db
+  path: /var/lib/openvaas/vod.db
 
 storage:
   default: s3
@@ -22,17 +22,17 @@ storage:
   bucket_prefix: ovod-
 
 security:
-  master_key: "${OPENVOD_MASTER_KEY}"
-  root_access_key_id: "${OPENVOD_ROOT_AK}"
-  root_access_key_secret: "${OPENVOD_ROOT_SK}"
-  internal_token: "${OPENVOD_INTERNAL_TOKEN}"
+  master_key: "${OPENVAAS_MASTER_KEY}"
+  root_access_key_id: "${OPENVAAS_ROOT_AK}"
+  root_access_key_secret: "${OPENVAAS_ROOT_SK}"
+  internal_token: "${OPENVAAS_INTERNAL_TOKEN}"
 
 mps:
   endpoint: http://mps:8090
-  access_key_id: "${OPENVOD_MPS_SERVICE_AK}"
-  access_key_secret: "${OPENVOD_MPS_SERVICE_SK}"
+  access_key_id: "${OPENMPS_SERVICE_AK}"
+  access_key_secret: "${OPENMPS_SERVICE_SK}"
   callback_url: http://vod:8080/internal/mps/callback
-  callback_secret: "${OPENVOD_MPS_CALLBACK_SECRET}"
+  callback_secret: "${OPENMPS_CALLBACK_SECRET}"
   timeout: 30s
 
 bootstrap:
@@ -40,8 +40,8 @@ bootstrap:
     enabled: true
     id: 1001
     name: demo
-    access_key_id: "${OPENVOD_DEMO_AK}"
-    access_key_secret: "${OPENVOD_DEMO_SK}"
+    access_key_id: "${OPENVAAS_DEMO_AK}"
+    access_key_secret: "${OPENVAAS_DEMO_SK}"
 
 cdn:
   cname_suffix: "${OPENVOD_CNAME_SUFFIX}"

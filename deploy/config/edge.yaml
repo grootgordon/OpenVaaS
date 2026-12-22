@@ -1,10 +1,10 @@
-# openvod-edge in containers, backed by the same S3 compatible object store.
+# openvaas-edge in containers, backed by the same S3 compatible object store.
 
 server:
   listen: ":8080"
 
 cache:
-  dir: /var/lib/openvod/cache
+  dir: /var/lib/openvaas/cache
   max_bytes: 2147483648
   max_object_bytes: 1073741824
   default_ttl: 86400
@@ -24,7 +24,7 @@ storage:
 
 control_plane:
   endpoint: http://vod:8080
-  internal_token: "${OPENVOD_INTERNAL_TOKEN}"
+  internal_token: "${OPENVAAS_INTERNAL_TOKEN}"
   sync_interval: 10s
   usage_interval: 60s
 

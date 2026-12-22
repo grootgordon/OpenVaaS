@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/openvod/openvod/pkg/httpx"
+	"github.com/grootgordon/OpenVaaS/pkg/httpx"
 )
 
 // accessRecord is one line of the access log.
@@ -120,18 +120,18 @@ func (s *Server) accessLog() httpx.Middleware {
 					hit = rec.bytes
 				}
 				s.usage.add(domain, now, rec.bytes, hit)
-				s.metrics.Inc("openvod_edge_requests_total", "Edge requests by domain and status", 1, "domain", domain, "status", status)
-				s.metrics.Inc("openvod_edge_bytes_total", "Body bytes sent to clients by domain", float64(rec.bytes), "domain", domain)
+				s.metrics.Inc("openvaas_edge_requests_total", "Edge requests by domain and status", 1, "domain", domain, "status", status)
+				s.metrics.Inc("openvaas_edge_bytes_total", "Body bytes sent to clients by domain", float64(rec.bytes), "domain", domain)
 			}
 			switch cache {
 			case cacheHit:
-				s.metrics.Inc("openvod_edge_cache_lookups_total", "Cache lookups by result", 1, "result", "hit")
+				s.metrics.Inc("openvaas_edge_cache_lookups_total", "Cache lookups by result", 1, "result", "hit")
 			case cacheMiss:
-				s.metrics.Inc("openvod_edge_cache_lookups_total", "Cache lookups by result", 1, "result", "miss")
+				s.metrics.Inc("openvaas_edge_cache_lookups_total", "Cache lookups by result", 1, "result", "miss")
 			case cacheRevalidated:
-				s.metrics.Inc("openvod_edge_cache_lookups_total", "Cache lookups by result", 1, "result", "revalidated")
+				s.metrics.Inc("openvaas_edge_cache_lookups_total", "Cache lookups by result", 1, "result", "revalidated")
 			case cacheBypass:
-				s.metrics.Inc("openvod_edge_cache_lookups_total", "Cache lookups by result", 1, "result", "bypass")
+				s.metrics.Inc("openvaas_edge_cache_lookups_total", "Cache lookups by result", 1, "result", "bypass")
 			}
 			s.access.write(accessRecord{
 				Time:       now.Format(time.RFC3339Nano),

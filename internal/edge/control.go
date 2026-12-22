@@ -258,7 +258,7 @@ func (s *Server) executeTask(ctx context.Context, t Task) {
 	if len(targets) == 0 && !all {
 		s.logger.Warn("edge: task for unknown domain", "id", t.Id, "domain", t.DomainName)
 	}
-	s.metrics.Inc("openvod_edge_tasks_total", "Maintenance tasks executed", 1, "type", strings.ToLower(t.Type))
+	s.metrics.Inc("openvaas_edge_tasks_total", "Maintenance tasks executed", 1, "type", strings.ToLower(t.Type))
 }
 
 // preload fetches an object into the cache; errors are ignored.

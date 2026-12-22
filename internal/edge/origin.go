@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/openvod/openvod/pkg/storage"
+	"github.com/grootgordon/OpenVaaS/pkg/storage"
 )
 
 var (
@@ -114,7 +114,7 @@ func (s *Server) openSelfOrigin(ctx context.Context, d *domain, or originRequest
 		return originResponse{}, err
 	}
 	req.Host = d.originURL.Host
-	req.Header.Set("User-Agent", "openvod-edge")
+	req.Header.Set("User-Agent", "openvaas-edge")
 	if or.etag != "" {
 		req.Header.Set("If-None-Match", `"`+strings.Trim(or.etag, `"`)+`"`)
 	}
