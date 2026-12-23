@@ -20,8 +20,7 @@
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
   <a href="docs/README.md">文档</a> ·
-  <a href="docs/api/AGENT-GUIDE.md">Agent 指南</a> ·
-  <a href="llms.txt">llms.txt</a> ·
+  <a href="#agent-请先读这里">Agent 指南</a> ·
   <a href="README.en.md">English</a>
 </p>
 
@@ -32,6 +31,21 @@
 - **[Edge](docs/api/API-VOD.md#cdn-域名)** 校验播放签名，缓存 HLS 清单和分片。
 
 ## 快速开始
+
+### Agent 请先读这里
+
+把下面的提示词复制给 AI 助手，了解视频从上传到播放的完整流程，以及如何在本地运行演示。
+
+```markdown
+OpenVaaS is a self-hosted video-on-demand platform written in Go.
+Read llms.txt and the integration guide linked from it.
+In my language, briefly explain how OpenVOD, OpenMPS and Edge work
+together from upload to playback. Then show me how to run the local demo.
+
+https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt
+```
+
+### 本地运行
 
 需要 Go 1.26+、Make、FFmpeg 5+ 和 ffprobe。FFmpeg 需要支持 `libx264` 和 `aac` 编码。
 

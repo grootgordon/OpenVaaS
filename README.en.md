@@ -20,8 +20,7 @@
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
   <a href="docs/README.md">Docs</a> ·
-  <a href="docs/api/AGENT-GUIDE.md">Agents</a> ·
-  <a href="llms.txt">llms.txt</a> ·
+  <a href="#agents-start-here">Agents</a> ·
   <a href="README.md">中文</a>
 </p>
 
@@ -32,6 +31,21 @@
 - **[Edge](docs/api/API-VOD.md#cdn-域名)** verifies playback signatures and caches HLS playlists and segments.
 
 ## Quickstart
+
+### Agents, start here
+
+Copy this prompt into your AI assistant for a walkthrough of OpenVaaS from upload to playback.
+
+```markdown
+OpenVaaS is a self-hosted video-on-demand platform written in Go.
+Read llms.txt and the integration guide linked from it.
+In my language, briefly explain how OpenVOD, OpenMPS and Edge work
+together from upload to playback. Then show me how to run the local demo.
+
+https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt
+```
+
+### Run locally
 
 You'll need Go 1.26+, Make, FFmpeg 5+ and ffprobe. Check that your FFmpeg build includes the `libx264` and `aac` encoders.
 
