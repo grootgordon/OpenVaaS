@@ -1,15 +1,16 @@
-"""OpenVaaS SDK for Python: a small hand written core (openvaas.core) and a
-generated OpenMPS interface layer (openvaas.mps).
+"""Server-side OpenVaaS clients for VOD, MPS, identity and administration.
 
-    from openvaas import MpsClient
+    from openvaas import VodClient
 
-    client = MpsClient()  # reads OPENVAAS_* from the environment
-    job = client.submit_media_info_job(input={"Bucket": "media", "Object": "src/movie.mp4"})
-    done = client.wait_job(job["Job"]["JobId"])
+    client = VodClient()  # reads OPENVAAS_* from the environment
+    video = client.get_video_info(video_id=video_id)["Video"]
 """
 
 from .core import ApiError, Client, verify_callback
 from .mps import MpsClient
+from .upload import upload_file
 from .vod import VodClient
+from .identity import IdentityClient
+from .admin import AdminClient
 
-__all__ = ["ApiError", "Client", "MpsClient", "VodClient", "verify_callback"]
+__all__ = ["ApiError", "Client", "MpsClient", "VodClient", "IdentityClient", "AdminClient", "verify_callback", "upload_file"]

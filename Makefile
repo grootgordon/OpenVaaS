@@ -9,7 +9,7 @@ GO ?= go
 BIN := bin
 SERVICES := openvaas openmps openmps-worker openvod openvaas-edge ovaas
 
-.PHONY: all build test test-unit vet fmt run demo clean gen docs-check sdk-smoke bench
+.PHONY: all build test test-unit test-minio test-mysql test-redis test-containers vet fmt run demo clean gen docs-check sdk-smoke sdk-build bench
 
 all: build
 
@@ -31,6 +31,10 @@ test-mysql:
 
 test-redis:
 	./scripts/test-redis.sh ./...
+
+# Run against an isolated Compose project on a deployment host.
+test-containers:
+	python3 scripts/verify-containers.py
 
 test-unit:
 	$(GO) test ./pkg/... -count=1
@@ -55,6 +59,10 @@ gen:
 docs-check:
 	$(GO) test -count=1 ./cmd/openvaas-apidoc ./internal/mps ./internal/vod ./pkg/identity \
 		-run '^Test(Docs.*|ContractSnapshot|GeneratedArtifacts|VODPublicContract|IdentityArtifacts)$$'
+
+# Produce installable client archives without publishing them.
+sdk-build:
+	./scripts/sdk-build.sh
 
 # Drive a local all-in-one with every available SDK: submit, query, callback.
 sdk-smoke:

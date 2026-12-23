@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class DeleteWatermarkTemplateResponse {
     public String WatermarkTemplateId;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public DeleteWatermarkTemplateResponse watermarkTemplateId(String value) {
         this.WatermarkTemplateId = value;
+        return this;
+    }
+
+    public DeleteWatermarkTemplateResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

@@ -27,6 +27,9 @@ MYSQLD_BIN="${MYSQLD_BIN:-mysqld}"
 MYSQLD_ARGS=""
 if [ -n "${MYSQLD_BASEDIR:-}" ]; then
     MYSQLD_ARGS="--basedir=$MYSQLD_BASEDIR --lc-messages-dir=$MYSQLD_BASEDIR/share/mysql"
+    if [ -d "$MYSQLD_BASEDIR/lib/plugin" ]; then
+        MYSQLD_ARGS="$MYSQLD_ARGS --plugin-dir=$MYSQLD_BASEDIR/lib/plugin"
+    fi
 fi
 PORT="${OPENVAAS_TEST_MYSQL_PORT:-33890}"
 DATA="$(mktemp -d "${TMPDIR:-/tmp}/openvaas-mysql.XXXXXX")"
@@ -87,11 +90,11 @@ mkdir -p "$DATA/data"
 }
 
 echo "starting mysqld on 127.0.0.1:$PORT"
-# --mysqlx=0: the X protocol port (33060) is the same for every instance
-# on the host, so two servers side by side would fight over it.
+# Disable the shared X protocol port (33060) where the plugin is built
+# in. The loose prefix lets MySQL 5.7 builds without this plugin start.
 "$MYSQLD_BIN" --no-defaults $MYSQLD_ARGS \
     --datadir="$DATA/data" \
-    --bind-address=127.0.0.1 --port="$PORT" --socket="$SOCK" --mysqlx=0 \
+    --bind-address=127.0.0.1 --port="$PORT" --socket="$SOCK" --loose-mysqlx=0 \
     --log-error="$LOG" &
 MYSQLD_PID=$!
 

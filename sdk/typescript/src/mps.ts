@@ -85,6 +85,11 @@ export class MpsClient extends CoreClient {
     return this.call<T.DeleteWatermarkTemplateResponse>("DeleteWatermarkTemplate", req as unknown as Record<string, unknown>, INDEXED.DeleteWatermarkTemplate);
   }
 
+  /** Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked). */
+  async describeOperationLogs(req: T.DescribeOperationLogsRequest): Promise<T.DescribeOperationLogsResponse> {
+    return this.call<T.DescribeOperationLogsResponse>("DescribeOperationLogs", req as unknown as Record<string, unknown>, INDEXED.DescribeOperationLogs);
+  }
+
   /** Disables a bucket: jobs can no longer reference it. */
   async disableBucket(req: T.DisableBucketRequest): Promise<T.DisableBucketResponse> {
     return this.call<T.DisableBucketResponse>("DisableBucket", req as unknown as Record<string, unknown>, INDEXED.DisableBucket);

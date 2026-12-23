@@ -4,13 +4,14 @@ import (
 	"encoding/json"
 	"sort"
 	"strings"
+
+	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
 
 // OpenAPI renders the contract as an OpenAPI 3.0 document.
 //
-// The protocol is RPC over a single endpoint (POST / with an `Action`
-// field), which OpenAPI cannot express as one operation. Every action is
-// therefore documented as `POST /{Action}`, and the `x-openvaas-*`
+// Actions also accept POST /{Action} with the same signed form as POST /.
+// Both routes use the canonical signing path /. The `x-openvaas-*`
 // extensions carry what the binding needs: the action name, the version
 // and the identity level. Parameters are form fields; a nested object or
 // an array is sent flattened (`Input.Bucket`, `Outputs.1.OutputObject`)
@@ -38,6 +39,8 @@ func OpenAPI(doc *Document) ([]byte, error) {
 		for _, name := range commonParams {
 			props[name.name] = map[string]any{"type": "string", "description": name.doc}
 		}
+		props["Action"].(map[string]any)["enum"] = []string{a.Name}
+		props["Version"].(map[string]any)["default"] = a.Version
 		requiredParams := []string{"Action", "AccessKeyId", "Signature", "SignatureNonce", "Timestamp"}
 		for _, f := range a.Request {
 			props[f.Name] = paramSchema(doc, names, f)
@@ -50,23 +53,27 @@ func OpenAPI(doc *Document) ([]byte, error) {
 			"RequestId": map[string]any{"type": "string", "description": "The request id, also sent as the X-Request-Id header."},
 		}}
 		rprops := resp["properties"].(map[string]any)
-		var required []string
+		required := []string{"RequestId"}
 		for _, f := range a.Response {
-			rprops[f.Name] = paramSchema(doc, names, f)
-			if f.Required {
+			field := schemaOf(doc, names, f.Type, map[string]bool{})
+			if f.Doc != "" {
+				field["description"] = f.Doc
+			}
+			rprops[f.Name] = field
+			if f.Required && f.Name != "RequestId" {
 				required = append(required, f.Name)
 			}
 		}
-		if len(required) > 0 {
-			resp["required"] = required
-		}
+		resp["required"] = required
 		op := map[string]any{
-			"operationId":        a.Name,
-			"summary":            a.Doc,
-			"tags":               []string{tagOf(a.Name)},
-			"x-openvaas-action":  a.Name,
-			"x-openvaas-version": a.Version,
-			"x-openvaas-auth":    a.Auth,
+			"operationId":             a.Name,
+			"summary":                 a.Doc,
+			"tags":                    []string{tagOf(a.Name)},
+			"x-openvaas-action":       a.Name,
+			"x-openvaas-scope":        openapi.ScopeOfAction(a.Name),
+			"x-openvaas-signing-path": "/",
+			"x-openvaas-version":      a.Version,
+			"x-openvaas-auth":         a.Auth,
 			"requestBody": map[string]any{
 				"required": true,
 				"content":  map[string]any{"application/x-www-form-urlencoded": map[string]any{"schema": req}},
@@ -92,9 +99,9 @@ func OpenAPI(doc *Document) ([]byte, error) {
 		"info": map[string]any{
 			"title":       doc.Service + " OpenAPI",
 			"version":     doc.Version,
-			"description": "Generated from the Go contract types by `go run ./cmd/openvaas-apidoc -write`. Do not edit by hand.",
+			"description": "POST a V1-signed form to / or /{Action}. Both routes use / in the string to sign. Keep the Action field in the form and send Signature only once. Generated from Go contract types by openvaas-apidoc.",
 		},
-		"servers": []map[string]string{{"url": "https://" + strings.ToLower(doc.Service) + ".example.com", "description": "The service endpoint; every action is POST / with the Action form field."}},
+		"servers": []map[string]string{{"url": "https://" + strings.ToLower(doc.Service) + ".example.com", "description": "Set the service endpoint before use."}},
 		"paths":   paths,
 		"components": map[string]any{
 			"schemas": schemas,
@@ -128,10 +135,10 @@ var commonParams = []commonParam{
 	{"SignatureVersion", "1.0."},
 	{"SignatureNonce", "A random string, unique within 15 minutes."},
 	{"Timestamp", "UTC, RFC3339 (yyyy-MM-ddTHH:mm:ssZ); 15 minutes of skew are tolerated."},
-	{"Signature", "The V1 signature of the request."},
+	{"Signature", "V1 signature over the form parameters using the canonical path /, including when calling /{Action}."},
 }
 
-// paramSchema is the schema of one request or response field, with the
+// paramSchema is the schema of one request field, with the
 // wire note for structured values.
 func paramSchema(doc *Document, names *Names, f Field) map[string]any {
 	s := schemaOf(doc, names, f.Type, map[string]bool{})

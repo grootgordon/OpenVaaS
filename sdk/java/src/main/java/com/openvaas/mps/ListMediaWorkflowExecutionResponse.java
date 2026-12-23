@@ -14,6 +14,9 @@ public class ListMediaWorkflowExecutionResponse {
 
     public long PageSize;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public ListMediaWorkflowExecutionResponse mediaWorkflowExecutionList(java.util.List<WorkflowExecution> value) {
         this.MediaWorkflowExecutionList = value;
         return this;
@@ -31,6 +34,11 @@ public class ListMediaWorkflowExecutionResponse {
 
     public ListMediaWorkflowExecutionResponse pageSize(long value) {
         this.PageSize = value;
+        return this;
+    }
+
+    public ListMediaWorkflowExecutionResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

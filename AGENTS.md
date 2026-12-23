@@ -11,3 +11,9 @@
 - Test changed behavior. Run `make test` and `make vet` before committing code, plus `make sdk-smoke` for SDK changes.
 - Prefer native MinIO and MySQL binaries for local integration. Use containers for deployment and verify them separately.
 - Follow [docs/README.md](docs/README.md). Update affected requirements, design, or guides with the code. Record significant decisions as ADRs and run `make docs-check`.
+
+## Finding the right API
+
+- Start with the [integration guide](docs/api/AGENT-GUIDE.md), [action index](docs/api/API-ACTIONS.md) and [machine-readable catalog](llms.txt). Use [OpenVOD](docs/api/API-VOD-REFERENCE.md) for managed video IDs and [OpenMPS](docs/api/API-MPS-REFERENCE.md) for existing objects in registered buckets.
+- For a running service inspect `GET /api/actions`, `GET /api/openapi.json` and `GET /api/identity.openapi.json`. Use the deployed contract when it differs from the checkout. Keep signing keys on trusted servers.
+- Start a local demo with `make run`. In another terminal, `make demo` exercises upload, processing, signed HLS delivery, cache reuse and denial of unsigned requests. It creates one sample video in the local account.

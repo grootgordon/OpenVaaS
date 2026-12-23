@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# End-to-end demo: upload a generated sample, transcode it, print play URLs
-# and pull the HLS master playlist through the CDN edge.
+# End-to-end demo: generate a video, transcode it and verify signed HLS
+# through the local edge. Temporary playback credentials stay off stdout.
 #
 #   ./bin/openvaas serve --data ./data &     # in another terminal
 #   ./scripts/demo.sh
@@ -9,7 +9,7 @@
 #   OPENVAAS_ENDPOINT           VOD endpoint (default http://127.0.0.1:8080)
 #   OPENVAAS_ACCESS_KEY_ID      default openvaas-demo
 #   OPENVAAS_ACCESS_KEY_SECRET  default openvaas-demo-secret
-#   OPENVAAS_TEMPLATE_GROUP_ID  default 1 (the built-in standard group)
+#   OPENVAAS_TEMPLATE_GROUP_ID  defaults to the account’s default group
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,13 +17,22 @@ CLI="${OVAAS:-$ROOT/bin/ovaas}"
 export OPENVAAS_ENDPOINT="${OPENVAAS_ENDPOINT:-http://127.0.0.1:8080}"
 export OPENVAAS_ACCESS_KEY_ID="${OPENVAAS_ACCESS_KEY_ID:-openvaas-demo}"
 export OPENVAAS_ACCESS_KEY_SECRET="${OPENVAAS_ACCESS_KEY_SECRET:-openvaas-demo-secret}"
-GROUP_ID="${OPENVAAS_TEMPLATE_GROUP_ID:-1}"
+GROUP_ID="${OPENVAAS_TEMPLATE_GROUP_ID:-}"
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/openvaas-demo.XXXXXX")"
 
-for tool in "$CLI" ffmpeg python3 curl; do
+trap 'rm -rf "$WORK"' EXIT
+for tool in "$CLI" ffmpeg python3; do
   command -v "$tool" >/dev/null 2>&1 || { echo "missing dependency: $tool" >&2; exit 1; }
 done
 
+if [[ -z "$GROUP_ID" ]]; then
+  GROUP_ID="$("$CLI" ListTranscodeTemplateGroups | python3 -c '
+import json,sys
+groups = json.load(sys.stdin)["TranscodeTemplateGroupList"]
+print(next((g["TranscodeTemplateGroupId"] for g in groups if g["IsDefault"]), ""))
+')"
+  [[ -n "$GROUP_ID" ]] || { echo "No default template group" >&2; exit 1; }
+fi
 echo "==> Generating a 6 second sample"
 SAMPLE="$WORK/sample.mp4"
 ffmpeg -y -hide_banner -loglevel error \
@@ -44,42 +53,6 @@ d = json.load(open(sys.argv[1]))
 print("    task:", d["Task"]["Status"], "| video:", d["Video"]["Status"], "| duration:", d["Video"]["Duration"], "s")
 PY
 
-echo "==> Play information"
-"$CLI" play "$VIDEO_ID" > "$WORK/play.json"
-python3 - "$WORK/play.json" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
-for p in d["PlayInfoList"]:
-    print("   ", p["Definition"], p["Format"], f'{p["Width"]}x{p["Height"]}', p["Bitrate"], "Mbps")
-    print("    ", p["PlayURL"])
-PY
-MASTER_URL="$(python3 - "$WORK/play.json" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1]))
-master = next((p.get("MasterPlayURL") for p in d["PlayInfoList"] if p.get("MasterPlayURL")), None)
-print(master or d["PlayInfoList"][0]["PlayURL"])
-PY
-)"
-
-echo "==> Fetching the HLS master playlist through the edge"
-read -r HOST PORT PATH_QUERY <<<"$(python3 - "$MASTER_URL" <<'PY'
-import sys, urllib.parse
-u = urllib.parse.urlparse(sys.argv[1])
-print(u.hostname, u.port or 80, u.path + ("?" + u.query if u.query else ""))
-PY
-)"
-curl -fsS -D "$WORK/headers.txt" --resolve "$HOST:$PORT:127.0.0.1" "http://$HOST:$PORT$PATH_QUERY" -o "$WORK/master.m3u8"
-grep -iE '^(HTTP/|x-cache:|content-type:)' "$WORK/headers.txt" | sed 's/^/    /'
-sed 's/^/    /' "$WORK/master.m3u8"
-
-echo "==> Second request (cache hit expected)"
-curl -fsS -D - --resolve "$HOST:$PORT:127.0.0.1" "http://$HOST:$PORT$PATH_QUERY" -o /dev/null | grep -i '^x-cache:' | sed 's/^/    /'
-
-echo "==> Request without a signature (403 expected)"
-curl -s -o /dev/null -w '    HTTP %{http_code}\n' --resolve "$HOST:$PORT:127.0.0.1" "http://$HOST:$PORT${PATH_QUERY%%\?*}"
-
-PLAYER_URL="$("$CLI" play "$VIDEO_ID" --auth | python3 -c 'import json,sys; print(json.load(sys.stdin)["PlayerURL"])')"
-echo
-echo "Player:  $PLAYER_URL"
-echo "Console: $OPENVAAS_ENDPOINT/console/"
-echo "Work directory: $WORK"
+echo "==> Checking playback through the local edge"
+"$CLI" play "$VIDEO_ID" | python3 "$ROOT/scripts/verify-playback.py"
+echo "Open $OPENVAAS_ENDPOINT/console/ to watch OpenVaaS demo."

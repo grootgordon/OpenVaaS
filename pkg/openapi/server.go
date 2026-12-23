@@ -44,9 +44,11 @@ const (
 )
 
 // ScopeOfAction reports the scope an action needs: query actions
-// (Query*, List*, Search*, Get*, Describe*) are read, everything else is
-// write.
+// generally need read access. Sensitive key export requires full access.
 func ScopeOfAction(name string) string {
+	if name == "DescribeVodPlayerAccessKey" {
+		return "write"
+	}
 	for _, prefix := range []string{"Query", "List", "Search", "Get", "Describe"} {
 		if strings.HasPrefix(name, prefix) {
 			return "read"
@@ -260,8 +262,15 @@ func RequestIDFromContext(ctx context.Context) string {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	s.serveAction(w, r, "")
+}
+
+func (s *Server) serveAction(w http.ResponseWriter, r *http.Request, expected string) {
 	start := s.now()
 	requestID := idgen.RequestID()
+	// Even a signed GET can return upload tickets or temporary media URLs.
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("X-Acs-Request-Id", requestID)
 	w.Header().Set("X-Request-Id", requestID)
 
@@ -286,6 +295,11 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	action := r.Form.Get("Action")
 	if action == "" {
 		fail("", params, MissingParameter("Action"))
+		return
+	}
+	// The RPC signature binds Action. A path alias can never change it.
+	if expected != "" && (expected != action || len(params["Action"]) != 1) {
+		fail("", params, InvalidParameter("Action must match the request path"))
 		return
 	}
 	a, ok := s.lookup(action)
@@ -428,7 +442,7 @@ func (s *Server) authenticate(r *http.Request, params map[string][]string) (Prin
 	if s.Nonces != nil {
 		used, err := s.Nonces.CheckAndSet(r.Context(), ak+":"+nonce, 2*s.MaxSkew)
 		if err != nil {
-			return Principal{}, InternalError("nonce store failure: %v", err)
+			return Principal{}, ServiceUnavailable("nonce store is unavailable")
 		}
 		if used {
 			return Principal{}, ErrSignatureNonceUsed()

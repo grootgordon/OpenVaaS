@@ -10,7 +10,8 @@ import (
 
 // Config is the edge node configuration.
 type Config struct {
-	Server struct {
+	AllowPrivateOrigins bool `yaml:"allow_private_origins"`
+	Server              struct {
 		Listen    string `yaml:"listen"`
 		TLSListen string `yaml:"tls_listen"`
 		TLSCert   string `yaml:"tls_cert"`

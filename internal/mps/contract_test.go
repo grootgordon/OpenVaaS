@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/grootgordon/OpenVaaS/pkg/audit"
 	"github.com/grootgordon/OpenVaaS/pkg/contract"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
@@ -18,12 +19,13 @@ func contractRegistry(t *testing.T) (*openapi.Server, *contract.Docs, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	docs, err := contract.LoadDocs(root, "internal/mps", "pkg/ffmpeg", "pkg/openapi")
+	docs, err := contract.LoadDocs(root, "internal/mps", "pkg/ffmpeg", "pkg/openapi", "pkg/audit")
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := openapi.NewServer("MPS", APIVersion, nil)
 	RegisterActions(srv, nil)
+	audit.RegisterActions(srv, nil)
 	for _, a := range srv.Actions() {
 		if a.Request == nil || a.Response == nil {
 			t.Errorf("action %s is not typed", a.Name)
@@ -72,7 +74,7 @@ func TestGeneratedArtifacts(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string][]byte{
-		"docs/api/API-MPS-REFERENCE.md":     contract.Markdown(doc),
+		"docs/api/API-MPS-REFERENCE.md": contract.Markdown(doc),
 		"docs/openapi/mps.openapi.json": openAPI,
 		"sdk/typescript/src/types.ts":   contract.TypeScript(doc),
 		"sdk/typescript/src/mps.ts":     contract.TypeScriptSDK(doc),

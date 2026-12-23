@@ -4,6 +4,10 @@ from .core import RpcClient
 
 #: action -> parameters sent as Name.1, Name.2, ...
 INDEXED = {
+    "DeleteAttachedFiles": ["FileIds"],
+    "DeleteVideos": ["VideoIds"],
+    "GetURLUploadInfo": ["UploadJobIds"],
+    "GetVideoInfos": ["VideoIds"],
 }
 
 
@@ -19,18 +23,262 @@ class VodClient(RpcClient):
     VERSION = "2017-03-21"
     INDEXED = INDEXED
 
+    def add_category(self, parent_id=None, category_name=None, sort_value=None, **extra):
+        """Creates a category."""
+        return self.call("AddCategory", {"ParentId": parent_id, "CategoryName": category_name, "SortValue": sort_value}, **extra)
+
+    def add_vod_domain(self, domain_name=None, source_type=None, origin_address=None, description=None, **extra):
+        """Adds a CDN acceleration domain."""
+        return self.call("AddVodDomain", {"DomainName": domain_name, "SourceType": source_type, "OriginAddress": origin_address, "Description": description}, **extra)
+
+    def add_watermark(self, name=None, watermark_config=None, **extra):
+        """Creates a watermark template."""
+        return self.call("AddWatermark", {"Name": name, "WatermarkConfig": watermark_config}, **extra)
+
+    def batch_set_vod_domain_configs(self, domain_names=None, functions=None, **extra):
+        """Sets configuration functions on one or more domains."""
+        return self.call("BatchSetVodDomainConfigs", {"DomainNames": domain_names, "Functions": functions}, **extra)
+
+    def create_transcode_template_group(self, name=None, transcode_template_list=None, is_default=None, **extra):
+        """Creates a transcode template group (mirrored to MPS)."""
+        return self.call("CreateTranscodeTemplateGroup", {"Name": name, "TranscodeTemplateList": transcode_template_list, "IsDefault": is_default}, **extra)
+
+    def create_upload_attached_file(self, title=None, file_name=None, file_ext=None, video_id=None, **extra):
+        """Registers an attached file and returns an upload credential."""
+        return self.call("CreateUploadAttachedFile", {"Title": title, "FileName": file_name, "FileExt": file_ext, "VideoId": video_id}, **extra)
+
+    def create_upload_image(self, title=None, image_ext=None, file_name=None, description=None, tags=None, category_id=None, **extra):
+        """Registers an image and returns an upload credential."""
+        return self.call("CreateUploadImage", {"Title": title, "ImageExt": image_ext, "FileName": file_name, "Description": description, "Tags": tags, "CategoryId": category_id}, **extra)
+
     def create_upload_video(self, title=None, file_name=None, file_size=None, description=None, tags=None, cover_url=None, category_id=None, template_group_id=None, workflow_id=None, user_data=None, **extra):
         """Registers a video and returns an upload credential."""
         return self.call("CreateUploadVideo", {"Title": title, "FileName": file_name, "FileSize": file_size, "Description": description, "Tags": tags, "CoverURL": cover_url, "CategoryId": category_id, "TemplateGroupId": template_group_id, "WorkflowId": workflow_id, "UserData": user_data}, **extra)
+
+    def delete_attached_files(self, file_ids=None, **extra):
+        """Deletes attached files."""
+        return self.call("DeleteAttachedFiles", {"FileIds": file_ids}, **extra)
+
+    def delete_category(self, category_id=None, **extra):
+        """Deletes an empty category."""
+        return self.call("DeleteCategory", {"CategoryId": category_id}, **extra)
+
+    def delete_image(self, image_id=None, **extra):
+        """Deletes an image."""
+        return self.call("DeleteImage", {"ImageId": image_id}, **extra)
+
+    def delete_transcode_template_group(self, transcode_template_group_id=None, **extra):
+        """Deletes a transcode template group."""
+        return self.call("DeleteTranscodeTemplateGroup", {"TranscodeTemplateGroupId": transcode_template_group_id}, **extra)
+
+    def delete_video(self, video_id=None, **extra):
+        """Deletes a video and its objects."""
+        return self.call("DeleteVideo", {"VideoId": video_id}, **extra)
+
+    def delete_videos(self, video_ids=None, **extra):
+        """Deletes several videos."""
+        return self.call("DeleteVideos", {"VideoIds": video_ids}, **extra)
+
+    def delete_vod_domain(self, domain_name=None, **extra):
+        """Removes a CDN domain."""
+        return self.call("DeleteVodDomain", {"DomainName": domain_name}, **extra)
+
+    def delete_watermark(self, watermark_id=None, **extra):
+        """Deletes a watermark template."""
+        return self.call("DeleteWatermark", {"WatermarkId": watermark_id}, **extra)
+
+    def describe_operation_logs(self, action_name=None, status=None, start_time=None, end_time=None, page_no=None, page_size=None, **extra):
+        """Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked)."""
+        return self.call("DescribeOperationLogs", {"ActionName": action_name, "Status": status, "StartTime": start_time, "EndTime": end_time, "PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def describe_vod_domain_configs(self, domain_name=None, function_names=None, **extra):
+        """Queries the configuration of a domain."""
+        return self.call("DescribeVodDomainConfigs", {"DomainName": domain_name, "FunctionNames": function_names}, **extra)
+
+    def describe_vod_domain_usage_data(self, domain_name=None, start_time=None, end_time=None, **extra):
+        """Queries hourly traffic of a domain."""
+        return self.call("DescribeVodDomainUsageData", {"DomainName": domain_name, "StartTime": start_time, "EndTime": end_time}, **extra)
+
+    def describe_vod_player_access_key(self, **extra):
+        """Returns the play key used for URL authentication."""
+        return self.call("DescribeVodPlayerAccessKey", {}, **extra)
+
+    def describe_vod_preload_tasks(self, page_no=None, page_size=None, **extra):
+        """Lists cache preload tasks."""
+        return self.call("DescribeVodPreloadTasks", {"PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def describe_vod_refresh_tasks(self, page_no=None, page_size=None, **extra):
+        """Lists cache refresh tasks."""
+        return self.call("DescribeVodRefreshTasks", {"PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def describe_vod_usage_data(self, start_time=None, end_time=None, **extra):
+        """Queries the daily usage of the user (storage, transcode, CDN)."""
+        return self.call("DescribeVodUsageData", {"StartTime": start_time, "EndTime": end_time}, **extra)
+
+    def get_attached_file_info(self, file_id=None, **extra):
+        """Queries an attached file."""
+        return self.call("GetAttachedFileInfo", {"FileId": file_id}, **extra)
+
+    def get_categories(self, category_id=None, **extra):
+        """Lists root categories with their sub-categories, or the sub-categories of one category."""
+        return self.call("GetCategories", {"CategoryId": category_id}, **extra)
+
+    def get_image_info(self, image_id=None, **extra):
+        """Queries an image."""
+        return self.call("GetImageInfo", {"ImageId": image_id}, **extra)
+
+    def get_media_info(self, media_id=None, **extra):
+        """Queries a media asset with its source and transcode information."""
+        return self.call("GetMediaInfo", {"MediaId": media_id}, **extra)
+
+    def get_message_callback(self, **extra):
+        """Queries the callback configuration of the user."""
+        return self.call("GetMessageCallback", {}, **extra)
 
     def get_play_info(self, video_id=None, formats=None, definition=None, play_domain=None, auth_timeout=None, **extra):
         """Returns the playable renditions of a video."""
         return self.call("GetPlayInfo", {"VideoId": video_id, "Formats": formats, "Definition": definition, "PlayDomain": play_domain, "AuthTimeout": auth_timeout}, **extra)
 
+    def get_transcode_task(self, task_id=None, **extra):
+        """Queries a transcode task."""
+        return self.call("GetTranscodeTask", {"TaskId": task_id}, **extra)
+
+    def get_transcode_template_group(self, transcode_template_group_id=None, **extra):
+        """Queries a transcode template group."""
+        return self.call("GetTranscodeTemplateGroup", {"TranscodeTemplateGroupId": transcode_template_group_id}, **extra)
+
+    def get_url_upload_info(self, upload_job_ids=None, **extra):
+        """Queries URL pull upload jobs."""
+        return self.call("GetURLUploadInfo", {"UploadJobIds": upload_job_ids}, **extra)
+
     def get_video_info(self, video_id=None, **extra):
         """Queries a video."""
         return self.call("GetVideoInfo", {"VideoId": video_id}, **extra)
 
+    def get_video_infos(self, video_ids=None, **extra):
+        """Queries several videos."""
+        return self.call("GetVideoInfos", {"VideoIds": video_ids}, **extra)
+
+    def get_video_play_auth(self, video_id=None, auth_timeout=None, play_domain=None, **extra):
+        """Returns a PlayAuth token for player SDKs."""
+        return self.call("GetVideoPlayAuth", {"VideoId": video_id, "AuthTimeout": auth_timeout, "PlayDomain": play_domain}, **extra)
+
+    def get_vod_domain(self, domain_name=None, **extra):
+        """Queries a CDN domain."""
+        return self.call("GetVodDomain", {"DomainName": domain_name}, **extra)
+
+    def get_vod_overview(self, **extra):
+        """Returns current account inventory, activity, quotas and consumption."""
+        return self.call("GetVodOverview", {}, **extra)
+
+    def get_watermark(self, watermark_id=None, **extra):
+        """Queries a watermark template."""
+        return self.call("GetWatermark", {"WatermarkId": watermark_id}, **extra)
+
+    def list_attached_files(self, video_id=None, page_no=None, page_size=None, **extra):
+        """Lists attached files."""
+        return self.call("ListAttachedFiles", {"VideoId": video_id, "PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def list_images(self, category_id=None, page_no=None, page_size=None, **extra):
+        """Lists images."""
+        return self.call("ListImages", {"CategoryId": category_id, "PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def list_snapshot_job(self, video_id=None, page_no=None, page_size=None, **extra):
+        """Lists snapshot jobs, optionally filtered by video."""
+        return self.call("ListSnapshotJob", {"VideoId": video_id, "PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def list_transcode_task(self, video_id=None, page_no=None, page_size=None, **extra):
+        """Lists transcode tasks, optionally filtered by video."""
+        return self.call("ListTranscodeTask", {"VideoId": video_id, "PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def list_transcode_template_groups(self, page_no=None, page_size=None, **extra):
+        """Lists transcode template groups."""
+        return self.call("ListTranscodeTemplateGroups", {"PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def list_url_upload_jobs(self, upload_job_id=None, page_no=None, page_size=None, **extra):
+        """Lists URL pull jobs, omitting query parameters from source URLs."""
+        return self.call("ListURLUploadJobs", {"UploadJobId": upload_job_id, "PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def list_videos(self, status=None, category_id=None, start_time=None, end_time=None, sort_by=None, page_no=None, page_size=None, **extra):
+        """Lists videos."""
+        return self.call("ListVideos", {"Status": status, "CategoryId": category_id, "StartTime": start_time, "EndTime": end_time, "SortBy": sort_by, "PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def list_vod_callbacks(self, status=None, page_no=None, page_size=None, **extra):
+        """Lists event deliveries for this account without their payloads."""
+        return self.call("ListVodCallbacks", {"Status": status, "PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def list_vod_domain(self, domain_name=None, domain_status=None, page_no=None, page_size=None, **extra):
+        """Lists CDN domains."""
+        return self.call("ListVodDomain", {"DomainName": domain_name, "DomainStatus": domain_status, "PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def list_watermark(self, page_no=None, page_size=None, **extra):
+        """Lists watermark templates."""
+        return self.call("ListWatermark", {"PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def preload_vod_object_caches(self, object_path=None, **extra):
+        """Preloads objects into edge caches."""
+        return self.call("PreloadVodObjectCaches", {"ObjectPath": object_path}, **extra)
+
     def refresh_upload_video(self, video_id=None, **extra):
         """Issues a new upload credential for a pending video."""
         return self.call("RefreshUploadVideo", {"VideoId": video_id}, **extra)
+
+    def refresh_vod_object_caches(self, object_path=None, object_type=None, **extra):
+        """Refreshes cached objects (File) or purges a directory (Directory)."""
+        return self.call("RefreshVodObjectCaches", {"ObjectPath": object_path, "ObjectType": object_type}, **extra)
+
+    def retry_vod_callback(self, callback_id=None, **extra):
+        """Requeues one failed callback at the current endpoint with its original event ID."""
+        return self.call("RetryVodCallback", {"CallbackId": callback_id}, **extra)
+
+    def search_media(self, title=None, match=None, status=None, category_id=None, page_no=None, page_size=None, **extra):
+        """Searches media by keyword (Title, or the Match parameter) with optional status and category filters."""
+        return self.call("SearchMedia", {"Title": title, "Match": match, "Status": status, "CategoryId": category_id, "PageNo": page_no, "PageSize": page_size}, **extra)
+
+    def set_message_callback(self, callback_url=None, auth_key=None, event_types=None, **extra):
+        """Configures the callback endpoint of the user."""
+        return self.call("SetMessageCallback", {"CallbackURL": callback_url, "AuthKey": auth_key, "EventTypes": event_types}, **extra)
+
+    def set_vod_player_access_key(self, access_key=None, **extra):
+        """Rotates the play key used for URL authentication."""
+        return self.call("SetVodPlayerAccessKey", {"AccessKey": access_key}, **extra)
+
+    def submit_snapshot_job(self, video_id=None, snapshot_type=None, count=None, interval=None, cover_snapshot=None, normal_snapshot_config=None, sprite_snapshot_config=None, **extra):
+        """Submits a snapshot or sprite job."""
+        return self.call("SubmitSnapshotJob", {"VideoId": video_id, "SnapshotType": snapshot_type, "Count": count, "Interval": interval, "CoverSnapshot": cover_snapshot, "NormalSnapshotConfig": normal_snapshot_config, "SpriteSnapshotConfig": sprite_snapshot_config}, **extra)
+
+    def submit_transcode_jobs(self, video_id=None, template_group_id=None, encrypt_config=None, watermark_data=None, user_data=None, priority=None, **extra):
+        """Submits a transcode job for a video."""
+        return self.call("SubmitTranscodeJobs", {"VideoId": video_id, "TemplateGroupId": template_group_id, "EncryptConfig": encrypt_config, "WatermarkData": watermark_data, "UserData": user_data, "Priority": priority}, **extra)
+
+    def update_attached_file_info(self, file_id=None, title=None, video_id=None, **extra):
+        """Updates the metadata of an attached file."""
+        return self.call("UpdateAttachedFileInfo", {"FileId": file_id, "Title": title, "VideoId": video_id}, **extra)
+
+    def update_category(self, category_id=None, category_name=None, sort_value=None, **extra):
+        """Updates a category."""
+        return self.call("UpdateCategory", {"CategoryId": category_id, "CategoryName": category_name, "SortValue": sort_value}, **extra)
+
+    def update_image_info(self, image_id=None, title=None, description=None, category_id=None, tags=None, **extra):
+        """Updates the metadata of an image."""
+        return self.call("UpdateImageInfo", {"ImageId": image_id, "Title": title, "Description": description, "CategoryId": category_id, "Tags": tags}, **extra)
+
+    def update_transcode_template_group(self, transcode_template_group_id=None, name=None, transcode_template_list=None, is_default=None, **extra):
+        """Updates a transcode template group."""
+        return self.call("UpdateTranscodeTemplateGroup", {"TranscodeTemplateGroupId": transcode_template_group_id, "Name": name, "TranscodeTemplateList": transcode_template_list, "IsDefault": is_default}, **extra)
+
+    def update_video_info(self, video_id=None, title=None, description=None, category_id=None, tags=None, cover_url=None, **extra):
+        """Updates the metadata of a video."""
+        return self.call("UpdateVideoInfo", {"VideoId": video_id, "Title": title, "Description": description, "CategoryId": category_id, "Tags": tags, "CoverURL": cover_url}, **extra)
+
+    def update_vod_domain(self, domain_name=None, source_type=None, origin_address=None, description=None, domain_status=None, **extra):
+        """Updates a CDN domain."""
+        return self.call("UpdateVodDomain", {"DomainName": domain_name, "SourceType": source_type, "OriginAddress": origin_address, "Description": description, "DomainStatus": domain_status}, **extra)
+
+    def update_watermark(self, watermark_id=None, name=None, watermark_config=None, **extra):
+        """Updates a watermark template."""
+        return self.call("UpdateWatermark", {"WatermarkId": watermark_id, "Name": name, "WatermarkConfig": watermark_config}, **extra)
+
+    def upload_media_by_url(self, upload_ur_ls=None, template_group_id=None, user_data=None, **extra):
+        """Pulls videos from URLs into the media library."""
+        return self.call("UploadMediaByURL", {"UploadURLs": upload_ur_ls, "TemplateGroupId": template_group_id, "UserData": user_data}, **extra)

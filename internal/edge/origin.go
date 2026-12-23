@@ -123,7 +123,7 @@ func (s *Server) openSelfOrigin(ctx context.Context, d *domain, or originRequest
 	}
 	resp, err := s.originClient.Do(req)
 	if err != nil {
-		return originResponse{}, err
+		return originResponse{}, fmt.Errorf("edge: origin request failed")
 	}
 	info := storage.ObjectInfo{Key: strings.TrimPrefix(or.urlPath, "/")}
 	out := originResponse{body: resp.Body, info: info}

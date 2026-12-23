@@ -133,7 +133,7 @@ func CORS(allowOrigin string) Middleware {
 			h := w.Header()
 			h.Set("Access-Control-Allow-Origin", allowOrigin)
 			h.Set("Access-Control-Allow-Methods", "GET, POST, PUT, HEAD, OPTIONS")
-			h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, X-Internal-Token, Range")
+			h.Set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With, X-Internal-Token, X-Upload-Token, Content-MD5, Range")
 			h.Set("Access-Control-Expose-Headers", "ETag, Content-Length, Content-Range, X-Request-Id, X-Cache")
 			h.Set("Access-Control-Max-Age", "86400")
 			if r.Method == http.MethodOptions {

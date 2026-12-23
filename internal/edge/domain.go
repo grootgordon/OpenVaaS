@@ -106,7 +106,7 @@ func parseOriginAddress(addr string) (*url.URL, bool) {
 		addr = "http://" + addr
 	}
 	u, err := url.Parse(addr)
-	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
+	if err != nil || u.Host == "" || u.User != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, true
 	}
 	u.Path = strings.TrimRight(u.Path, "/")
@@ -207,12 +207,17 @@ func md5hex(s string) string {
 // withinScope reports whether reqPath is authPath itself or lives under
 // the directory of authPath.
 func withinScope(reqPath, authPath string) bool {
-	if authPath == "" || authPath[0] != '/' || authPath != path.Clean(authPath) {
+	if !strings.EqualFold(path.Ext(authPath), ".m3u8") || !strings.HasPrefix(authPath, "/") || authPath != path.Clean(authPath) {
 		return false
 	}
 	clean := path.Clean(reqPath)
 	if clean == authPath {
 		return true
+	}
+	// Playlist delegation applies to HLS resources only. In particular,
+	// never let it turn a playlist URL into access to an original upload.
+	if strings.HasPrefix(strings.ToLower(path.Base(clean)), "source.") {
+		return false
 	}
 	dir := path.Dir(authPath)
 	if dir == "/" {

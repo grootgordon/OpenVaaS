@@ -167,6 +167,7 @@ type UploadSession struct {
 
 // URLUploadJob is a "pull from URL" upload.
 type URLUploadJob struct {
+	ClaimID         string
 	JobID           string
 	TenantID        int64
 	SourceURL       string
@@ -201,6 +202,8 @@ type MuxConfig struct {
 
 // GroupTemplate is one rendition inside a transcode template group.
 type GroupTemplate struct {
+	// Fit within the target resolution (none), pad, crop or stretch. Omission keeps MPS padding.
+	AdjDarMethod  string         `json:"AdjDarMethod,omitempty"`
 	Definition    string         `json:"Definition"`
 	Container     string         `json:"Container"`
 	Video         ffmpeg.Video   `json:"Video,omitempty"`
@@ -309,6 +312,7 @@ type RefreshTask struct {
 
 // EdgeTask is a unit of work handed to edge nodes.
 type EdgeTask struct {
+	TenantID      int64  `json:"TenantId,omitempty"`
 	ID            int64  `json:"Id"`
 	RefreshTaskID string `json:"-"`
 	Type          string `json:"Type"`
@@ -318,6 +322,7 @@ type EdgeTask struct {
 
 // DomainUsage is hourly traffic reported by edge nodes.
 type DomainUsage struct {
+	TenantID     int64  `json:"TenantId,omitempty"`
 	DomainName   string `json:"DomainName"`
 	HourTs       int64  `json:"HourTs"`
 	TrafficBytes int64  `json:"TrafficBytes"`

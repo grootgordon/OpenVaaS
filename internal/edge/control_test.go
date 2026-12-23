@@ -145,8 +145,8 @@ func TestUsageReporting(t *testing.T) {
 	eq(t, usageCalls, 1)
 	hour := e.now.Truncate(time.Hour).Unix()
 	eq(t, usage, []UsageRecord{
-		{DomainName: "other.example.com", HourTs: hour, TrafficBytes: 10, Requests: 1, HitBytes: 0},
-		{DomainName: "vod.example.com", HourTs: hour, TrafficBytes: 41, Requests: 4, HitBytes: 14},
+		{TenantID: 1001, DomainName: "other.example.com", HourTs: hour, TrafficBytes: 10, Requests: 1, HitBytes: 0},
+		{TenantID: 1001, DomainName: "vod.example.com", HourTs: hour, TrafficBytes: 41, Requests: 4, HitBytes: 14},
 	})
 
 	// Nothing changed: nothing is sent.
@@ -172,7 +172,7 @@ func TestUsageReporting(t *testing.T) {
 	e.report()
 	_, usage, _, _, _, _ = e.ctl.snapshot()
 	eq(t, len(usage), 3)
-	eq(t, usage[2], UsageRecord{DomainName: "vod.example.com", HourTs: hour, TrafficBytes: 51, Requests: 5, HitBytes: 24})
+	eq(t, usage[2], UsageRecord{TenantID: 1001, DomainName: "vod.example.com", HourTs: hour, TrafficBytes: 51, Requests: 5, HitBytes: 24})
 
 	// A new hour starts a new bucket.
 	e.advance(time.Hour)
@@ -180,7 +180,7 @@ func TestUsageReporting(t *testing.T) {
 	e.report()
 	_, usage, _, _, _, _ = e.ctl.snapshot()
 	eq(t, len(usage), 4)
-	eq(t, usage[3], UsageRecord{DomainName: "vod.example.com", HourTs: hour + 3600, TrafficBytes: 10, Requests: 1, HitBytes: 10})
+	eq(t, usage[3], UsageRecord{TenantID: 1001, DomainName: "vod.example.com", HourTs: hour + 3600, TrafficBytes: 10, Requests: 1, HitBytes: 10})
 
 	// Counters survive a restart and are reported again. (The usage loop
 	// and Close persist them; do it explicitly here.)
@@ -191,9 +191,9 @@ func TestUsageReporting(t *testing.T) {
 	e2.report()
 	_, usage, _, _, _, _ = e2.ctl.snapshot()
 	eq(t, usage, []UsageRecord{
-		{DomainName: "other.example.com", HourTs: hour, TrafficBytes: 10, Requests: 1, HitBytes: 0},
-		{DomainName: "vod.example.com", HourTs: hour, TrafficBytes: 51, Requests: 5, HitBytes: 24},
-		{DomainName: "vod.example.com", HourTs: hour + 3600, TrafficBytes: 10, Requests: 1, HitBytes: 10},
+		{TenantID: 1001, DomainName: "other.example.com", HourTs: hour, TrafficBytes: 10, Requests: 1, HitBytes: 0},
+		{TenantID: 1001, DomainName: "vod.example.com", HourTs: hour, TrafficBytes: 51, Requests: 5, HitBytes: 24},
+		{TenantID: 1001, DomainName: "vod.example.com", HourTs: hour + 3600, TrafficBytes: 10, Requests: 1, HitBytes: 10},
 	})
 	e2.report()
 	_, _, _, _, usageCalls, _ = e2.ctl.snapshot()
@@ -400,5 +400,27 @@ func TestConfigFile(t *testing.T) {
 	cfg.Storage.Stores["local"] = storage.StoreConfig{Type: "fs", Root: t.TempDir()}
 	if _, err := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("the shipped configuration must be usable: %v", err)
+	}
+}
+
+func TestCacheAndMaintenanceFollowOwner(t *testing.T) {
+	d := ossDomain("vod.example.com")
+	e := newTestEdge(t, &testOptions{domains: []Domain{d}})
+	e.put("same.ts", "old")
+	xcache(t, e.get(d.DomainName, "/same.ts"), cacheMiss)
+	e.put("same.ts", "new")
+	d.TenantId = 1002
+	e.ctl.setDomains(domainsResponse{Version: 2, Domains: []Domain{d}})
+	e.sync()
+	result := e.get(d.DomainName, "/same.ts")
+	xcache(t, result, cacheMiss)
+	eq(t, result.Body.String(), "new")
+	e.ctl.addTasks(Task{Id: 1, TenantID: 1001, Type: "Refresh", DomainName: d.DomainName, ObjectPath: "/same.ts"})
+	e.sync()
+	xcache(t, e.get(d.DomainName, "/same.ts"), cacheHit)
+	e.report()
+	_, rows, _, _, _, _ := e.ctl.snapshot()
+	if len(rows) != 2 || rows[0].TenantID == rows[1].TenantID {
+		t.Fatalf("usage counters combined across accounts: %+v", rows)
 	}
 }

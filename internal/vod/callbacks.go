@@ -7,12 +7,13 @@ import (
 	"crypto/sha1"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
+	"github.com/grootgordon/OpenVaaS/pkg/httpx"
 	"github.com/grootgordon/OpenVaaS/pkg/idgen"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 	"github.com/grootgordon/OpenVaaS/pkg/webhook"
@@ -30,25 +31,20 @@ func eventAllowed(allowed []string, event string) bool {
 	return false
 }
 
-// emit queues a tenant callback when the tenant has a callback URL and
-// subscribed to the event type.
-func (s *Service) emit(ctx context.Context, tenantID int64, eventType string, payload map[string]any) {
+func (s *Service) callbackPayload(ctx context.Context, tenantID int64, eventType string, payload map[string]any) (string, error) {
 	st, err := s.store.GetSettings(ctx, tenantID)
-	if err != nil || st.CallbackURL == "" || !eventAllowed(st.CallbackEvents, eventType) {
-		return
+	if err != nil {
+		return "", err
+	}
+	if st.CallbackURL == "" || !eventAllowed(st.CallbackEvents, eventType) {
+		return "", nil
 	}
 	payload["EventType"] = eventType
 	payload["UserId"] = tenantID
 	payload["EventTime"] = time.Now().UTC().Format(time.RFC3339)
 	payload["RequestId"] = idgen.RequestID()
 	raw, err := json.Marshal(payload)
-	if err != nil {
-		s.logger.Error("vod: failed to encode callback", "event", eventType, "error", err)
-		return
-	}
-	if err := s.store.EnqueueCallback(ctx, tenantID, eventType, string(raw)); err != nil {
-		s.logger.Error("vod: failed to queue callback", "event", eventType, "error", err)
-	}
+	return string(raw), err
 }
 
 var validEvents = map[string]bool{
@@ -58,26 +54,21 @@ var validEvents = map[string]bool{
 
 // SetMessageCallback configures the tenant's callback endpoint.
 func (s *Service) SetMessageCallback(ctx context.Context, tenantID int64, url, authKey string, events []string) error {
-	st, err := s.Settings(ctx, tenantID)
+	_, err := s.Settings(ctx, tenantID)
 	if err != nil {
 		return err
 	}
-	if url != "" && !strings.HasPrefix(url, "http://") && !strings.HasPrefix(url, "https://") {
-		return openapi.InvalidParameter("CallbackURL must be an http(s) URL")
+	if url != "" {
+		if _, err := s.checkURL(ctx, "CallbackURL", url); err != nil {
+			return err
+		}
 	}
 	for _, e := range events {
 		if !validEvents[e] {
 			return openapi.InvalidParameter("EventTypes contains an unsupported event %q", e)
 		}
 	}
-	st.CallbackURL = url
-	if authKey != "" {
-		st.CallbackKey = authKey
-	}
-	if events != nil {
-		st.CallbackEvents = events
-	}
-	return s.store.UpsertSettings(ctx, st)
+	return s.store.setCallback(ctx, tenantID, url, authKey, events)
 }
 
 // MessageCallback is the tenant's callback configuration.
@@ -120,10 +111,17 @@ func (s *Service) DeliverCallbacks(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	client := &http.Client{Timeout: s.cfg.Callback.Timeout}
+	client := &http.Client{Timeout: s.cfg.Callback.Timeout, Transport: s.outbound, CheckRedirect: httpx.NoRedirect}
 	for _, c := range due {
+		claimed, err := s.store.claimCallback(ctx, c, s.cfg.Callback.Timeout)
+		if err != nil {
+			return err
+		}
+		if !claimed {
+			continue
+		}
 		st, err := s.store.GetSettings(ctx, c.TenantID)
-		if err != nil || st.CallbackURL == "" {
+		if err != nil || st.CallbackURL == "" || s.ident.ValidateDelegatedUser(ctx, c.TenantID) != nil {
 			if err := s.store.MarkCallback(ctx, c.ID, "Failed", c.Attempts+1, 0, "callback URL is not configured"); err != nil {
 				return err
 			}
@@ -132,15 +130,18 @@ func (s *Service) DeliverCallbacks(ctx context.Context) error {
 		ts := strconv.FormatInt(time.Now().Unix(), 10)
 		body := []byte(c.Payload)
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, st.CallbackURL, bytes.NewReader(body))
-		if err != nil {
-			return err
+		if err != nil || req.URL.User != nil {
+			if err := s.store.MarkCallback(ctx, c.ID, "Failed", c.Attempts+1, 0, "invalid callback URL"); err != nil {
+				return err
+			}
+			continue
 		}
 		req.Header.Set("Content-Type", "application/json; charset=utf-8")
 		req.Header.Set("User-Agent", "openvod/1.0")
 		req.Header.Set(webhook.HeaderTimestamp, ts)
 		req.Header.Set(webhook.HeaderSignature, webhook.Sign(st.CallbackKey, ts, body))
 		req.Header.Set(webhook.HeaderEvent, c.EventType)
-		req.Header.Set(webhook.HeaderDelivery, idgen.RequestID())
+		req.Header.Set(webhook.HeaderDelivery, "vod-"+strconv.FormatInt(c.ID, 10))
 		req.Header.Set("X-VOD-Timestamp", ts)
 		req.Header.Set("X-VOD-Signature", aliyunSignature(st.CallbackKey, ts, body))
 
@@ -148,12 +149,12 @@ func (s *Service) DeliverCallbacks(ctx context.Context) error {
 		var sendErr error
 		resp, err := client.Do(req)
 		if err != nil {
-			sendErr = err
+			sendErr = errors.New("callback request failed")
 		} else {
-			respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
+			_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4<<10))
 			resp.Body.Close()
 			if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-				sendErr = &webhook.HTTPError{StatusCode: resp.StatusCode, Body: string(respBody)}
+				sendErr = &webhook.HTTPError{StatusCode: resp.StatusCode}
 			}
 		}
 		if sendErr == nil {

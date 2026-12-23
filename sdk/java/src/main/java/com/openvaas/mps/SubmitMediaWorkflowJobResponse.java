@@ -8,6 +8,9 @@ public class SubmitMediaWorkflowJobResponse {
 
     public WorkflowExecution MediaWorkflowExecution;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public SubmitMediaWorkflowJobResponse runId(String value) {
         this.RunId = value;
         return this;
@@ -15,6 +18,11 @@ public class SubmitMediaWorkflowJobResponse {
 
     public SubmitMediaWorkflowJobResponse mediaWorkflowExecution(WorkflowExecution value) {
         this.MediaWorkflowExecution = value;
+        return this;
+    }
+
+    public SubmitMediaWorkflowJobResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class ResendNotificationResponse {
     public NotificationInfo Notification;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public ResendNotificationResponse notification(NotificationInfo value) {
         this.Notification = value;
+        return this;
+    }
+
+    public ResendNotificationResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

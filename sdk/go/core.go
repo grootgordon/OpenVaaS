@@ -49,8 +49,8 @@ type Config struct {
 	Endpoint        string
 	Version         string
 	HTTPClient      *http.Client
-	// MaxRetries is the number of retries for throttled (429), server
-	// error (5xx) and network failures. Zero means the default of 3.
+	// MaxRetries applies to throttling and to ambiguous failures of reads
+	// and idempotent MPS submissions. Zero means 3 and negative disables retries.
 	MaxRetries int
 	UserAgent  string
 }
@@ -60,6 +60,22 @@ type Client struct{ *rpcClient }
 
 // VODClient calls OpenVOD with the same credentials and transport options as MPS.
 type VODClient struct{ *rpcClient }
+
+// IdentityClient manages the signing account's own keys.
+type IdentityClient struct{ *rpcClient }
+
+// AdminClient manages accounts and keys with platform administrator credentials.
+type AdminClient struct{ *rpcClient }
+
+// NewIdentityClient defaults to MPS. Set Endpoint to select VOD.
+func NewIdentityClient(cfg Config) *IdentityClient {
+	return &IdentityClient{newRPCClient(cfg, EnvMPSEndpoint, "http://127.0.0.1:8090", IdentityVersion)}
+}
+
+// NewAdminClient defaults to MPS. Set Endpoint to provision accounts via VOD.
+func NewAdminClient(cfg Config) *AdminClient {
+	return &AdminClient{newRPCClient(cfg, EnvMPSEndpoint, "http://127.0.0.1:8090", AdminVersion)}
+}
 
 type rpcClient struct {
 	cfg  Config
@@ -99,6 +115,10 @@ func newRPCClient(cfg Config, endpointEnv, fallback, version string) *rpcClient 
 	if cfg.HTTPClient == nil {
 		cfg.HTTPClient = &http.Client{Timeout: 30 * time.Second}
 	}
+	// Do not forward a signed request body, even on HTTP 307/308.
+	transport := *cfg.HTTPClient
+	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	cfg.HTTPClient = &transport
 	if cfg.MaxRetries == 0 {
 		cfg.MaxRetries = 3
 	}
@@ -133,15 +153,17 @@ func (c *rpcClient) call(ctx context.Context, action string, req any, out any) e
 	if err != nil {
 		return err
 	}
-	var lastErr error
+	// A connection can be lost after the operation committed. Only retry
+	// reads and MPS requests carrying an idempotency key in that case.
+	safe := strings.HasPrefix(action, "List") || strings.HasPrefix(action, "Get") || strings.HasPrefix(action, "Search") || strings.HasPrefix(action, "Query") || strings.HasPrefix(action, "Describe") ||
+		(c.cfg.Version == DefaultVersion && strings.HasPrefix(action, "Submit") && params.Get("ClientRequestId") != "")
 	for attempt := 0; ; attempt++ {
 		apiErr, retryAfter, err := c.do(ctx, action, params, out)
 		if err == nil {
 			return nil
 		}
-		lastErr = err
-		if apiErr == nil || attempt >= c.cfg.MaxRetries {
-			return lastErr
+		if apiErr == nil || attempt >= c.cfg.MaxRetries || (!safe && !apiErr.Throttled()) {
+			return err
 		}
 		wait := retryAfter
 		if wait <= 0 {
@@ -190,11 +212,11 @@ func (c *rpcClient) do(ctx context.Context, action string, params url.Values, ou
 	if readErr != nil {
 		return &Error{Code: "ServiceUnavailable", Message: readErr.Error(), HTTPStatus: http.StatusServiceUnavailable}, 0, &Error{Code: "ServiceUnavailable", Message: readErr.Error(), HTTPStatus: http.StatusServiceUnavailable}
 	}
-	if resp.StatusCode >= 400 {
+	if resp.StatusCode >= 300 {
 		apiErr := &Error{HTTPStatus: resp.StatusCode}
 		if json.Unmarshal(body, apiErr) != nil || apiErr.Code == "" {
 			apiErr.Code = "InternalError"
-			apiErr.Message = strings.TrimSpace(string(body))
+			apiErr.Message = http.StatusText(resp.StatusCode)
 		}
 		if secs, convErr := strconv.Atoi(resp.Header.Get("Retry-After")); convErr == nil {
 			apiErr.RetryAfter = secs
@@ -389,7 +411,7 @@ const (
 	HeaderSignature = "X-OpenVaaS-Signature"
 )
 
-// VerifyCallback checks the signature of an OpenMPS callback:
+// VerifyCallback checks the signature of an OpenMPS or OpenVOD callback:
 // hex(HMAC-SHA1(secret, timestamp + "\\n" + body)), with a five minute
 // tolerance on the timestamp. headers may be an http.Header or any value
 // with a Get method (the generated SDKs pass the header map).
@@ -399,6 +421,9 @@ func VerifyCallback(headers interface{ Get(string) string }, body []byte, secret
 
 // VerifyCallbackAt is VerifyCallback with an explicit clock and tolerance.
 func VerifyCallbackAt(headers interface{ Get(string) string }, body []byte, secret string, now time.Time, maxSkew time.Duration) bool {
+	if secret == "" {
+		return false
+	}
 	timestamp := headers.Get(HeaderTimestamp)
 	signature := headers.Get(HeaderSignature)
 	ts, err := strconv.ParseInt(timestamp, 10, 64)

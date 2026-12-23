@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class DeleteSnapshotTemplateResponse {
     public String SnapshotTemplateId;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public DeleteSnapshotTemplateResponse snapshotTemplateId(String value) {
         this.SnapshotTemplateId = value;
+        return this;
+    }
+
+    public DeleteSnapshotTemplateResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

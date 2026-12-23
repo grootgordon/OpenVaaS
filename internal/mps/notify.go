@@ -178,7 +178,7 @@ func (n *Notifier) deliverOne(ctx context.Context, item Notification) {
 		if e := n.store.MarkNotification(ctx, item.ID, "Success", attempts, 0, ""); e != nil {
 			n.logger.Error("mps: failed to record notification", "id", item.ID, "error", e)
 		}
-		n.logger.Info("mps: notification delivered", "job_id", item.JobID, "event", item.EventType, "url", item.URL, "attempts", attempts)
+		n.logger.Info("mps: notification delivered", "job_id", item.JobID, "event", item.EventType, "attempts", attempts)
 		return
 	}
 	status := "Pending"
@@ -186,7 +186,7 @@ func (n *Notifier) deliverOne(ctx context.Context, item Notification) {
 	if attempts >= n.maxAttempts {
 		status = "Failed"
 		next = 0
-		n.logger.Error("mps: notification gave up", "job_id", item.JobID, "event", item.EventType, "url", item.URL, "attempts", attempts, "error", err)
+		n.logger.Error("mps: notification gave up", "job_id", item.JobID, "event", item.EventType, "attempts", attempts, "error", err)
 	} else {
 		n.logger.Warn("mps: notification failed", "job_id", item.JobID, "attempts", attempts, "error", err)
 	}

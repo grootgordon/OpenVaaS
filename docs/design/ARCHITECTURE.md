@@ -74,7 +74,7 @@
 | 数据库 | SQLite（本地快速启动）与 MySQL（联调、部署） | 两套迁移结构同步，应用层维护关联，禁止外键 |
 | 配置 | YAML + 环境变量展开 | 运维习惯 |
 | 日志 / 指标 | `log/slog` 结构化 JSON；自研 Prometheus 文本暴露 | 标准库，不引依赖 |
-| 前端 | MPS 控制台使用 Ant Design、React、TypeScript 和 Vite，VOD 保留独立页面 | 静态资源嵌入 Go 二进制，运行时无需 Node.js |
+| 前端 | MPS 和 VOD 共用 Ant Design、React、TypeScript、Vite 控制台和会话网关 | 静态资源嵌入 Go 二进制，运行时无需 Node.js |
 | 部署 | 多阶段 Dockerfile + docker-compose（快速上手配置 / 外部 S3 配置） | 本地/测试一键；生产可上 K8s |
 | 测试 | `go test`；集成测试跑真实 FFmpeg；S3 用进程内 gofakes3 | 不依赖外部服务即可回归 |
 
@@ -159,11 +159,11 @@ vod_videos ──< vod_streams            (每个转码产物一条)
          ├──< vod_transcode_tasks
          └──< vod_snapshot_jobs
 vod_images / vod_attached_files
-vod_upload_sessions / vod_url_upload_jobs
+vod_upload_sessions / vod_url_upload_jobs / vod_ingest_jobs
 vod_transcode_template_groups / vod_watermarks
 vod_domains ──< vod_domain_configs / vod_edge_tasks / vod_domain_usage
 vod_refresh_tasks
-vod_callbacks / vod_usage_daily
+vod_callbacks / vod_usage_daily / vod_operation_logs
 ```
 
 时间以 Unix 毫秒保存，SQL 参数使用 `?` 占位符。表结构以 [MPS 迁移](../../internal/mps/migrations)、[VOD 迁移](../../internal/vod/migrations)和[身份库迁移](../../pkg/identity/migrations)为准。两种数据库的结构一致性由 [SQL 检查](../../internal/sqlcheck)验证。
@@ -179,16 +179,17 @@ vod_callbacks / vod_usage_daily
   │ CreateUploadVideo        │                          │
   │─────────────────────────>│ 建视频(状态=Uploading)     │
   │<─────────────────────────│ UploadAddress/UploadAuth │
-  │ PUT /upload/{id}?token   │                          │
+  │ PUT /upload/video/{id}   │                          │
   │─────────────────────────>│ 流式写入(可选 MD5 校验) ──>│
-  │                          │ 收尾：状态 Normal          │
+  │                          │ 入库与登记待处理任务          │
   │                          │ 提交 MPS MediaInfo 作业    │
   │                          │ (可选) 提交转码作业         │
   │                          │ 回调 UploadComplete        │
 ```
 
-上传令牌只存哈希，一次性、默认 6 小时有效；对象路径由服务端决定。分片上传先把分片存为 `<key>.part.NNNNN`，
-`/complete` 时按序拼接后删除分片。
+客户端用 `X-Upload-Token` 提交令牌。服务端只存哈希，默认 6 小时有效。刷新时轮换令牌，完成上传后不可再次写入。对象路径由服务端决定。每次分片写入使用独立对象。`vod_upload_parts` 按账号和上传 ID 记录分片大小、SHA-256 和状态。只有仍持有有效票据的写入才能发布分片。`/complete` 认领会话后按序拼接，再由事务发布媒资并标记待清理分片。后台回收退役对象和过期分片，删除失败的记录留待下次重试。参见[上传决策](../adr/0034-vod-ingest.md)。
+
+文件上传与 URL 拉取在发布媒体时一并登记 `vod_ingest_jobs` 和订阅事件。提交 MPS 的首次尝试在上传完成时执行，后台每 3 秒恢复到期的未决请求。探测和转码使用各自稳定的 `ClientRequestId`。MPS 结果按账号、资源与作业 ID 匹配。详见 [ADR 0034](../adr/0034-vod-ingest.md)。
 
 ### 6.2 转码
 
@@ -230,6 +231,8 @@ VOD                     MPS                     Worker                对象存�
 
 ## 7. OpenAPI 设计
 
+MPS 和 VOD 的 API 进程通过 `GET /api/actions` 提供当前动作和权限目录。`GET /api/openapi.json` 与 `GET /api/identity.openapi.json` 提供随二进制编译的业务与身份契约。原始 `POST /` 和 `POST /{Action}` 同用 V1 签名与授权流程。动作路径要求请求内的 `Action` 与路由一致。见 [ADR 0035](../adr/0035-api-discovery.md)。
+
 网关负责验签、账号解析和授权，再分发到产品动作。调用约定见[签名与参数](../api/API-MPS.md#协议与签名)。普通用户和管理员的密钥管理接口分别生成契约，避免将内部委派参数暴露为普通用户的必填项。
 
 [生成器](../../cmd/openvaas-apidoc/main.go)读取类型化的 Go 请求与响应，输出[接口契约与 SDK](../README.md#接口契约)。VOD 依赖的 MPS 字段还受[兼容性测试](../../internal/mps/frozen_test.go)保护。
@@ -248,15 +251,15 @@ VOD                     MPS                     Worker                对象存�
 | 面 | 做法 |
 |---|---|
 | 身份 | 租户（UserId）+ 多把 AK/SK；AK → 租户解析在网关层完成 |
-| 认证 | 请求签名、时间戳与 Nonce 防重放。队列模式下使用 Redis，降级行为见[运维手册](../ops/OPERATIONS.md) |
+| 认证 | 请求签名、时间戳与 Nonce 防重放。VOD 可通过 `security.redis.addr` 共享 Nonce 和限流状态，MPS 队列模式使用 Redis，降级行为见[运维手册](../ops/OPERATIONS.md) |
 | 授权 | 每个动作声明身份级别，业务查询按有效账号过滤。跨账号管理动作需要平台管理员权限 |
 | 服务账号 | VOD 用一个受信任的服务账号调用 MPS，通过 `TenantId` 委派；普通租户无法使用 `TenantId` |
-| 存储隔离 | 每租户独立桶（`ovod-<uid>` / `mps-<uid>`）；Edge 域名绑定租户桶；对象键禁止 `..` 与绝对路径 |
-| 密钥 | AK Secret、播放密钥、回调密钥用 AES-256-GCM 静态加密（主密钥来自配置）；上传令牌只存 SHA-256 哈希 |
+| 存储隔离 | 身份库 `tenant_ids` [永久保留已分配 ID](../adr/0036-account-lifetime.md)。VOD 对存储和桶名组合建立唯一索引。每租户独立桶（`ovod-<uid>` / `mps-<uid>`）；Edge 域名绑定租户桶；对象键禁止 `..` 与绝对路径 |
+| 密钥 | 配置主密钥后，AK Secret、播放密钥、域名鉴权配置、拉取地址和回调密钥用 AES-256-GCM 静态加密（主密钥来自配置）；上传令牌只存 SHA-256 哈希 |
 | 播放 | URL 鉴权（A / B / C）+ Referer + 可选 HLS AES-128；播放地址默认 1 小时有效 |
 | 上传 | 一次性上传令牌、短有效期、对象路径由服务端决定、大小上限、可选 Content-MD5 |
-| URL 拉取 | 只允许 http/https；默认拒绝解析到回环 / 私网地址的 URL（防 SSRF），重定向逐跳校验 |
-| 配额 | 存储字节数、转码时长（按月）；超限拒绝 |
+| 出站访问 | 部署模板对 VOD 拉取、业务回调和自定义回源启用公网地址检查，校验目标解析与实际连接。演示环境可访问本机。回调不跟随重定向 |
+| 配额 | 上传入库时按账号复查存储。按已知时长预估月转码配额，完成后按输出记录，允许在途任务带来偏差 |
 | 计量 | 存储、转码秒数、CDN 流量 / 请求数，按天 / 小时聚合 |
 | 内部接口 | VOD↔MPS 回调用 HMAC 签名；Edge↔VOD 配置同步用共享令牌（常量时间比较） |
 | 边缘配置落盘 | 最近一次域名配置保存在边缘缓存目录的 `domains.json`（权限 0600），其中含明文的 URL 鉴权密钥，以便控制面不可达时继续服务；缓存目录应按机密数据对待 |

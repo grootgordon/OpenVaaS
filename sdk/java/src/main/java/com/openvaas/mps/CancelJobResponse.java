@@ -8,6 +8,9 @@ public class CancelJobResponse {
 
     public String State;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public CancelJobResponse jobId(String value) {
         this.JobId = value;
         return this;
@@ -15,6 +18,11 @@ public class CancelJobResponse {
 
     public CancelJobResponse state(String value) {
         this.State = value;
+        return this;
+    }
+
+    public CancelJobResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

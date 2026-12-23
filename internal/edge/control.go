@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/grootgordon/OpenVaaS/pkg/httpx"
 )
 
 const (
@@ -27,6 +29,7 @@ const (
 
 // Task is one maintenance task pulled from the control plane.
 type Task struct {
+	TenantID   int64  `json:"TenantId,omitempty"`
 	Id         int64  `json:"Id"`
 	Type       string `json:"Type"` // Refresh | Dir | Preload
 	DomainName string `json:"DomainName"`
@@ -57,7 +60,7 @@ func newControlClient(endpoint, token string) *controlClient {
 	return &controlClient{
 		endpoint: strings.TrimRight(endpoint, "/"),
 		token:    token,
-		http:     &http.Client{Timeout: 10 * time.Second},
+		http:     &http.Client{Timeout: 10 * time.Second, CheckRedirect: httpx.NoRedirect},
 	}
 }
 
@@ -236,7 +239,7 @@ func (s *Server) executeTask(ctx context.Context, t Task) {
 		targets = []*domain{d}
 	}
 	for _, d := range targets {
-		if !d.enabled() {
+		if !d.enabled() || (t.TenantID != 0 && d.TenantId != t.TenantID) {
 			continue
 		}
 		switch strings.ToLower(t.Type) {
@@ -267,7 +270,7 @@ func (s *Server) preload(ctx context.Context, d *domain, urlPath string) {
 	if ttl <= 0 {
 		return
 	}
-	ck := cacheKey{domain: d.name, path: urlPath}
+	ck := d.cacheKey(urlPath)
 	if _, state := s.cache.lookup(ck.key(), s.now()); state == cacheFresh {
 		return
 	}

@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class UpdatePipelineResponse {
     public PipelineInfo Pipeline;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public UpdatePipelineResponse pipeline(PipelineInfo value) {
         this.Pipeline = value;
+        return this;
+    }
+
+    public UpdatePipelineResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

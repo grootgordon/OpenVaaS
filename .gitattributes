@@ -1,0 +1,25 @@
+# Keep generated contract and SDK diffs separate from hand-written code in reviews.
+docs/api/API-ACTIONS.md linguist-generated=true
+docs/api/API-*-REFERENCE.md linguist-generated=true
+docs/contract/*.json linguist-generated=true
+docs/openapi/*.openapi.json linguist-generated=true
+sdk/go/actions.go linguist-generated=true
+sdk/go/types.go linguist-generated=true
+sdk/go/*-actions.go linguist-generated=true
+sdk/go/*-types.go linguist-generated=true
+sdk/java/src/main/java/com/openvaas/admin/*.java linguist-generated=true
+sdk/java/src/main/java/com/openvaas/identity/*.java linguist-generated=true
+sdk/java/src/main/java/com/openvaas/mps/*.java linguist-generated=true
+sdk/java/src/main/java/com/openvaas/vod/*.java linguist-generated=true
+sdk/python/openvaas/admin.py linguist-generated=true
+sdk/python/openvaas/identity.py linguist-generated=true
+sdk/python/openvaas/mps.py linguist-generated=true
+sdk/python/openvaas/vod.py linguist-generated=true
+sdk/typescript/src/admin.ts linguist-generated=true
+sdk/typescript/src/identity.ts linguist-generated=true
+sdk/typescript/src/mps.ts linguist-generated=true
+sdk/typescript/src/vod.ts linguist-generated=true
+sdk/typescript/src/types.ts linguist-generated=true
+sdk/typescript/src/*-types.ts linguist-generated=true
+web/console/static/*.gz binary linguist-generated=true
+web/console/static/index.html linguist-generated=true

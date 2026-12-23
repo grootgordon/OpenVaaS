@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class AddMediaWorkflowResponse {
     public MediaWorkflow MediaWorkflow;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public AddMediaWorkflowResponse mediaWorkflow(MediaWorkflow value) {
         this.MediaWorkflow = value;
+        return this;
+    }
+
+    public AddMediaWorkflowResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

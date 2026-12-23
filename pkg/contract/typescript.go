@@ -18,7 +18,7 @@ func TypeScript(doc *Document) []byte {
 	}
 	for _, a := range doc.Actions {
 		tsInterface(&b, names.Root(a.Name, "Request"), a.Request, doc, names)
-		tsInterface(&b, names.Root(a.Name, "Response"), a.Response, doc, names)
+		tsInterface(&b, names.Root(a.Name, "Response"), a.sdkResponse(), doc, names)
 	}
 	actionMap := "Actions"
 	if doc.Service == "Identity" || doc.Service == "Admin" {

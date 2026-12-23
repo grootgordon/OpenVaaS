@@ -13,15 +13,26 @@ func Markdown(doc *Document) []byte {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# %s 接口参考（生成）\n\n", doc.Service)
 	b.WriteString("> 本文件由 `go run ./cmd/openvaas-apidoc -write` 从 Go 契约类型生成，请勿手改。\n")
-	fmt.Fprintf(&b, "> 完整接入流程与示例见 [API-%[1]s.md](API-%[1]s.md)。\n\n", doc.Service)
+	identity := doc.Service == "Admin" || doc.Service == "Identity"
+	if identity {
+		b.WriteString("> [密钥管理与接入示例](SDK.md#管理访问密钥)\n\n")
+	} else {
+		fmt.Fprintf(&b, "> 完整接入流程与示例见 [API-%[1]s.md](API-%[1]s.md)。\n\n", doc.Service)
+	}
 	fmt.Fprintf(&b, "- 服务：%s，版本 `%s`\n", doc.Service, doc.Version)
-	if doc.Service == "VOD" {
+	if identity {
+		b.WriteString("- MPS 和 VOD 均提供账号接口。使用 V1 签名，建议使用 HTTP POST 表单。\n")
+	} else if doc.Service == "VOD" {
 		b.WriteString("- 本页列出已生成 SDK 的点播接口。支持 HTTP POST 表单或 GET 查询串，使用 V1 签名。\n")
 	} else {
 		b.WriteString("- 协议：HTTP POST（表单参数）或 GET（查询串），V1 签名；对象与数组参数可写成扁平字段（`Input.Bucket`、`Outputs.1.OutputObject`）或 JSON 字符串\n")
 		b.WriteString("- 时间：`yyyy-MM-ddTHH:mm:ssZ`（UTC）；资源 ID 是字符串，`PipelineId` 与模板 ID 入参同时接受数字\n")
 	}
-	b.WriteString("- 公共参数包括 `Action`、`Version`、`AccessKeyId`、`Signature`、`SignatureNonce` 和 `Timestamp`。使用用户访问密钥签名，请求在该用户账号下执行。\n\n")
+	if doc.Service == "Admin" {
+		b.WriteString("- 使用平台管理员密钥签名。管理用户密钥时须指定 `UserId`。\n\n")
+	} else {
+		b.WriteString("- 公共参数包括 `Action`、`Version`、`AccessKeyId`、`Signature`、`SignatureNonce` 和 `Timestamp`。使用用户访问密钥签名，请求在该用户账号下执行。\n\n")
+	}
 
 	byTag := map[string][]Action{}
 	for _, a := range doc.Actions {

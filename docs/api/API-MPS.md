@@ -16,7 +16,8 @@ API 版本 `2014-06-18`，动作命名与参数风格对齐阿里云 MPS。全�
 
 ## 协议与签名
 
-- 请求：HTTP `POST`（`application/x-www-form-urlencoded`）或 `GET`（查询串），响应 `application/json`。
+- 建议向 `/` 或 `/<Action>` 发送 `POST`（`application/x-www-form-urlencoded`），返回 `application/json`。后者要求路径和表单中的 `Action` 一致，签名规范路径仍为 `/`。旧的 `GET /` 查询串调用继续可用。
+- 无需密钥即可通过 `GET /api/actions` 查看当前实例注册的用户动作与读写权限。`GET /api/openapi.json` 和 `GET /api/identity.openapi.json` 返回构建时的公开契约。应用侧使用[四语言 SDK](SDK.md)管理签名与错误。
 - 公共参数：
 
 | 参数 | 说明 |

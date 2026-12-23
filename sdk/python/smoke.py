@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from openvaas import MpsClient, VodClient, verify_callback  # noqa: E402
+from openvaas import AdminClient, IdentityClient, ApiError, MpsClient, VodClient, verify_callback, upload_file  # noqa: E402
 
 SECRET = "smoke-secret"
 callbacks = queue.Queue()
@@ -42,9 +42,36 @@ def main():
     client = MpsClient()
     if os.environ.get("OPENVAAS_VOD_ENDPOINT"):
         vod = VodClient()
-        video_id = vod.create_upload_video(file_name="python.mp4")["VideoId"]
-        if not video_id or vod.get_video_info(video_id=video_id)["Video"]["VideoId"] != video_id:
-            raise SystemExit("FAIL: VOD video ID mismatch")
+        ticket = vod.create_upload_video(file_name="python.mp4")
+        if not ticket.get("RequestId"):
+            raise SystemExit("FAIL: missing RequestId")
+        video_id = ticket["VideoId"]
+        if os.environ.get("OPENVAAS_SMOKE_VIDEO"):
+            upload_file(ticket, os.environ["OPENVAAS_SMOKE_VIDEO"])
+            for service in ("MPS", "VOD"):
+                endpoint = os.environ["OPENVAAS_" + service + "_ENDPOINT"]
+                identity = IdentityClient(endpoint=endpoint)
+                admin = AdminClient(os.environ["OPENVAAS_SMOKE_ADMIN_ID"],
+                                    os.environ["OPENVAAS_SMOKE_ADMIN_SECRET"], endpoint=endpoint)
+                key = identity.create_access_key(name="python-smoke", scope="readonly")["AccessKey"]
+                keys = admin.list_access_keys(user_id=key["UserId"])["AccessKeys"]
+                if len(keys) < 2 or any(k.get("AccessKeySecret") for k in keys):
+                    raise SystemExit("FAIL: key listing")
+                reader = VodClient(key["AccessKeyId"], key["AccessKeySecret"])
+                reader.get_video_info(video_id=video_id)
+                try:
+                    reader.delete_video(video_id=video_id)
+                except ApiError as err:
+                    if err.http_status != 403:
+                        raise
+                else:
+                    raise SystemExit("FAIL: readonly key allowed delete")
+                identity.delete_access_key(target_access_key_id=key["AccessKeyId"])
+            if not vod.get_play_info(video_id=video_id)["PlayInfoList"][0]["PlayURL"]:
+                raise SystemExit("FAIL: no playback URL")
+        if vod.get_video_infos(video_ids=[video_id])["VideoList"][0]["VideoId"] != video_id:
+            raise SystemExit("FAIL: VOD batch mismatch")
+        vod.delete_video(video_id=video_id)
     bucket = os.environ.get("OPENVAAS_SMOKE_BUCKET", "mps-1001")
     obj = os.environ.get("OPENVAAS_SMOKE_OBJECT", "input/sample.mp4")
 

@@ -3,6 +3,10 @@ import type { Actions } from '../../../sdk/typescript/src/types.ts'
 import type { AdminActions } from '../../../sdk/typescript/src/admin-types.ts'
 import type { IdentityActions } from '../../../sdk/typescript/src/identity-types.ts'
 
+import type { VodActions } from '../../../sdk/typescript/src/vod-types.ts'
+
+export const isVod = document.documentElement.dataset.service === 'VOD'
+export const service = isVod ? 'VOD' : 'MPS'
 export type Row = Record<string, any>
 export type Session = {
   Name: string
@@ -13,7 +17,10 @@ export type Session = {
   Expires: string
   Audit: boolean
 }
-type API = Actions & IdentityActions & Omit<AdminActions, keyof IdentityActions>
+type API = Actions &
+  Omit<VodActions, keyof Actions> &
+  IdentityActions &
+  Omit<AdminActions, keyof IdentityActions>
 export type Action = keyof API | 'ListStorageEndpoints' | 'ListAllJobs' | 'DescribeOperationLogs'
 export type Call = <A extends Action>(
   action: A,
@@ -89,7 +96,30 @@ export const labels: Record<string, string> = {
   Snapshot: '截图',
   MediaInfo: '媒体信息',
   Analysis: '媒体分析',
-  Normal: '在线',
+  UploadComplete: '视频上传完成',
+  TranscodeComplete: '转码完成',
+  SnapshotComplete: '截图完成',
+  ImageUploadComplete: '图片上传完成',
+  FileUploadComplete: '辅助文件上传完成',
+  URLUploadComplete: 'URL 拉取完成',
+  Normal: '正常',
+  Uploading: '待上传',
+  Blocked: '已屏蔽',
+  enabled: '已启用',
+  disabled: '已停用',
+  submitted: '排队中',
+  processing: '处理中',
+  success: '成功',
+  fail: '失败',
+  canceled: '已取消',
+  pending: '待处理',
+  completed: '已完成',
+  failed: '失败',
+  Sprite: '雪碧图',
+  Directory: '目录',
+  File: '文件',
+  oss: '对象存储',
+  self: '自建源站',
   Draining: '排空中',
   Drained: '已排空',
   full: '读写',

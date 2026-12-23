@@ -7,14 +7,38 @@
 //   node --experimental-strip-types smoke.ts
 
 import { createServer } from 'node:http';
-import { MpsClient, VodClient, verifyCallback } from './src/index.ts';
+import { openAsBlob } from 'node:fs';
+import { AdminClient, IdentityClient, ApiError, MpsClient, VodClient, verifyCallback, uploadFile } from './src/index.ts';
 
 if (process.env.OPENVAAS_VOD_ENDPOINT) {
   const vod = new VodClient();
-  const { VideoId } = await vod.createUploadVideo({ FileName: 'typescript.mp4' });
-  if (!VideoId || (await vod.getVideoInfo({ VideoId })).Video.VideoId !== VideoId) {
-    throw new Error('VOD video ID mismatch');
+  const ticket = await vod.createUploadVideo({ FileName: 'typescript.mp4' });
+  if (!ticket.RequestId) throw new Error('missing RequestId');
+  const { VideoId } = ticket;
+  if (process.env.OPENVAAS_SMOKE_VIDEO) {
+    await uploadFile(ticket, await openAsBlob(process.env.OPENVAAS_SMOKE_VIDEO));
+    for (const endpoint of [{ mpsEndpoint: process.env.OPENVAAS_MPS_ENDPOINT }, { vodEndpoint: process.env.OPENVAAS_VOD_ENDPOINT }]) {
+      const identity = new IdentityClient(endpoint);
+      const admin = new AdminClient({ ...endpoint, accessKeyId: process.env.OPENVAAS_SMOKE_ADMIN_ID, accessKeySecret: process.env.OPENVAAS_SMOKE_ADMIN_SECRET });
+      const { AccessKey } = await identity.createAccessKey({ Name: 'typescript-smoke', Scope: 'readonly' });
+      const { AccessKeys } = await admin.listAccessKeys({ UserId: AccessKey.UserId });
+      if (!AccessKey.AccessKeySecret || !AccessKeys || AccessKeys.length < 2 || AccessKeys.some(k => k.AccessKeySecret)) {
+        throw new Error('bad key listing');
+      }
+      const reader = new VodClient({ accessKeyId: AccessKey.AccessKeyId, accessKeySecret: AccessKey.AccessKeySecret });
+      await reader.getVideoInfo({ VideoId });
+      try {
+        await reader.deleteVideo({ VideoId });
+        throw new Error('readonly key allowed delete');
+      } catch (e) {
+        if (!(e instanceof ApiError && e.httpStatus === 403)) throw e;
+      }
+      await identity.deleteAccessKey({ TargetAccessKeyId: AccessKey.AccessKeyId });
+    }
+    if (!(await vod.getPlayInfo({ VideoId })).PlayInfoList?.[0].PlayURL) throw new Error('no playback URL');
   }
+  if ((await vod.getVideoInfos({ VideoIds: [VideoId] })).VideoList?.[0].VideoId !== VideoId) throw new Error('VOD batch mismatch');
+  await vod.deleteVideo({ VideoId });
 }
 
 const SECRET = 'smoke-secret';

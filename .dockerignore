@@ -1,0 +1,20 @@
+# The build only needs Go sources and the assets embedded by the server.
+*
+!go.mod
+!go.sum
+!cmd/
+!pkg/
+!internal/
+!docs/
+docs/*
+!docs/openapi/
+!web/
+web/*
+!web/console/
+web/console/*
+!web/console/*.go
+!web/console/static/
+**/.env*
+**/*.db*
+**/*.local.yaml
+**/.DS_Store

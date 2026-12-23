@@ -5,6 +5,10 @@ import type * as T from './vod-types.ts';
 
 /** Parameters of these actions are sent as Name.1, Name.2, ... */
 const INDEXED: Record<string, string[]> = {
+  DeleteAttachedFiles: ["FileIds"],
+  DeleteVideos: ["VideoIds"],
+  GetURLUploadInfo: ["UploadJobIds"],
+  GetVideoInfos: ["VideoIds"],
 };
 
 /** OpenVOD client (version 2017-03-21). */
@@ -13,9 +17,144 @@ export class VodClient extends RpcClient {
     super(options, 'vod', '2017-03-21');
   }
 
+  /** Creates a category. */
+  async addCategory(req: T.AddCategoryRequest): Promise<T.AddCategoryResponse> {
+    return this.call<T.AddCategoryResponse>("AddCategory", req as unknown as Record<string, unknown>, INDEXED.AddCategory);
+  }
+
+  /** Adds a CDN acceleration domain. */
+  async addVodDomain(req: T.AddVodDomainRequest): Promise<T.AddVodDomainResponse> {
+    return this.call<T.AddVodDomainResponse>("AddVodDomain", req as unknown as Record<string, unknown>, INDEXED.AddVodDomain);
+  }
+
+  /** Creates a watermark template. */
+  async addWatermark(req: T.AddWatermarkRequest): Promise<T.AddWatermarkResponse> {
+    return this.call<T.AddWatermarkResponse>("AddWatermark", req as unknown as Record<string, unknown>, INDEXED.AddWatermark);
+  }
+
+  /** Sets configuration functions on one or more domains. */
+  async batchSetVodDomainConfigs(req: T.BatchSetVodDomainConfigsRequest): Promise<T.BatchSetVodDomainConfigsResponse> {
+    return this.call<T.BatchSetVodDomainConfigsResponse>("BatchSetVodDomainConfigs", req as unknown as Record<string, unknown>, INDEXED.BatchSetVodDomainConfigs);
+  }
+
+  /** Creates a transcode template group (mirrored to MPS). */
+  async createTranscodeTemplateGroup(req: T.CreateTranscodeTemplateGroupRequest): Promise<T.CreateTranscodeTemplateGroupResponse> {
+    return this.call<T.CreateTranscodeTemplateGroupResponse>("CreateTranscodeTemplateGroup", req as unknown as Record<string, unknown>, INDEXED.CreateTranscodeTemplateGroup);
+  }
+
+  /** Registers an attached file and returns an upload credential. */
+  async createUploadAttachedFile(req: T.CreateUploadAttachedFileRequest): Promise<T.CreateUploadAttachedFileResponse> {
+    return this.call<T.CreateUploadAttachedFileResponse>("CreateUploadAttachedFile", req as unknown as Record<string, unknown>, INDEXED.CreateUploadAttachedFile);
+  }
+
+  /** Registers an image and returns an upload credential. */
+  async createUploadImage(req: T.CreateUploadImageRequest): Promise<T.CreateUploadImageResponse> {
+    return this.call<T.CreateUploadImageResponse>("CreateUploadImage", req as unknown as Record<string, unknown>, INDEXED.CreateUploadImage);
+  }
+
   /** Registers a video and returns an upload credential. */
   async createUploadVideo(req: T.CreateUploadVideoRequest): Promise<T.CreateUploadVideoResponse> {
     return this.call<T.CreateUploadVideoResponse>("CreateUploadVideo", req as unknown as Record<string, unknown>, INDEXED.CreateUploadVideo);
+  }
+
+  /** Deletes attached files. */
+  async deleteAttachedFiles(req: T.DeleteAttachedFilesRequest): Promise<T.DeleteAttachedFilesResponse> {
+    return this.call<T.DeleteAttachedFilesResponse>("DeleteAttachedFiles", req as unknown as Record<string, unknown>, INDEXED.DeleteAttachedFiles);
+  }
+
+  /** Deletes an empty category. */
+  async deleteCategory(req: T.DeleteCategoryRequest): Promise<T.DeleteCategoryResponse> {
+    return this.call<T.DeleteCategoryResponse>("DeleteCategory", req as unknown as Record<string, unknown>, INDEXED.DeleteCategory);
+  }
+
+  /** Deletes an image. */
+  async deleteImage(req: T.DeleteImageRequest): Promise<T.DeleteImageResponse> {
+    return this.call<T.DeleteImageResponse>("DeleteImage", req as unknown as Record<string, unknown>, INDEXED.DeleteImage);
+  }
+
+  /** Deletes a transcode template group. */
+  async deleteTranscodeTemplateGroup(req: T.DeleteTranscodeTemplateGroupRequest): Promise<T.DeleteTranscodeTemplateGroupResponse> {
+    return this.call<T.DeleteTranscodeTemplateGroupResponse>("DeleteTranscodeTemplateGroup", req as unknown as Record<string, unknown>, INDEXED.DeleteTranscodeTemplateGroup);
+  }
+
+  /** Deletes a video and its objects. */
+  async deleteVideo(req: T.DeleteVideoRequest): Promise<T.DeleteVideoResponse> {
+    return this.call<T.DeleteVideoResponse>("DeleteVideo", req as unknown as Record<string, unknown>, INDEXED.DeleteVideo);
+  }
+
+  /** Deletes several videos. */
+  async deleteVideos(req: T.DeleteVideosRequest): Promise<T.DeleteVideosResponse> {
+    return this.call<T.DeleteVideosResponse>("DeleteVideos", req as unknown as Record<string, unknown>, INDEXED.DeleteVideos);
+  }
+
+  /** Removes a CDN domain. */
+  async deleteVodDomain(req: T.DeleteVodDomainRequest): Promise<T.DeleteVodDomainResponse> {
+    return this.call<T.DeleteVodDomainResponse>("DeleteVodDomain", req as unknown as Record<string, unknown>, INDEXED.DeleteVodDomain);
+  }
+
+  /** Deletes a watermark template. */
+  async deleteWatermark(req: T.DeleteWatermarkRequest): Promise<T.DeleteWatermarkResponse> {
+    return this.call<T.DeleteWatermarkResponse>("DeleteWatermark", req as unknown as Record<string, unknown>, INDEXED.DeleteWatermark);
+  }
+
+  /** Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked). */
+  async describeOperationLogs(req: T.DescribeOperationLogsRequest): Promise<T.DescribeOperationLogsResponse> {
+    return this.call<T.DescribeOperationLogsResponse>("DescribeOperationLogs", req as unknown as Record<string, unknown>, INDEXED.DescribeOperationLogs);
+  }
+
+  /** Queries the configuration of a domain. */
+  async describeVodDomainConfigs(req: T.DescribeVodDomainConfigsRequest): Promise<T.DescribeVodDomainConfigsResponse> {
+    return this.call<T.DescribeVodDomainConfigsResponse>("DescribeVodDomainConfigs", req as unknown as Record<string, unknown>, INDEXED.DescribeVodDomainConfigs);
+  }
+
+  /** Queries hourly traffic of a domain. */
+  async describeVodDomainUsageData(req: T.DescribeVodDomainUsageDataRequest): Promise<T.DescribeVodDomainUsageDataResponse> {
+    return this.call<T.DescribeVodDomainUsageDataResponse>("DescribeVodDomainUsageData", req as unknown as Record<string, unknown>, INDEXED.DescribeVodDomainUsageData);
+  }
+
+  /** Returns the play key used for URL authentication. */
+  async describeVodPlayerAccessKey(req: T.DescribeVodPlayerAccessKeyRequest): Promise<T.DescribeVodPlayerAccessKeyResponse> {
+    return this.call<T.DescribeVodPlayerAccessKeyResponse>("DescribeVodPlayerAccessKey", req as unknown as Record<string, unknown>, INDEXED.DescribeVodPlayerAccessKey);
+  }
+
+  /** Lists cache preload tasks. */
+  async describeVodPreloadTasks(req: T.DescribeVodPreloadTasksRequest): Promise<T.DescribeVodPreloadTasksResponse> {
+    return this.call<T.DescribeVodPreloadTasksResponse>("DescribeVodPreloadTasks", req as unknown as Record<string, unknown>, INDEXED.DescribeVodPreloadTasks);
+  }
+
+  /** Lists cache refresh tasks. */
+  async describeVodRefreshTasks(req: T.DescribeVodRefreshTasksRequest): Promise<T.DescribeVodRefreshTasksResponse> {
+    return this.call<T.DescribeVodRefreshTasksResponse>("DescribeVodRefreshTasks", req as unknown as Record<string, unknown>, INDEXED.DescribeVodRefreshTasks);
+  }
+
+  /** Queries the daily usage of the user (storage, transcode, CDN). */
+  async describeVodUsageData(req: T.DescribeVodUsageDataRequest): Promise<T.DescribeVodUsageDataResponse> {
+    return this.call<T.DescribeVodUsageDataResponse>("DescribeVodUsageData", req as unknown as Record<string, unknown>, INDEXED.DescribeVodUsageData);
+  }
+
+  /** Queries an attached file. */
+  async getAttachedFileInfo(req: T.GetAttachedFileInfoRequest): Promise<T.GetAttachedFileInfoResponse> {
+    return this.call<T.GetAttachedFileInfoResponse>("GetAttachedFileInfo", req as unknown as Record<string, unknown>, INDEXED.GetAttachedFileInfo);
+  }
+
+  /** Lists root categories with their sub-categories, or the sub-categories of one category. */
+  async getCategories(req: T.GetCategoriesRequest): Promise<T.GetCategoriesResponse> {
+    return this.call<T.GetCategoriesResponse>("GetCategories", req as unknown as Record<string, unknown>, INDEXED.GetCategories);
+  }
+
+  /** Queries an image. */
+  async getImageInfo(req: T.GetImageInfoRequest): Promise<T.GetImageInfoResponse> {
+    return this.call<T.GetImageInfoResponse>("GetImageInfo", req as unknown as Record<string, unknown>, INDEXED.GetImageInfo);
+  }
+
+  /** Queries a media asset with its source and transcode information. */
+  async getMediaInfo(req: T.GetMediaInfoRequest): Promise<T.GetMediaInfoResponse> {
+    return this.call<T.GetMediaInfoResponse>("GetMediaInfo", req as unknown as Record<string, unknown>, INDEXED.GetMediaInfo);
+  }
+
+  /** Queries the callback configuration of the user. */
+  async getMessageCallback(req: T.GetMessageCallbackRequest): Promise<T.GetMessageCallbackResponse> {
+    return this.call<T.GetMessageCallbackResponse>("GetMessageCallback", req as unknown as Record<string, unknown>, INDEXED.GetMessageCallback);
   }
 
   /** Returns the playable renditions of a video. */
@@ -23,14 +162,184 @@ export class VodClient extends RpcClient {
     return this.call<T.GetPlayInfoResponse>("GetPlayInfo", req as unknown as Record<string, unknown>, INDEXED.GetPlayInfo);
   }
 
+  /** Queries a transcode task. */
+  async getTranscodeTask(req: T.GetTranscodeTaskRequest): Promise<T.GetTranscodeTaskResponse> {
+    return this.call<T.GetTranscodeTaskResponse>("GetTranscodeTask", req as unknown as Record<string, unknown>, INDEXED.GetTranscodeTask);
+  }
+
+  /** Queries a transcode template group. */
+  async getTranscodeTemplateGroup(req: T.GetTranscodeTemplateGroupRequest): Promise<T.GetTranscodeTemplateGroupResponse> {
+    return this.call<T.GetTranscodeTemplateGroupResponse>("GetTranscodeTemplateGroup", req as unknown as Record<string, unknown>, INDEXED.GetTranscodeTemplateGroup);
+  }
+
+  /** Queries URL pull upload jobs. */
+  async getURLUploadInfo(req: T.GetURLUploadInfoRequest): Promise<T.GetURLUploadInfoResponse> {
+    return this.call<T.GetURLUploadInfoResponse>("GetURLUploadInfo", req as unknown as Record<string, unknown>, INDEXED.GetURLUploadInfo);
+  }
+
   /** Queries a video. */
   async getVideoInfo(req: T.GetVideoInfoRequest): Promise<T.GetVideoInfoResponse> {
     return this.call<T.GetVideoInfoResponse>("GetVideoInfo", req as unknown as Record<string, unknown>, INDEXED.GetVideoInfo);
   }
 
+  /** Queries several videos. */
+  async getVideoInfos(req: T.GetVideoInfosRequest): Promise<T.GetVideoInfosResponse> {
+    return this.call<T.GetVideoInfosResponse>("GetVideoInfos", req as unknown as Record<string, unknown>, INDEXED.GetVideoInfos);
+  }
+
+  /** Returns a PlayAuth token for player SDKs. */
+  async getVideoPlayAuth(req: T.GetVideoPlayAuthRequest): Promise<T.GetVideoPlayAuthResponse> {
+    return this.call<T.GetVideoPlayAuthResponse>("GetVideoPlayAuth", req as unknown as Record<string, unknown>, INDEXED.GetVideoPlayAuth);
+  }
+
+  /** Queries a CDN domain. */
+  async getVodDomain(req: T.GetVodDomainRequest): Promise<T.GetVodDomainResponse> {
+    return this.call<T.GetVodDomainResponse>("GetVodDomain", req as unknown as Record<string, unknown>, INDEXED.GetVodDomain);
+  }
+
+  /** Returns current account inventory, activity, quotas and consumption. */
+  async getVodOverview(req: T.GetVodOverviewRequest): Promise<T.GetVodOverviewResponse> {
+    return this.call<T.GetVodOverviewResponse>("GetVodOverview", req as unknown as Record<string, unknown>, INDEXED.GetVodOverview);
+  }
+
+  /** Queries a watermark template. */
+  async getWatermark(req: T.GetWatermarkRequest): Promise<T.GetWatermarkResponse> {
+    return this.call<T.GetWatermarkResponse>("GetWatermark", req as unknown as Record<string, unknown>, INDEXED.GetWatermark);
+  }
+
+  /** Lists attached files. */
+  async listAttachedFiles(req: T.ListAttachedFilesRequest): Promise<T.ListAttachedFilesResponse> {
+    return this.call<T.ListAttachedFilesResponse>("ListAttachedFiles", req as unknown as Record<string, unknown>, INDEXED.ListAttachedFiles);
+  }
+
+  /** Lists images. */
+  async listImages(req: T.ListImagesRequest): Promise<T.ListImagesResponse> {
+    return this.call<T.ListImagesResponse>("ListImages", req as unknown as Record<string, unknown>, INDEXED.ListImages);
+  }
+
+  /** Lists snapshot jobs, optionally filtered by video. */
+  async listSnapshotJob(req: T.ListSnapshotJobRequest): Promise<T.ListSnapshotJobResponse> {
+    return this.call<T.ListSnapshotJobResponse>("ListSnapshotJob", req as unknown as Record<string, unknown>, INDEXED.ListSnapshotJob);
+  }
+
+  /** Lists transcode tasks, optionally filtered by video. */
+  async listTranscodeTask(req: T.ListTranscodeTaskRequest): Promise<T.ListTranscodeTaskResponse> {
+    return this.call<T.ListTranscodeTaskResponse>("ListTranscodeTask", req as unknown as Record<string, unknown>, INDEXED.ListTranscodeTask);
+  }
+
+  /** Lists transcode template groups. */
+  async listTranscodeTemplateGroups(req: T.ListTranscodeTemplateGroupsRequest): Promise<T.ListTranscodeTemplateGroupsResponse> {
+    return this.call<T.ListTranscodeTemplateGroupsResponse>("ListTranscodeTemplateGroups", req as unknown as Record<string, unknown>, INDEXED.ListTranscodeTemplateGroups);
+  }
+
+  /** Lists URL pull jobs, omitting query parameters from source URLs. */
+  async listURLUploadJobs(req: T.ListURLUploadJobsRequest): Promise<T.ListURLUploadJobsResponse> {
+    return this.call<T.ListURLUploadJobsResponse>("ListURLUploadJobs", req as unknown as Record<string, unknown>, INDEXED.ListURLUploadJobs);
+  }
+
+  /** Lists videos. */
+  async listVideos(req: T.ListVideosRequest): Promise<T.ListVideosResponse> {
+    return this.call<T.ListVideosResponse>("ListVideos", req as unknown as Record<string, unknown>, INDEXED.ListVideos);
+  }
+
+  /** Lists event deliveries for this account without their payloads. */
+  async listVodCallbacks(req: T.ListVodCallbacksRequest): Promise<T.ListVodCallbacksResponse> {
+    return this.call<T.ListVodCallbacksResponse>("ListVodCallbacks", req as unknown as Record<string, unknown>, INDEXED.ListVodCallbacks);
+  }
+
+  /** Lists CDN domains. */
+  async listVodDomain(req: T.ListVodDomainRequest): Promise<T.ListVodDomainResponse> {
+    return this.call<T.ListVodDomainResponse>("ListVodDomain", req as unknown as Record<string, unknown>, INDEXED.ListVodDomain);
+  }
+
+  /** Lists watermark templates. */
+  async listWatermark(req: T.ListWatermarkRequest): Promise<T.ListWatermarkResponse> {
+    return this.call<T.ListWatermarkResponse>("ListWatermark", req as unknown as Record<string, unknown>, INDEXED.ListWatermark);
+  }
+
+  /** Preloads objects into edge caches. */
+  async preloadVodObjectCaches(req: T.PreloadVodObjectCachesRequest): Promise<T.PreloadVodObjectCachesResponse> {
+    return this.call<T.PreloadVodObjectCachesResponse>("PreloadVodObjectCaches", req as unknown as Record<string, unknown>, INDEXED.PreloadVodObjectCaches);
+  }
+
   /** Issues a new upload credential for a pending video. */
   async refreshUploadVideo(req: T.RefreshUploadVideoRequest): Promise<T.RefreshUploadVideoResponse> {
     return this.call<T.RefreshUploadVideoResponse>("RefreshUploadVideo", req as unknown as Record<string, unknown>, INDEXED.RefreshUploadVideo);
+  }
+
+  /** Refreshes cached objects (File) or purges a directory (Directory). */
+  async refreshVodObjectCaches(req: T.RefreshVodObjectCachesRequest): Promise<T.RefreshVodObjectCachesResponse> {
+    return this.call<T.RefreshVodObjectCachesResponse>("RefreshVodObjectCaches", req as unknown as Record<string, unknown>, INDEXED.RefreshVodObjectCaches);
+  }
+
+  /** Requeues one failed callback at the current endpoint with its original event ID. */
+  async retryVodCallback(req: T.RetryVodCallbackRequest): Promise<T.RetryVodCallbackResponse> {
+    return this.call<T.RetryVodCallbackResponse>("RetryVodCallback", req as unknown as Record<string, unknown>, INDEXED.RetryVodCallback);
+  }
+
+  /** Searches media by keyword (Title, or the Match parameter) with optional status and category filters. */
+  async searchMedia(req: T.SearchMediaRequest): Promise<T.SearchMediaResponse> {
+    return this.call<T.SearchMediaResponse>("SearchMedia", req as unknown as Record<string, unknown>, INDEXED.SearchMedia);
+  }
+
+  /** Configures the callback endpoint of the user. */
+  async setMessageCallback(req: T.SetMessageCallbackRequest): Promise<T.SetMessageCallbackResponse> {
+    return this.call<T.SetMessageCallbackResponse>("SetMessageCallback", req as unknown as Record<string, unknown>, INDEXED.SetMessageCallback);
+  }
+
+  /** Rotates the play key used for URL authentication. */
+  async setVodPlayerAccessKey(req: T.SetVodPlayerAccessKeyRequest): Promise<T.SetVodPlayerAccessKeyResponse> {
+    return this.call<T.SetVodPlayerAccessKeyResponse>("SetVodPlayerAccessKey", req as unknown as Record<string, unknown>, INDEXED.SetVodPlayerAccessKey);
+  }
+
+  /** Submits a snapshot or sprite job. */
+  async submitSnapshotJob(req: T.SubmitSnapshotJobRequest): Promise<T.SubmitSnapshotJobResponse> {
+    return this.call<T.SubmitSnapshotJobResponse>("SubmitSnapshotJob", req as unknown as Record<string, unknown>, INDEXED.SubmitSnapshotJob);
+  }
+
+  /** Submits a transcode job for a video. */
+  async submitTranscodeJobs(req: T.SubmitTranscodeJobsRequest): Promise<T.SubmitTranscodeJobsResponse> {
+    return this.call<T.SubmitTranscodeJobsResponse>("SubmitTranscodeJobs", req as unknown as Record<string, unknown>, INDEXED.SubmitTranscodeJobs);
+  }
+
+  /** Updates the metadata of an attached file. */
+  async updateAttachedFileInfo(req: T.UpdateAttachedFileInfoRequest): Promise<T.UpdateAttachedFileInfoResponse> {
+    return this.call<T.UpdateAttachedFileInfoResponse>("UpdateAttachedFileInfo", req as unknown as Record<string, unknown>, INDEXED.UpdateAttachedFileInfo);
+  }
+
+  /** Updates a category. */
+  async updateCategory(req: T.UpdateCategoryRequest): Promise<T.UpdateCategoryResponse> {
+    return this.call<T.UpdateCategoryResponse>("UpdateCategory", req as unknown as Record<string, unknown>, INDEXED.UpdateCategory);
+  }
+
+  /** Updates the metadata of an image. */
+  async updateImageInfo(req: T.UpdateImageInfoRequest): Promise<T.UpdateImageInfoResponse> {
+    return this.call<T.UpdateImageInfoResponse>("UpdateImageInfo", req as unknown as Record<string, unknown>, INDEXED.UpdateImageInfo);
+  }
+
+  /** Updates a transcode template group. */
+  async updateTranscodeTemplateGroup(req: T.UpdateTranscodeTemplateGroupRequest): Promise<T.UpdateTranscodeTemplateGroupResponse> {
+    return this.call<T.UpdateTranscodeTemplateGroupResponse>("UpdateTranscodeTemplateGroup", req as unknown as Record<string, unknown>, INDEXED.UpdateTranscodeTemplateGroup);
+  }
+
+  /** Updates the metadata of a video. */
+  async updateVideoInfo(req: T.UpdateVideoInfoRequest): Promise<T.UpdateVideoInfoResponse> {
+    return this.call<T.UpdateVideoInfoResponse>("UpdateVideoInfo", req as unknown as Record<string, unknown>, INDEXED.UpdateVideoInfo);
+  }
+
+  /** Updates a CDN domain. */
+  async updateVodDomain(req: T.UpdateVodDomainRequest): Promise<T.UpdateVodDomainResponse> {
+    return this.call<T.UpdateVodDomainResponse>("UpdateVodDomain", req as unknown as Record<string, unknown>, INDEXED.UpdateVodDomain);
+  }
+
+  /** Updates a watermark template. */
+  async updateWatermark(req: T.UpdateWatermarkRequest): Promise<T.UpdateWatermarkResponse> {
+    return this.call<T.UpdateWatermarkResponse>("UpdateWatermark", req as unknown as Record<string, unknown>, INDEXED.UpdateWatermark);
+  }
+
+  /** Pulls videos from URLs into the media library. */
+  async uploadMediaByURL(req: T.UploadMediaByURLRequest): Promise<T.UploadMediaByURLResponse> {
+    return this.call<T.UploadMediaByURLResponse>("UploadMediaByURL", req as unknown as Record<string, unknown>, INDEXED.UploadMediaByURL);
   }
 
 }

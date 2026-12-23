@@ -49,6 +49,14 @@ func toMPSTemplate(t GroupTemplate) (ffmpeg.TranscodeTemplate, error) {
 	tpl := ffmpeg.TranscodeTemplate{
 		Container: ffmpeg.Container{Format: format}, Video: t.Video, Audio: t.Audio,
 	}
+	if method := strings.ToLower(t.AdjDarMethod); method != "" {
+		switch method {
+		case "none", "pad", "stretch", "crop":
+			tpl.TransConfig = &ffmpeg.TransConfig{AdjDarMethod: method}
+		default:
+			return tpl, openapi.InvalidParameter("invalid AdjDarMethod %q", t.AdjDarMethod)
+		}
+	}
 	if format == "hls" {
 		tpl.MuxConfig = &ffmpeg.MuxConfig{SegmentDuration: "10"}
 		if t.MuxConfig != nil && t.MuxConfig.Segment.Duration != "" {
@@ -223,7 +231,7 @@ func (s *Service) ensureDefaultTemplateGroup(ctx context.Context, tenantID int64
 	}
 	rendition := func(def string, w, h int, bitrate, audio string) GroupTemplate {
 		return GroupTemplate{
-			Definition: def, Container: "hls",
+			Definition: def, Container: "hls", AdjDarMethod: "none",
 			Video: ffmpeg.Video{Codec: "H.264", Width: w, Height: h, Bitrate: bitrate, Fps: "25", Gop: "50", Preset: "medium", Profile: "main"},
 			Audio: ffmpeg.Audio{Codec: "AAC", Bitrate: audio, SampleRate: "44100", Channels: "2"},
 			MuxConfig: &MuxConfig{Segment: struct {
@@ -304,6 +312,7 @@ func (s *Service) UpdateWatermark(ctx context.Context, tenantID, id int64, name 
 
 // TranscodeOptions carries the per-job overrides of SubmitTranscodeJobs.
 type TranscodeOptions struct {
+	requestID    string
 	UserData     string
 	Priority     int
 	ForceEncrypt bool
@@ -327,7 +336,7 @@ func (s *Service) SubmitTranscode(ctx context.Context, tenantID int64, videoID s
 	if err != nil {
 		return nil, err
 	}
-	if err := s.checkTranscodeQuota(ctx, st, v.Duration); err != nil {
+	if err := s.checkTranscodeQuota(ctx, st, v.Duration*float64(len(group.Templates))); err != nil {
 		return nil, err
 	}
 
@@ -338,7 +347,10 @@ func (s *Service) SubmitTranscode(ctx context.Context, tenantID int64, videoID s
 		}
 	}
 	master := hlsCount > 1
-	taskID := idgen.Hex(16)
+	taskID := opts.requestID
+	if taskID == "" {
+		taskID = idgen.Hex(16)
+	}
 	outputs := make([]map[string]any, 0, len(group.Templates))
 	expected := make([]ExpectedStream, 0, len(group.Templates))
 	for _, t := range group.Templates {
@@ -401,7 +413,7 @@ func (s *Service) SubmitTranscode(ctx context.Context, tenantID int64, videoID s
 	}
 	taskUserData, _ := json.Marshal(map[string]any{"vod": map[string]string{"kind": "transcode", "taskId": taskID, "videoId": videoID}})
 
-	jobID, err := s.mps.ForUser(tenantID).SubmitTranscode(ctx, v.Bucket, v.SourceKey, outputs, st.MPSPipelineID, string(taskUserData))
+	jobID, err := s.mps.ForUser(tenantID).SubmitTranscode(ctx, v.Bucket, v.SourceKey, outputs, st.MPSPipelineID, string(taskUserData), opts.Priority, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -411,11 +423,6 @@ func (s *Service) SubmitTranscode(ctx context.Context, tenantID int64, videoID s
 	}
 	if err := s.store.CreateTranscodeTask(ctx, task); err != nil {
 		return nil, err
-	}
-	if v.Status == StatusNormal {
-		if err := s.store.UpdateVideoStatus(ctx, tenantID, videoID, StatusTranscoding); err != nil {
-			s.logger.Warn("vod: failed to update video status", "video_id", videoID, "error", err)
-		}
 	}
 	return task, nil
 }
@@ -439,10 +446,7 @@ func (s *Service) ApplyMPSJob(ctx context.Context, job mpsJob) error {
 	tenantID := job.UserID
 	switch ud.VOD.Kind {
 	case "mediainfo":
-		if job.State != "Success" || job.MediaInfo == nil {
-			return nil
-		}
-		return s.store.UpdateVideoMediaInfo(ctx, tenantID, ud.VOD.VideoID, job.MediaInfo, job.MediaInfo.DurationSeconds())
+		return s.store.applyProbe(ctx, ud.VOD.VideoID, job)
 	case "transcode":
 		return s.applyTranscodeResult(ctx, tenantID, job, ud)
 	case "snapshot":
@@ -470,9 +474,11 @@ func (s *Service) applyTranscodeResult(ctx context.Context, tenantID int64, job 
 		s.logger.Warn("vod: received result for unknown transcode job", "job_id", job.JobID)
 		return nil
 	}
-	if terminalTask(task.Status) {
+	if task.TenantID != tenantID || job.JobID == "" || task.MPSJobID != job.JobID || (ud.VOD.VideoID != "" && ud.VOD.VideoID != task.VideoID) || terminalTask(task.Status) {
 		return nil
 	}
+	var streams []Stream
+	var totalSeconds float64
 	now := time.Now()
 	videoID := task.VideoID
 	switch job.State {
@@ -481,8 +487,6 @@ func (s *Service) applyTranscodeResult(ctx context.Context, tenantID int64, job 
 		for _, e := range task.Streams {
 			expected[e.Definition] = e
 		}
-		var streams []Stream
-		var totalSeconds float64
 		for i, o := range job.Outputs {
 			if o.State != "Success" {
 				continue
@@ -510,13 +514,7 @@ func (s *Service) applyTranscodeResult(ctx context.Context, tenantID int64, job 
 			task.Status, task.ErrorCode, task.ErrorMessage = TaskFail, "TranscodeFail", "the job succeeded but produced no output"
 			task.FinishedAt = &now
 		} else {
-			if err := s.store.ReplaceStreams(ctx, tenantID, videoID, streams); err != nil {
-				return err
-			}
 			task.Status, task.FinishedAt = TaskSuccess, &now
-			if err := s.store.AddTranscodeSeconds(ctx, tenantID, totalSeconds); err != nil {
-				s.logger.Warn("vod: failed to record transcode usage", "task_id", task.TaskID, "error", err)
-			}
 		}
 	case "Fail", "Canceled":
 		task.Status = TaskFail
@@ -527,35 +525,25 @@ func (s *Service) applyTranscodeResult(ctx context.Context, tenantID int64, job 
 	default:
 		task.Status = TaskProcessing
 	}
-	if err := s.store.UpdateTranscodeTask(ctx, task); err != nil {
-		return err
-	}
+	var raw string
 	if terminalTask(task.Status) {
-		s.settleVideoStatus(ctx, tenantID, videoID)
-	}
-	payload := map[string]any{
-		"VideoId": videoID, "TaskId": task.TaskID, "Status": strings.ToLower(task.Status),
-		"ErrorCode": task.ErrorCode, "ErrorMessage": task.ErrorMessage,
-	}
-	if task.Status == TaskSuccess {
-		streams, err := s.store.ListStreams(ctx, tenantID, videoID, true)
-		if err == nil {
+		payload := map[string]any{"VideoId": videoID, "TaskId": task.TaskID, "Status": strings.ToLower(task.Status), "ErrorCode": task.ErrorCode, "ErrorMessage": task.ErrorMessage, "UserData": task.UserData}
+		if task.Status == TaskSuccess {
 			infos := make([]map[string]any, 0, len(streams))
 			for _, st := range streams {
-				if st.TaskID != task.TaskID {
-					continue
-				}
 				infos = append(infos, map[string]any{
-					"StreamType": "video", "Definition": st.Definition, "Format": st.Format, "Width": st.Width,
-					"Height": st.Height, "Bitrate": st.Bitrate, "Duration": st.Duration, "Size": st.Size,
-					"Encrypt": boolInt(st.Encrypt), "FileURL": s.assetURL(ctx, tenantID, st.ObjectKey),
+					"StreamType": "video", "Definition": st.Definition, "Format": st.Format, "Width": st.Width, "Height": st.Height,
+					"Bitrate": st.Bitrate, "Duration": st.Duration, "Size": st.Size, "Encrypt": boolInt(st.Encrypt), "FileURL": s.assetURL(ctx, tenantID, st.ObjectKey),
 				})
 			}
 			payload["StreamInfos"] = infos
 		}
+		raw, err = s.callbackPayload(ctx, tenantID, EventTranscodeComplete, payload)
+		if err != nil {
+			return err
+		}
 	}
-	s.emit(ctx, tenantID, EventTranscodeComplete, payload)
-	return nil
+	return s.store.applyTranscode(ctx, task, streams, totalSeconds, raw)
 }
 
 func boolInt(b bool) int {
@@ -563,26 +551,6 @@ func boolInt(b bool) int {
 		return 1
 	}
 	return 0
-}
-
-// settleVideoStatus returns a video to Normal once no transcode task is active.
-func (s *Service) settleVideoStatus(ctx context.Context, tenantID int64, videoID string) {
-	tasks, _, err := s.store.ListTranscodeTasks(ctx, tenantID, videoID, 1, 100)
-	if err != nil {
-		return
-	}
-	for _, t := range tasks {
-		if !terminalTask(t.Status) {
-			return
-		}
-	}
-	v, err := s.store.GetVideo(ctx, tenantID, videoID)
-	if err != nil || v.Status != StatusTranscoding {
-		return
-	}
-	if err := s.store.UpdateVideoStatus(ctx, tenantID, videoID, StatusNormal); err != nil {
-		s.logger.Warn("vod: failed to update video status", "video_id", videoID, "error", err)
-	}
 }
 
 // ---------------------------------------------------------------- snapshots
@@ -698,7 +666,7 @@ func (s *Service) SubmitSnapshot(ctx context.Context, tenantID int64, in SubmitS
 		}
 	}
 	userData, _ := json.Marshal(map[string]any{"vod": map[string]string{"kind": "snapshot", "jobId": jobID, "videoId": v.VideoID}})
-	mpsJobID, err := s.mps.ForUser(tenantID).SubmitSnapshot(ctx, v.Bucket, v.SourceKey, cfg, st.MPSPipelineID, string(userData))
+	mpsJobID, err := s.mps.ForUser(tenantID).SubmitSnapshot(ctx, v.Bucket, v.SourceKey, cfg, st.MPSPipelineID, string(userData), jobID)
 	if err != nil {
 		return nil, err
 	}
@@ -728,7 +696,8 @@ func (s *Service) applySnapshotResult(ctx context.Context, tenantID int64, job m
 		s.logger.Warn("vod: received result for unknown snapshot job", "job_id", job.JobID)
 		return nil
 	}
-	if terminalTask(snap.Status) {
+	var cover string
+	if snap.TenantID != tenantID || job.JobID == "" || snap.MPSJobID != job.JobID || (ud.VOD.VideoID != "" && ud.VOD.VideoID != snap.VideoID) || terminalTask(snap.Status) {
 		return nil
 	}
 	var record struct {
@@ -752,9 +721,7 @@ func (s *Service) applySnapshotResult(ctx context.Context, tenantID int64, job m
 			}
 			result["Snapshots"] = list
 			if record.CoverSnapshot {
-				if err := s.store.SetVideoCover(ctx, tenantID, snap.VideoID, job.Snapshots[0].Object); err != nil {
-					s.logger.Warn("vod: failed to set cover", "video_id", snap.VideoID, "error", err)
-				}
+				cover = job.Snapshots[0].Object
 			}
 		}
 		if job.Sprite != nil {
@@ -775,14 +742,15 @@ func (s *Service) applySnapshotResult(ctx context.Context, tenantID int64, job m
 	default:
 		snap.Status = TaskProcessing
 	}
-	if err := s.store.UpdateSnapshotJob(ctx, snap); err != nil {
-		return err
-	}
+	var raw string
 	if terminalTask(snap.Status) {
 		payload["Status"] = strings.ToLower(snap.Status)
-		s.emit(ctx, tenantID, EventSnapshotComplete, payload)
+		raw, err = s.callbackPayload(ctx, tenantID, EventSnapshotComplete, payload)
+		if err != nil {
+			return err
+		}
 	}
-	return nil
+	return s.store.applySnapshot(ctx, snap, cover, raw)
 }
 
 // Reconcile polls MPS for the jobs behind long-running tasks. It is the
@@ -793,6 +761,9 @@ func (s *Service) Reconcile(ctx context.Context) error {
 		return err
 	}
 	byTenant := map[int64][]string{}
+	if err := s.store.activeProbes(ctx, byTenant); err != nil {
+		return err
+	}
 	for _, t := range tasks {
 		byTenant[t.TenantID] = append(byTenant[t.TenantID], t.MPSJobID)
 	}
@@ -810,6 +781,9 @@ func (s *Service) Reconcile(ctx context.Context) error {
 			continue
 		}
 		for _, job := range jobs {
+			if job.UserID != tenantID {
+				continue
+			}
 			if err := s.ApplyMPSJob(ctx, job); err != nil {
 				s.logger.Error("vod: failed to apply reconciled job", "job_id", job.JobID, "error", err)
 			}

@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/grootgordon/OpenVaaS/pkg/httpx"
 	"github.com/grootgordon/OpenVaaS/pkg/idgen"
 )
 
@@ -74,7 +75,7 @@ type Sender struct {
 
 func NewSender(timeout time.Duration) *Sender {
 	return &Sender{
-		HTTP:        &http.Client{Timeout: timeout},
+		HTTP:        &http.Client{Timeout: timeout, CheckRedirect: httpx.NoRedirect},
 		Logger:      slog.Default(),
 		MaxAttempts: 5,
 		Backoff: func(attempt int) time.Duration {
@@ -91,7 +92,7 @@ type HTTPError struct {
 }
 
 func (e *HTTPError) Error() string {
-	return fmt.Sprintf("webhook: callback returned HTTP %d: %s", e.StatusCode, e.Body)
+	return fmt.Sprintf("webhook: callback returned HTTP %d", e.StatusCode)
 }
 
 // Send performs a single delivery attempt.
@@ -99,7 +100,7 @@ func (s *Sender) Send(ctx context.Context, d Delivery) error {
 	ts := strconv.FormatInt(s.now().Unix(), 10)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.URL, bytes.NewReader(d.Payload))
 	if err != nil {
-		return err
+		return fmt.Errorf("webhook: invalid destination")
 	}
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
 	req.Header.Set("User-Agent", "openvaas-webhook/1.0")
@@ -109,7 +110,7 @@ func (s *Sender) Send(ctx context.Context, d Delivery) error {
 	req.Header.Set(HeaderDelivery, idgen.RequestID())
 	resp, err := s.HTTP.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("webhook: callback request failed")
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4<<10))
@@ -140,7 +141,7 @@ func (s *Sender) SendWithRetry(ctx context.Context, d Delivery) (int, error) {
 		}
 		wait := s.Backoff(i)
 		if s.Logger != nil {
-			s.Logger.Warn("webhook delivery failed, retrying", "url", d.URL, "event", d.Event, "attempt", i, "error", err, "retry_in", wait)
+			s.Logger.Warn("webhook delivery failed, retrying", "event", d.Event, "attempt", i, "error", err, "retry_in", wait)
 		}
 		select {
 		case <-ctx.Done():

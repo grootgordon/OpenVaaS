@@ -13,6 +13,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"log/slog"
+	"net/http"
 	"path"
 	"strconv"
 	"strings"
@@ -28,20 +29,23 @@ import (
 
 // Service implements the VOD business logic.
 type Service struct {
-	cfg     Config
-	store   *Store
-	ident   *identity.Store
-	stores  *storage.Registry
-	mps     *MPSClient
-	logger  *slog.Logger
-	metrics *httpx.Metrics
+	cfg      Config
+	store    *Store
+	ident    *identity.Store
+	stores   *storage.Registry
+	mps      *MPSClient
+	logger   *slog.Logger
+	metrics  *httpx.Metrics
+	outbound *http.Transport
 	// provisioned caches the tenants whose one-time provisioning (bucket,
 	// MPS pipeline, default domain, default template group) has completed.
 	provisioned sync.Map
+	// Collapse concurrent first requests from the console per account.
+	provisioning [64]sync.Mutex
 }
 
 func NewService(cfg Config, store *Store, ident *identity.Store, stores *storage.Registry, mps *MPSClient, logger *slog.Logger, metrics *httpx.Metrics) *Service {
-	return &Service{cfg: cfg, store: store, ident: ident, stores: stores, mps: mps, logger: logger, metrics: metrics}
+	return &Service{outbound: httpx.OutboundTransport(cfg.Upload.AllowPrivateURLs), cfg: cfg, store: store, ident: ident, stores: stores, mps: mps, logger: logger, metrics: metrics}
 }
 
 func isNotFoundCode(err error, code string) bool {
@@ -91,6 +95,12 @@ func hashToken(token string) string {
 // Every step is idempotent, so a partially provisioned tenant (for example
 // after an MPS outage) is completed on the next call.
 func (s *Service) Settings(ctx context.Context, tenantID int64) (*TenantSettings, error) {
+	if _, done := s.provisioned.Load(tenantID); done {
+		return s.store.GetSettings(ctx, tenantID)
+	}
+	mu := &s.provisioning[uint64(tenantID)%uint64(len(s.provisioning))]
+	mu.Lock()
+	defer mu.Unlock()
 	if _, done := s.provisioned.Load(tenantID); done {
 		return s.store.GetSettings(ctx, tenantID)
 	}
@@ -153,10 +163,7 @@ func (s *Service) settingsRow(ctx context.Context, tenantID int64) (*TenantSetti
 	} else {
 		st.Bucket = s.cfg.Storage.SharedBucket
 	}
-	if err := s.store.UpsertSettings(ctx, st); err != nil {
-		return nil, err
-	}
-	return st, nil
+	return s.store.createSettings(ctx, st)
 }
 
 func (s *Service) objectStore(st *TenantSettings) (storage.Store, error) {
@@ -175,7 +182,7 @@ func (s *Service) checkStorageQuota(ctx context.Context, st *TenantSettings, add
 	if err != nil {
 		return err
 	}
-	if used+add > st.QuotaStorageBytes {
+	if add > st.QuotaStorageBytes-used {
 		return openapi.NewError("QuotaExceeded.Storage", 403, "storage quota exceeded: %d of %d bytes are used", used, st.QuotaStorageBytes)
 	}
 	return nil
@@ -304,6 +311,8 @@ type UploadTicket struct {
 	ID            string
 	UploadAddress string
 	UploadAuth    string
+	FileSize      int64
+	UploadedParts []UploadedPart
 }
 
 // CreateUploadInput are the parameters of CreateUploadVideo.
@@ -329,10 +338,15 @@ func (s *Service) newSession(ctx context.Context, st *TenantSettings, kind, id, 
 	if err := s.store.CreateUploadSession(ctx, sess); err != nil {
 		return nil, err
 	}
+	return s.uploadTicket(sess, token), nil
+}
+
+func (s *Service) uploadTicket(sess *UploadSession, token string) *UploadTicket {
+	id, kind := sess.ID, sess.Kind
 	addr, _ := json.Marshal(map[string]string{
 		"Endpoint": strings.TrimRight(s.cfg.Server.PublicEndpoint, "/") + "/upload",
-		"Bucket":   st.Bucket,
-		"Object":   objectKey,
+		"Bucket":   sess.Bucket,
+		"Object":   sess.ObjectKey,
 		"Id":       id,
 		"Kind":     kind,
 	})
@@ -344,9 +358,10 @@ func (s *Service) newSession(ctx context.Context, st *TenantSettings, kind, id, 
 	})
 	return &UploadTicket{
 		ID:            id,
+		FileSize:      sess.ExpectedSize,
 		UploadAddress: base64.StdEncoding.EncodeToString(addr),
 		UploadAuth:    base64.StdEncoding.EncodeToString(auth),
-	}, nil
+	}
 }
 
 // CreateUploadVideo registers a video and issues an upload credential.
@@ -354,6 +369,9 @@ func (s *Service) CreateUploadVideo(ctx context.Context, tenantID int64, in Crea
 	ext := extOf(in.FileName)
 	if !videoExts[ext] {
 		return nil, openapi.InvalidParameter("FileName %q has an unsupported extension", in.FileName)
+	}
+	if in.FileSize < 0 {
+		return nil, openapi.InvalidParameter("FileSize must be non-negative")
 	}
 	if in.FileSize > s.cfg.Upload.MaxSize {
 		return nil, openapi.InvalidParameter("FileSize exceeds the maximum upload size of %d bytes", s.cfg.Upload.MaxSize)
@@ -381,7 +399,7 @@ func (s *Service) CreateUploadVideo(ctx context.Context, tenantID int64, in Crea
 	}
 	id := idgen.Hex(16)
 	v := &Video{
-		VideoID: id, TenantID: tenantID, Title: title, Description: in.Description, CategoryID: in.CategoryID,
+		VideoID: id, TenantID: tenantID, Title: title, Description: in.Description, CoverKey: in.CoverURL, CategoryID: in.CategoryID,
 		Tags: parseTags(in.Tags), Status: StatusUploading, Bucket: st.Bucket,
 		SourceKey: fmt.Sprintf("video/%s/source.%s", id, ext), TemplateGroupID: in.TemplateGroupID,
 		WorkflowID: in.WorkflowID, UserData: in.UserData,
@@ -468,6 +486,12 @@ func (s *Service) AuthorizeUpload(ctx context.Context, kind, id, token string) (
 	if hashToken(token) != sess.TokenHash {
 		return nil, openapi.Forbidden("upload token is invalid")
 	}
+	if err := s.ident.ValidateDelegatedUser(ctx, sess.TenantID); err != nil {
+		return nil, err
+	}
+	if sess.Status != "Pending" {
+		return nil, openapi.Conflict("InvalidUpload.Status", "upload is in progress")
+	}
 	return sess, nil
 }
 
@@ -483,15 +507,32 @@ func (s *Service) RefreshUpload(ctx context.Context, tenantID int64, kind, id st
 	if sess.Status == "Completed" {
 		return nil, openapi.Conflict("InvalidUpload.Status", "upload %q is already completed", id)
 	}
-	st, err := s.Settings(ctx, tenantID)
-	if err != nil {
+	if kind == KindVideo {
+		if _, err := s.store.GetVideo(ctx, tenantID, id); err != nil {
+			return nil, err
+		}
+	}
+	// A crashed writer can be recovered once the ticket expires. An old
+	// process may still finish a long storage request, so never re-use its key.
+	if sess.Status == "Writing" && kind == KindVideo {
+		sess.ObjectKey = path.Join("video", id, "source-"+idgen.Hex(12)+path.Ext(sess.ObjectKey))
+	}
+	token, oldHash := idgen.Token(32), sess.TokenHash
+	sess.TokenHash = hashToken(token)
+	sess.ExpiresAt = time.Now().Add(s.cfg.Upload.TokenTTL)
+	if err := s.store.rotateUpload(ctx, sess, oldHash); err != nil {
 		return nil, err
 	}
-	return s.newSession(ctx, st, sess.Kind, sess.ID, sess.ObjectKey, sess.ExpectedSize)
+	ticket := s.uploadTicket(sess, token)
+	ticket.UploadedParts, err = s.store.uploadedParts(ctx, sess)
+	return ticket, err
 }
 
-// CompleteUpload finalizes an upload once the object is in the store.
+// CompleteUpload runs after the gateway has claimed the session and stored the bytes.
 func (s *Service) CompleteUpload(ctx context.Context, sess *UploadSession) error {
+	if err := s.ident.ValidateDelegatedUser(ctx, sess.TenantID); err != nil {
+		return err
+	}
 	st, err := s.Settings(ctx, sess.TenantID)
 	if err != nil {
 		return err
@@ -503,60 +544,29 @@ func (s *Service) CompleteUpload(ctx context.Context, sess *UploadSession) error
 	info, err := store.Head(ctx, sess.Bucket, sess.ObjectKey)
 	if err != nil {
 		if errors.Is(err, storage.ErrNotFound) {
-			return openapi.NotFound("InvalidUpload.ObjectNotFound", "uploaded object %q does not exist", sess.ObjectKey)
+			return openapi.NotFound("InvalidUpload.ObjectNotFound", "uploaded object does not exist")
 		}
 		return openapi.InternalError("failed to verify uploaded object: %v", err)
 	}
-	switch sess.Kind {
-	case KindVideo:
-		v, err := s.store.GetVideo(ctx, sess.TenantID, sess.ID)
-		if err != nil {
-			return err
-		}
-		if v.Status != StatusUploading {
-			return nil // already finalized
-		}
-		v.SourceKey, v.SourceSize, v.SourceETag, v.Status = sess.ObjectKey, info.Size, info.ETag, StatusNormal
-		if err := s.store.UpdateVideo(ctx, v); err != nil {
-			return err
-		}
-		if err := s.store.SetUploadSessionStatus(ctx, sess.ID, "Completed"); err != nil {
-			return err
-		}
-		s.afterVideoUploaded(ctx, st, v)
-	case KindImage:
-		im, err := s.store.GetImage(ctx, sess.TenantID, sess.ID)
-		if err != nil {
-			return err
-		}
-		im.Size = info.Size
-		im.Width, im.Height = imageDimensions(ctx, store, sess.Bucket, sess.ObjectKey)
-		if err := s.store.UpdateImage(ctx, im); err != nil {
-			return err
-		}
-		if err := s.store.SetUploadSessionStatus(ctx, sess.ID, "Completed"); err != nil {
-			return err
-		}
-		s.emit(ctx, sess.TenantID, EventImageUploadComplete, map[string]any{
-			"ImageId": im.ImageID, "Title": im.Title, "Size": im.Size, "Format": im.Format,
-		})
-	case KindAttached:
-		f, err := s.store.GetAttachedFile(ctx, sess.TenantID, sess.ID)
-		if err != nil {
-			return err
-		}
-		f.Size, f.Status = info.Size, StatusNormal
-		if err := s.store.UpdateAttachedFile(ctx, f); err != nil {
-			return err
-		}
-		if err := s.store.SetUploadSessionStatus(ctx, sess.ID, "Completed"); err != nil {
-			return err
-		}
-		s.emit(ctx, sess.TenantID, EventFileUploadComplete, map[string]any{
-			"FileId": f.FileID, "VideoId": f.VideoID, "FileName": f.FileName, "Size": f.Size,
-		})
-	default:
-		return openapi.InternalError("unknown upload kind %q", sess.Kind)
+	if info.Size <= 0 || (sess.ExpectedSize > 0 && sess.ExpectedSize != info.Size) {
+		return openapi.InvalidParameter("uploaded length does not match FileSize or is empty")
+	}
+	if info.Size > s.cfg.Upload.MaxSize {
+		return openapi.NewError("EntityTooLarge", 413, "upload exceeds the maximum size")
+	}
+	var width, height int
+	if sess.Kind == KindImage {
+		width, height = imageDimensions(ctx, store, sess.Bucket, sess.ObjectKey)
+	}
+	effects, err := s.prepareUpload(ctx, sess, info.Size)
+	if err != nil {
+		return err
+	}
+	if err := s.store.finishUpload(ctx, sess, info.Size, info.ETag, width, height, st.QuotaStorageBytes, effects); err != nil {
+		return err
+	}
+	if sess.Kind == KindVideo {
+		s.afterVideoUploaded(ctx, sess.ID)
 	}
 	return nil
 }
@@ -575,28 +585,12 @@ func imageDimensions(ctx context.Context, store storage.Store, bucket, key strin
 	return cfg.Width, cfg.Height
 }
 
-// afterVideoUploaded triggers media probing, optional transcoding and the
-// upload callback.
-func (s *Service) afterVideoUploaded(ctx context.Context, st *TenantSettings, v *Video) {
-	userData, _ := json.Marshal(map[string]any{"vod": map[string]string{"kind": "mediainfo", "videoId": v.VideoID}})
-	if _, err := s.mps.ForUser(v.TenantID).SubmitMediaInfo(ctx, v.Bucket, v.SourceKey, st.MPSPipelineID, string(userData)); err != nil {
-		s.logger.Warn("vod: failed to submit media info job", "video_id", v.VideoID, "error", err)
-	}
-	s.emit(ctx, v.TenantID, EventUploadComplete, map[string]any{
-		"VideoId": v.VideoID, "Title": v.Title, "Size": v.SourceSize, "Status": v.Status,
-	})
-	if v.TemplateGroupID != 0 {
-		if _, err := s.SubmitTranscode(ctx, v.TenantID, v.VideoID, v.TemplateGroupID, TranscodeOptions{}); err != nil {
-			s.logger.Warn("vod: automatic transcode failed", "video_id", v.VideoID, "error", err)
-			now := time.Now()
-			task := &TranscodeTask{
-				TaskID: idgen.Hex(16), VideoID: v.VideoID, TenantID: v.TenantID, TemplateGroupID: v.TemplateGroupID,
-				Status: TaskFail, ErrorCode: openapi.AsError(err).Code, ErrorMessage: err.Error(), FinishedAt: &now,
-			}
-			if e := s.store.CreateTranscodeTask(ctx, task); e != nil {
-				s.logger.Error("vod: failed to record failed transcode task", "video_id", v.VideoID, "error", e)
-			}
-		}
+// Try the first submission immediately. A worker recovers any unfinished request.
+func (s *Service) afterVideoUploaded(ctx context.Context, id string) {
+	follow, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Minute)
+	defer cancel()
+	if err := s.dispatchIngest(follow, id); err != nil {
+		s.logger.Warn("vod: post-upload submission deferred", "video_id", id, "code", openapi.AsError(err).Code)
 	}
 }
 
@@ -613,7 +607,7 @@ func (s *Service) ListVideos(ctx context.Context, tenantID int64, f VideoFilter,
 // UpdateVideoInput carries the mutable fields of a video.
 type UpdateVideoInput struct {
 	Title       string
-	Description string
+	Description *string
 	CategoryID  *int64
 	Tags        *string
 	CoverURL    *string
@@ -627,8 +621,8 @@ func (s *Service) UpdateVideo(ctx context.Context, tenantID int64, videoID strin
 	if in.Title != "" {
 		v.Title = in.Title
 	}
-	if in.Description != "" {
-		v.Description = in.Description
+	if in.Description != nil {
+		v.Description = *in.Description
 	}
 	if in.CategoryID != nil {
 		if *in.CategoryID != 0 {
@@ -644,7 +638,7 @@ func (s *Service) UpdateVideo(ctx context.Context, tenantID int64, videoID strin
 	if in.CoverURL != nil {
 		v.CoverKey = *in.CoverURL
 	}
-	if err := s.store.UpdateVideo(ctx, v); err != nil {
+	if err := s.store.updateVideo(ctx, v, in); err != nil {
 		return nil, err
 	}
 	return v, nil
@@ -669,7 +663,7 @@ func (s *Service) DeleteVideo(ctx context.Context, tenantID int64, videoID strin
 	}
 	keys, _ := s.store.ListStreamKeys(ctx, tenantID, videoID)
 	keys = append(keys, v.SourceKey)
-	if v.CoverKey != "" {
+	if strings.HasPrefix(v.CoverKey, "video/"+videoID+"/") {
 		keys = append(keys, v.CoverKey)
 	}
 	for _, k := range keys {
@@ -781,7 +775,7 @@ func (s *Service) assetURL(ctx context.Context, tenantID int64, key string) stri
 	if err != nil {
 		return ""
 	}
-	return s.signedURL(ctx, tenantID, d, key, int64(s.cfg.Play.DefaultAuthTimeout.Seconds()))
+	return s.signedURL(tenantID, d, key, int64(s.cfg.Play.DefaultAuthTimeout.Seconds()))
 }
 
 func fmtFloat(f float64) string { return strconv.FormatFloat(f, 'f', -1, 64) }

@@ -250,7 +250,7 @@ func TestPlaylistRewrite(t *testing.T) {
 
 	// The cache holds the origin bytes; the second response is rewritten
 	// again from the cached copy.
-	raw, err := os.ReadFile(filepath.Join(e.s.cfg.Cache.Dir, hashKey("vod.example.com", scope, "")+cacheDataSuffix))
+	raw, err := os.ReadFile(filepath.Join(e.s.cfg.Cache.Dir, e.s.lookupDomain("vod.example.com").cacheKey(scope).key()+cacheDataSuffix))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,5 +410,18 @@ func TestURLHelpers(t *testing.T) {
 	}
 	if auth.verify("/a.ts", ak, "", time.Unix(ts+61, 0)) {
 		t.Error("type c signature should be expired at ts+timeout+1")
+	}
+}
+
+func TestPlaybackScopeAndCacheHeaders(t *testing.T) {
+	d := authDomain("vod.example.com", "a", 60)
+	e := newTestEdge(t, &testOptions{domains: []Domain{d}})
+	e.put("images/cover.jpg", "cover")
+	target := "/images/cover.jpg"
+	r := e.get(d.DomainName, target+"?auth_key="+authKeyFor("a", target, e.now.Unix()))
+	status(t, r, 200)
+	eq(t, r.Header().Get("Cache-Control"), "private, no-store")
+	if withinScope("/images/other.jpg", target) || withinScope("/video/123/source.mp4", "/video/123/hls.m3u8") {
+		t.Fatal("non-HLS object admitted to playlist scope")
 	}
 }

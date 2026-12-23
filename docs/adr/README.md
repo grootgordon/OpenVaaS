@@ -7,6 +7,9 @@
 - [0031 · MPS 与 VOD 的服务边界](0031-mps-vod-boundary.md)
 - [0032 · 签名密钥与账号归属](0032-account-scope.md)
 - [0033 · 本地二进制与容器部署](0033-development-deployment.md)
+- [0034 · 点播上传与异步处理一致性](0034-vod-ingest.md)
+- [0035 · 可发现的公开接口与兼容路由](0035-api-discovery.md)
+- [0036 · 保留已分配的账号 ID](0036-account-lifetime.md)
 
 ## 新建与替代
 

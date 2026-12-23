@@ -5,7 +5,9 @@ API 版本 `2017-03-21`，动作命名与参数风格对齐阿里云 VOD。全�
 
 签名、参数风格、错误格式与 [MPS](API-MPS.md#协议与签名) 完全相同（阿里云 V1 签名）。使用与 MPS 相同的账号 AK/SK 签名，业务请求无需用户 ID。VOD 在服务端完成后续的 MPS 调用。
 
-[四种语言的 SDK](SDK.md) 已提供 [上传、视频查询与播放方法](API-VOD-REFERENCE.md)，其余动作可按本文直接调用。
+[Go、Java、Python 和 TypeScript SDK](SDK.md) 覆盖[全部 VOD 业务动作](API-VOD-REFERENCE.md)和[账号管理](API-Identity-REFERENCE.md)。签名请求可发往 `POST /` 或 `POST /<Action>`。后者要求表单中的 `Action` 与路径一致，签名规范路径仍为 `/`。
+
+无需密钥即可查看当前实例的 `GET /api/actions`、`GET /api/openapi.json` 和 `GET /api/identity.openapi.json`。动作清单只含实际注册的用户动作，`Scope` 指示调用所需的读写权限。无管理员权限时不要传 `TenantId` 或 `UserId`。
 
 - [上传](#上传)
 - [媒资](#媒资)
@@ -29,42 +31,49 @@ API 版本 `2017-03-21`，动作命名与参数风格对齐阿里云 VOD。全�
 
 ```
 1. CreateUploadVideo            → VideoId、UploadAddress、UploadAuth
-2. PUT <Endpoint>/video/<VideoId>?token=<UploadToken>   （文件内容作为请求体）
-3. 上传完成即自动收尾：状态 Normal → 提交 MPS 媒体信息作业 → （可选）自动转码 → 回调 UploadComplete
+2. PUT <Endpoint>/video/<VideoId>，请求头 X-Upload-Token: <UploadToken>，请求体为文件内容
+3. 网关确认大小、配额并保存入库记录，按订阅生成 UploadComplete 事件
+4. 后台通过 MPS 获取媒体信息，并按 TemplateGroupId 选择是否转码
 ```
 
 `UploadAddress` / `UploadAuth` 是 Base64 编码的 JSON：
 
-```json
+```jsonc
 // UploadAddress
 {"Endpoint": "http://127.0.0.1:8080/upload", "Bucket": "ovod-1001", "Object": "video/<id>/source.mp4", "Id": "<id>", "Kind": "video"}
 // UploadAuth
 {"Id": "<id>", "Kind": "video", "UploadToken": "<一次性令牌>", "Expiration": "2026-01-02T09:00:00Z"}
 ```
 
-上传网关：
+每次上传和合并分片均发送 `X-Upload-Token` 请求头。兼容旧客户端的 `token` 查询参数可能出现在访问日志中，新客户端请使用请求头。对成功上传返回的 `Id` 按媒资类型调用查询接口，探测和转码结果异步更新。
 
 | 方式 | 请求 |
 |---|---|
-| 单次上传 | `PUT /upload/{kind}/{id}?token=…`，请求体为文件内容；`Content-MD5` 可选，校验失败返回 400 |
-| 表单上传 | `POST /upload/{kind}/{id}?token=…`，`multipart/form-data`，字段名 `file`（浏览器直接可用） |
-| 分片上传 | `PUT /upload/{kind}/{id}?token=…&part=N&parts=M`，然后 `POST /upload/{kind}/{id}/complete?token=…&parts=M` |
-| 只上传不收尾 | 追加 `complete=false` |
+| 单次上传 | `PUT /upload/{kind}/{id}`，请求体为文件内容。可用 `Content-MD5` 提交文件内容的十六进制摘要，校验失败返回 400 |
+| 表单上传 | `POST /upload/{kind}/{id}`，`multipart/form-data`，文件字段名为 `file` |
+| 分片上传 | `PUT /upload/{kind}/{id}?part=N&parts=M`，其中 `1 ≤ N ≤ M ≤ 10000`。全部成功后发送 `POST /upload/{kind}/{id}/complete?parts=M` |
 
-`kind` 取 `video`、`image`、`attached`。令牌一次性、默认 6 小时有效；对象路径由服务端决定，客户端无法指定。
+`kind` 取 `video`、`image`、`attached`。票据默认有效期 6 小时，完成后失效。服务端分配对象路径。控制台以 16 MiB 为单位拆分较大文件。`FileSize` 传入正数时必须与实际总字节数一致。兼容选项 `complete=false` 仅写入对象，不触发入库，常规直传请省略。
+
+### 中断后续传
+
+1. 用 `GetVideoInfo` 查询原 `VideoId`。已完成的视频请继续处理或播放。对于 `Uploading` 的视频，调用 `RefreshUploadVideo` 轮换凭证。
+2. 如响应包含 `FileSize`，先核对原始文件长度。`UploadedParts` 列出已确认分片的 `PartNumber`、`Size` 和十六进制 `SHA256`。使用与之前相同的切片方式，只跳过长度和摘要都一致的分片。没有清单或无法计算摘要时可以重传所有分片。
+3. 使用新票据补齐缺失或变更的分片，再调用 `/complete?parts=M`。替换同一编号时，服务端在新内容完整写入后才切换引用。票据过期超过 24 小时的待上传分片可能被后台清理。
 
 ### 动作
 
 | 动作 | 参数 | 说明 |
 |---|---|---|
-| `CreateUploadVideo` | `Title`、`FileName`（必填）、`FileSize`、`Description`、`Tags`（逗号分隔）、`CoverURL`、`CategoryId`、`TemplateGroupId`、`WorkflowId`、`UserData` | 指定 `TemplateGroupId` 时上传完成后自动转码 |
-| `RefreshUploadVideo` | `VideoId` | 为未完成的上传重新签发凭证 |
+| `CreateUploadVideo` | `Title`、`FileName`（必填）、`FileSize`、`Description`、`Tags`（逗号分隔）、`CoverURL`、`CategoryId`、`TemplateGroupId`、`WorkflowId`、`UserData` | 传入本账号的 `TemplateGroupId` 触发自动转码，省略时仅探测。`WorkflowId` 为保留字段，不启动 MPS 工作流 |
+| `RefreshUploadVideo` | `VideoId` | 为未完成的上传重新签发凭证，返回已确认分片列表 `UploadedParts`（如有） |
 | `CreateUploadImage` | `Title`、`ImageExt`（或 `FileName`）、`Description`、`Tags`、`CategoryId` | 返回 `ImageId` |
 | `CreateUploadAttachedFile` | `Title`、`FileName`（或 `FileExt`）、`VideoId` | 返回 `FileId` |
 | `UploadMediaByURL` | `UploadURLs.N.{SourceURL, Title, FileName, CategoryId, Tags, Description, CoverURL, TemplateGroupId}`、`TemplateGroupId`、`UserData` | 服务端拉取 URL 入库，返回 `UploadJobIds` |
-| `GetURLUploadInfo` | `UploadJobIds` | 返回每个拉取任务的状态与 `VideoId` |
+| `GetURLUploadInfo` | `UploadJobIds` | 返回每个拉取任务的状态与 `VideoId`。只读密钥看不到源地址查询串 |
+| `ListURLUploadJobs` | `UploadJobId`（可选）、`PageNo`、`PageSize` | 按创建时间倒序分页，列表省略源地址查询串 |
 
-URL 拉取只接受 http/https；默认拒绝解析到回环或私网地址的 URL（`upload.allow_private_urls` 可放开，仅开发环境）。
+URL 拉取只接受 HTTP 和 HTTPS。分服务部署设置 `upload.allow_private_urls: false`，限制回环、私网等地址。一体化本机演示允许联调私网地址，不要直接开放给外部用户。
 未指定 `FileName` 时从 URL 路径推断扩展名。
 
 ---
@@ -161,7 +170,7 @@ HLS AES-128 标准加密（每个视频生成独立密钥，密钥文件随播�
 |---|---|---|
 | `SubmitTranscodeJobs` | `VideoId`、`TemplateGroupId`、`EncryptConfig`（本次作业强制加密）、`WatermarkData.N.WatermarkId`、`UserData`、`Priority` | 返回 `TranscodeTaskList: [{TaskId, VideoId}]` |
 | `GetTranscodeTask` | `TaskId` | `Status`：`submitted` / `processing` / `success` / `fail` / `canceled` |
-| `ListTranscodeTask` | `VideoId`、`PageNo`、`PageSize` | |
+| `ListTranscodeTask` | `VideoId`（可选）、`PageNo`、`PageSize` | |
 
 同一视频重新转码时，相同 `Definition` + `Format` 的旧流会被新流替换。
 
@@ -172,9 +181,9 @@ HLS AES-128 标准加密（每个视频生成独立密钥，密钥文件随播�
 | 动作 | 参数 |
 |---|---|
 | `SubmitSnapshotJob` | `VideoId`、`SnapshotType`（`Normal` / `Sprite`）、`Count`、`Interval`、`CoverSnapshot`、`NormalSnapshotConfig`、`SpriteSnapshotConfig` |
-| `ListSnapshotJob` | `VideoId`、`PageNo`、`PageSize` |
+| `ListSnapshotJob` | `VideoId`（可选）、`PageNo`、`PageSize` |
 
-```json
+```jsonc
 // NormalSnapshotConfig
 {"Count": 3, "Interval": 5, "Time": 1.5, "StartTime": 0, "EndTime": 60, "Width": 640, "Height": 360}
 // SpriteSnapshotConfig
@@ -220,11 +229,14 @@ HLS AES-128 标准加密（每个视频生成独立密钥，密钥文件随播�
 `PlayAuth` 解码后是 `{"VideoMeta":{…},"PlayDomainList":[…],"PlayKey":"<ts>-<rand>-<uid>-<md5>","VideoId":"…"}`，
 用账号播放密钥签名，默认 1 小时、最长 24 小时。播放器无需 AccessKey 即可换取播放信息：
 
-```
-GET /api/playinfo?playauth=<PlayAuth>
+```http
+POST /api/playinfo HTTP/1.1
+Content-Type: application/x-www-form-urlencoded
+
+playauth=<URL 编码后的 PlayAuth>
 ```
 
-内置播放器页：`http://<vod>/play?playauth=<PlayAuth>`（Safari 原生 HLS，其他浏览器用 hls.js）。
+可直接打开内置播放器 `/play#playauth=<URL 编码后的 PlayAuth>`。浏览器读取片段后用 POST 交换播放信息。旧版 GET 查询参数仍可使用。不要记录播放凭证、完整签名地址或把 AK/SK 放进浏览器。Safari 可原生播放 HLS，其他支持 MSE 的浏览器使用随服务分发的 hls.js。
 
 ### URL 鉴权
 
@@ -251,7 +263,9 @@ GET /api/playinfo?playauth=<PlayAuth>
 | 动作 | 参数 |
 |---|---|
 | `SetMessageCallback` | `CallbackURL`、`AuthKey`、`EventTypes` |
-| `GetMessageCallback` | |
+| `GetMessageCallback` | 查询订阅，已设置的签名密钥返回 `******` |
+| `ListVodCallbacks` | `Status`（`Pending`、`Success` 或 `Failed`）、`PageNo`、`PageSize`，仅返回投递记录与错误摘要 |
+| `RetryVodCallback` | `CallbackId`，把一条失败记录重新排队 |
 
 事件类型：`UploadComplete`、`TranscodeComplete`、`SnapshotComplete`、`ImageUploadComplete`、
 `FileUploadComplete`、`URLUploadComplete`。`EventTypes` 为空表示订阅全部。
@@ -262,6 +276,7 @@ VOD 以 `POST` 推送 JSON：
 X-OpenVaaS-Timestamp: 1767322445
 X-OpenVaaS-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "\n" + body))
 X-OpenVaaS-Event: TranscodeComplete
+X-OpenVaaS-Delivery: vod-123
 X-VOD-Timestamp: 1767322445
 X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云兼容写法
 ```
@@ -273,7 +288,9 @@ X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云
                   "Bitrate": 1500000, "Duration": 6, "Size": 1234567, "Encrypt": 0, "FileURL": "http://…"}]}
 ```
 
-投递失败按指数退避重试，超过上限后放弃。`AuthKey` 在查询接口中以 `******` 返回。
+首次启用请设置随机 `AuthKey`。更新时留空保留原密钥，`CallbackURL` 留空关闭投递。用 [SDK](SDK.md) 对原始请求体验签并核对时间戳，以事件体的 `RequestId`（列表中的 `EventId`）做持久化去重，成功接收后返回 2xx。不要用收到请求的时间做去重。
+
+失败后退避重试，默认最多尝试 5 次。超过上限的记录状态为 `Failed`。修复接收端后可调用 `RetryVodCallback`。重投使用当前回调地址和签名密钥，原事件 ID 和 `X-OpenVaaS-Delivery` 保持不变。
 
 ---
 
@@ -293,7 +310,7 @@ X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云
 | `DescribeVodDomainUsageData` | `DomainName`、`StartTime`、`EndTime` |
 
 域名添加后得到 `Cname`（`<域名>.<cname_suffix>`），把域名 CNAME 到该地址（或在本地写入 hosts）即可由边缘节点按 Host 路由。
-`oss` 源站回源到账号的对象桶，`self` 回源到 `OriginAddress`。
+`oss` 源站回源到账号的对象桶，`self` 回源到 `OriginAddress`。本机一体化演示的默认播放地址是 `play-1001.localhost:8082`。生产域名的权属验证、DNS 解析与 TLS 证书由部署方负责。只读密钥查询域名配置时不会返回自定义鉴权密钥。
 
 `Functions` 的格式：
 
@@ -324,7 +341,9 @@ X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云
 
 | 动作 | 参数 | 说明 |
 |---|---|---|
-| `DescribeVodPlayerAccessKey` | | 返回账号播放密钥（URL 鉴权与 PlayAuth 使用） |
+| `GetVodOverview` | 无 | 当前账号视频数、待上传数、进行中作业、启用域名、失败回调、存储和当月 UTC 转码用量及配额，配额为 0 表示不限制 |
+| `DescribeOperationLogs` | `ActionName`、`Status`、`StartTime`、`EndTime`、`PageNo`、`PageSize` | 启用审计时可用，默认保留 30 天。`Status` 取 `Success`、`Fail` 或 `All` |
+| `DescribeVodPlayerAccessKey` | 需要写权限 | 返回账号播放密钥（URL 鉴权与 PlayAuth 使用） |
 | `SetVodPlayerAccessKey` | `AccessKey`（16–128 字符） | 轮换播放密钥 |
 | `DescribeVodUsageData` | `StartTime`、`EndTime` | 按天返回 `StorageBytes`、`TranscodeSeconds`、`CDNTrafficBytes`、`CDNRequests` |
 
@@ -358,7 +377,7 @@ X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云
 
 | 内容 | 路径 |
 |---|---|
-| 源文件 | `video/<videoId>/source.<ext>` |
+| 源文件 | 通常为 `video/<videoId>/source.<ext>`，接管已过期的写入时采用独立文件名，以服务端返回的路径为准 |
 | 单文件转码产物 | `video/<videoId>/<Definition>.<ext>` |
 | 多码率 HLS | 主播放列表 `video/<videoId>/hls.m3u8`；变体 `video/<videoId>/hls_<Definition>/index.m3u8` + `00000.ts`… |
 | 单码率 HLS | `video/<videoId>/<Definition>.m3u8` + `<Definition>-00000.ts`… |

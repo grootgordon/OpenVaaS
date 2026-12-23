@@ -12,6 +12,9 @@ public class GetPlayInfoResponse {
 
     public long Total;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public GetPlayInfoResponse videoBase(VideoBase value) {
         this.VideoBase = value;
         return this;
@@ -24,6 +27,11 @@ public class GetPlayInfoResponse {
 
     public GetPlayInfoResponse total(long value) {
         this.Total = value;
+        return this;
+    }
+
+    public GetPlayInfoResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

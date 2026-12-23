@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"sort"
 	"strings"
 	"time"
 
@@ -25,7 +26,7 @@ func NewStore(d *sql.DB, box *secret.Box) *Store { return &Store{db: d, box: box
 type rowScanner interface{ Scan(dest ...any) error }
 
 func isUnique(err error) bool {
-	return err != nil && strings.Contains(strings.ToLower(err.Error()), "unique")
+	return db.IsUniqueViolation(err)
 }
 
 func jsonString(v any) string {
@@ -77,8 +78,16 @@ func (s *Store) scanSettings(row rowScanner) (*TenantSettings, error) {
 		}
 		return nil, err
 	}
-	t.PlayKey, _ = s.box.Decrypt(playKey)
-	t.CallbackKey, _ = s.box.Decrypt(cbKey)
+	var err error
+	if t.PlayKey, err = s.box.Decrypt(playKey); err != nil {
+		return nil, err
+	}
+	if t.CallbackURL, err = s.box.Decrypt(t.CallbackURL); err != nil {
+		return nil, err
+	}
+	if t.CallbackKey, err = s.box.Decrypt(cbKey); err != nil {
+		return nil, err
+	}
 	t.CallbackEvents = parseJSON(events, []string{})
 	t.CreatedAt, t.UpdatedAt = db.Time(created), db.Time(updated)
 	return &t, nil
@@ -105,37 +114,63 @@ func (s *Store) ListTenantIDs(ctx context.Context) ([]int64, error) {
 	return out, rows.Err()
 }
 
-// UpsertSettings creates or replaces the settings row (secrets are encrypted).
-func (s *Store) UpsertSettings(ctx context.Context, t *TenantSettings) error {
+// createSettings is insert-only. A concurrent first request must never
+// rotate a play key or reset settings written by the winning request.
+func (s *Store) createSettings(ctx context.Context, t *TenantSettings) (*TenantSettings, error) {
 	now := db.Now()
-	playKey, err := s.box.Encrypt(t.PlayKey)
+	key, err := s.box.Encrypt(t.PlayKey)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	cbKey, err := s.box.Encrypt(t.CallbackKey)
-	if err != nil {
-		return err
-	}
-	var existing int
-	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM vod_tenant_settings WHERE tenant_id = ?`, t.TenantID).Scan(&existing); err != nil {
-		return err
-	}
-	if existing == 0 {
-		_, err = s.db.ExecContext(ctx, `INSERT INTO vod_tenant_settings(`+settingsCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			t.TenantID, t.Bucket, t.Store, t.MPSPipelineID, t.QuotaStorageBytes, t.QuotaTranscodeSeconds,
-			playKey, t.CallbackURL, cbKey, jsonString(t.CallbackEvents), now, now)
-	} else {
-		_, err = s.db.ExecContext(ctx, `UPDATE vod_tenant_settings SET bucket = ?, store = ?, mps_pipeline_id = ?,
-			quota_storage_bytes = ?, quota_transcode_seconds = ?, play_key_cipher = ?, callback_url = ?, callback_key_cipher = ?,
-			callback_events = ?, updated_at = ? WHERE tenant_id = ?`,
-			t.Bucket, t.Store, t.MPSPipelineID, t.QuotaStorageBytes, t.QuotaTranscodeSeconds,
-			playKey, t.CallbackURL, cbKey, jsonString(t.CallbackEvents), now, t.TenantID)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO vod_tenant_settings(`+settingsCols+`) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+		t.TenantID, t.Bucket, t.Store, 0, t.QuotaStorageBytes, t.QuotaTranscodeSeconds, key, "", "", "[]", now, now)
+	if isUnique(err) {
+		existing, readErr := s.GetSettings(ctx, t.TenantID)
+		if openapi.IsCode(readErr, "EntityNotExists.User") {
+			return nil, openapi.Conflict("InvalidBucket.Owner", "VOD requires a separate storage bucket for each account")
+		}
+		return existing, readErr
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
 	t.CreatedAt, t.UpdatedAt = db.Time(now), db.Time(now)
-	return nil
+	return t, nil
+}
+
+func (s *Store) setPlayKey(ctx context.Context, tenantID int64, key string) error {
+	encrypted, err := s.box.Encrypt(key)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `UPDATE vod_tenant_settings SET play_key_cipher=?,updated_at=? WHERE tenant_id=?`, encrypted, db.Now(), tenantID)
+	return err
+}
+
+func (s *Store) setCallback(ctx context.Context, tenantID int64, endpoint, key string, events []string) error {
+	query := `UPDATE vod_tenant_settings SET callback_url=?, updated_at=?`
+	if endpoint != "" {
+		encrypted, err := s.box.Encrypt(endpoint)
+		if err != nil {
+			return err
+		}
+		endpoint = encrypted
+	}
+	args := []any{endpoint, db.Now()}
+	if key != "" {
+		encrypted, err := s.box.Encrypt(key)
+		if err != nil {
+			return err
+		}
+		query += ", callback_key_cipher=?"
+		args = append(args, encrypted)
+	}
+	if events != nil {
+		query += ", callback_events=?"
+		args = append(args, jsonString(events))
+	}
+	_, err := s.db.ExecContext(ctx, query+" WHERE tenant_id=?", append(args, tenantID)...)
+	return err
 }
 
 func (s *Store) SetMPSPipeline(ctx context.Context, tenantID, pipelineID int64) error {
@@ -280,8 +315,12 @@ func scanVideo(row rowScanner) (*Video, error) {
 }
 
 func (s *Store) CreateVideo(ctx context.Context, v *Video) error {
+	return insertVideo(ctx, s.db, v)
+}
+
+func insertVideo(ctx context.Context, exec executor, v *Video) error {
 	now := db.Now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO vod_videos(`+videoCols+`, deleted_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+	_, err := exec.ExecContext(ctx, `INSERT INTO vod_videos(`+videoCols+`, deleted_at) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
 		v.VideoID, v.TenantID, v.Title, v.Description, v.CategoryID, jsonString(v.Tags), v.Status, v.CoverKey, v.Duration,
 		"", v.Bucket, v.SourceKey, v.SourceSize, v.SourceETag, v.TemplateGroupID, v.WorkflowID, v.UserData, now, now)
 	if err != nil {
@@ -363,16 +402,32 @@ func (s *Store) ListVideos(ctx context.Context, tenantID int64, f VideoFilter, p
 	return out, total, rows.Err()
 }
 
-func (s *Store) UpdateVideo(ctx context.Context, v *Video) error {
-	mediaInfo := ""
-	if v.MediaInfo != nil {
-		mediaInfo = jsonString(v.MediaInfo)
+func (s *Store) updateVideo(ctx context.Context, v *Video, in UpdateVideoInput) error {
+	// Preserve a cover written by an asynchronous snapshot between the
+	// metadata read and the edit, as well as other unrelated updates.
+	query := "UPDATE vod_videos SET updated_at=?"
+	args := []any{db.Now()}
+	if in.Title != "" {
+		query += ",title=?"
+		args = append(args, v.Title)
 	}
-	res, err := s.db.ExecContext(ctx, `UPDATE vod_videos SET title = ?, description = ?, category_id = ?, tags = ?, status = ?,
-		cover_url = ?, duration = ?, media_info = COALESCE(NULLIF(?, ''), media_info), source_key = ?, source_size = ?, source_etag = ?,
-		updated_at = ? WHERE video_id = ? AND tenant_id = ? AND deleted_at = 0`,
-		v.Title, v.Description, v.CategoryID, jsonString(v.Tags), v.Status, v.CoverKey, v.Duration, mediaInfo,
-		v.SourceKey, v.SourceSize, v.SourceETag, db.Now(), v.VideoID, v.TenantID)
+	if in.Description != nil {
+		query += ",description=?"
+		args = append(args, v.Description)
+	}
+	if in.CategoryID != nil {
+		query += ",category_id=?"
+		args = append(args, v.CategoryID)
+	}
+	if in.Tags != nil {
+		query += ",tags=?"
+		args = append(args, jsonString(v.Tags))
+	}
+	if in.CoverURL != nil {
+		query += ",cover_url=?"
+		args = append(args, v.CoverKey)
+	}
+	res, err := s.db.ExecContext(ctx, query+" WHERE video_id=? AND tenant_id=? AND deleted_at=0", append(args, v.VideoID, v.TenantID)...)
 	if err != nil {
 		return err
 	}
@@ -380,31 +435,6 @@ func (s *Store) UpdateVideo(ctx context.Context, v *Video) error {
 		return notFound("InvalidVideo.NotFound", "video %q does not exist", v.VideoID)
 	}
 	return nil
-}
-
-// UpdateVideoStatus changes only the status.
-func (s *Store) UpdateVideoStatus(ctx context.Context, tenantID int64, videoID, status string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE vod_videos SET status = ?, updated_at = ? WHERE video_id = ? AND tenant_id = ? AND deleted_at = 0`,
-		status, db.Now(), videoID, tenantID)
-	return err
-}
-
-// UpdateVideoMediaInfo stores probe results.
-func (s *Store) UpdateVideoMediaInfo(ctx context.Context, tenantID int64, videoID string, mi *ffmpeg.MediaInfo, duration float64) error {
-	info := ""
-	if mi != nil {
-		info = jsonString(mi)
-	}
-	_, err := s.db.ExecContext(ctx, `UPDATE vod_videos SET media_info = COALESCE(NULLIF(?, ''), media_info),
-		duration = CASE WHEN ? > 0 THEN ? ELSE duration END, updated_at = ? WHERE video_id = ? AND tenant_id = ?`,
-		info, duration, duration, db.Now(), videoID, tenantID)
-	return err
-}
-
-func (s *Store) SetVideoCover(ctx context.Context, tenantID int64, videoID, coverKey string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE vod_videos SET cover_url = ?, updated_at = ? WHERE video_id = ? AND tenant_id = ?`,
-		coverKey, db.Now(), videoID, tenantID)
-	return err
 }
 
 func (s *Store) SoftDeleteVideo(ctx context.Context, tenantID int64, videoID string) error {
@@ -439,30 +469,26 @@ func scanStream(row rowScanner) (Stream, error) {
 	return st, nil
 }
 
-// ReplaceStreams stores the renditions of a finished task, replacing earlier
-// renditions with the same definition and format.
-func (s *Store) ReplaceStreams(ctx context.Context, tenantID int64, videoID string, streams []Stream) error {
+func replaceStreams(ctx context.Context, tx *sql.Tx, tenantID int64, videoID string, streams []Stream) error {
 	now := db.Now()
-	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		for _, st := range streams {
-			if _, err := tx.ExecContext(ctx, `DELETE FROM vod_streams WHERE video_id = ? AND tenant_id = ? AND definition = ? AND format = ?`,
-				videoID, tenantID, st.Definition, st.Format); err != nil {
-				return err
-			}
+	for _, st := range streams {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM vod_streams WHERE video_id = ? AND tenant_id = ? AND definition = ? AND format = ?`,
+			videoID, tenantID, st.Definition, st.Format); err != nil {
+			return err
 		}
-		for _, st := range streams {
-			enc := 0
-			if st.Encrypt {
-				enc = 1
-			}
-			if _, err := tx.ExecContext(ctx, `INSERT INTO vod_streams(`+streamCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				st.ID, st.VideoID, st.TenantID, st.TaskID, st.JobID, st.Definition, st.Format, st.Codec, st.Width, st.Height,
-				st.FPS, st.Bitrate, st.Duration, st.Size, st.ObjectKey, st.MasterKey, enc, st.Status, now, now); err != nil {
-				return err
-			}
+	}
+	for _, st := range streams {
+		enc := 0
+		if st.Encrypt {
+			enc = 1
 		}
-		return nil
-	})
+		if _, err := tx.ExecContext(ctx, `INSERT INTO vod_streams(`+streamCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			st.ID, st.VideoID, st.TenantID, st.TaskID, st.JobID, st.Definition, st.Format, st.Codec, st.Width, st.Height,
+			st.FPS, st.Bitrate, st.Duration, st.Size, st.ObjectKey, st.MasterKey, enc, st.Status, now, now); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) ListStreams(ctx context.Context, tenantID int64, videoID string, onlySuccess bool) ([]Stream, error) {
@@ -514,14 +540,22 @@ func (s *Store) DeleteStreams(ctx context.Context, tenantID int64, videoID strin
 
 // StorageBytes returns the total stored bytes of a tenant (sources, streams, images).
 func (s *Store) StorageBytes(ctx context.Context, tenantID int64) (int64, error) {
-	var total sql.NullFloat64
-	err := s.db.QueryRowContext(ctx, `SELECT
-		(SELECT COALESCE(SUM(source_size), 0) FROM vod_videos WHERE tenant_id = ? AND deleted_at = 0) +
+	return storageBytes(ctx, s.db, tenantID)
+}
+
+type queryRower interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+func storageBytes(ctx context.Context, q queryRower, tenantID int64) (int64, error) {
+	var total sql.NullInt64
+	err := q.QueryRowContext(ctx, `SELECT
+        (SELECT COALESCE(SUM(source_size), 0) FROM vod_videos WHERE tenant_id = ? AND deleted_at = 0) +
 		(SELECT COALESCE(SUM(size), 0) FROM vod_streams WHERE tenant_id = ?) +
 		(SELECT COALESCE(SUM(size), 0) FROM vod_images WHERE tenant_id = ? AND deleted_at = 0) +
 		(SELECT COALESCE(SUM(size), 0) FROM vod_attached_files WHERE tenant_id = ?)`,
 		tenantID, tenantID, tenantID, tenantID).Scan(&total)
-	return int64(total.Float64), err
+	return total.Int64, err
 }
 
 // ---------------------------------------------------------------- images
@@ -599,9 +633,8 @@ func (s *Store) ListImages(ctx context.Context, tenantID, categoryID int64, page
 }
 
 func (s *Store) UpdateImage(ctx context.Context, im *Image) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE vod_images SET title = ?, description = ?, category_id = ?, tags = ?, size = ?,
-		width = ?, height = ?, format = ?, updated_at = ? WHERE image_id = ? AND tenant_id = ? AND deleted_at = 0`,
-		im.Title, im.Description, im.CategoryID, jsonString(im.Tags), im.Size, im.Width, im.Height, im.Format, db.Now(),
+	res, err := s.db.ExecContext(ctx, `UPDATE vod_images SET title = ?, description = ?, category_id = ?, tags = ?, updated_at = ? WHERE image_id = ? AND tenant_id = ? AND deleted_at = 0`,
+		im.Title, im.Description, im.CategoryID, jsonString(im.Tags), db.Now(),
 		im.ImageID, im.TenantID)
 	if err != nil {
 		return err
@@ -695,8 +728,8 @@ func (s *Store) ListAttachedFiles(ctx context.Context, tenantID int64, videoID s
 }
 
 func (s *Store) UpdateAttachedFile(ctx context.Context, f *AttachedFile) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE vod_attached_files SET title = ?, video_id = ?, size = ?, status = ?, updated_at = ?
-		WHERE file_id = ? AND tenant_id = ?`, f.Title, f.VideoID, f.Size, f.Status, db.Now(), f.FileID, f.TenantID)
+	res, err := s.db.ExecContext(ctx, `UPDATE vod_attached_files SET title = ?, video_id = ?, updated_at = ?
+		WHERE file_id = ? AND tenant_id = ?`, f.Title, f.VideoID, db.Now(), f.FileID, f.TenantID)
 	if err != nil {
 		return err
 	}
@@ -747,9 +780,110 @@ func (s *Store) GetUploadSession(ctx context.Context, id string) (*UploadSession
 	return &u, nil
 }
 
-func (s *Store) SetUploadSessionStatus(ctx context.Context, id, status string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE vod_upload_sessions SET status = ?, updated_at = ? WHERE id = ?`, status, db.Now(), id)
+// Rotate only the current pending ticket. Concurrent refreshes and finalizers
+// cannot revive a completed session or silently replace a newer credential.
+func (s *Store) rotateUpload(ctx context.Context, u *UploadSession, oldHash string) error {
+	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		if err := checkUploadChange(tx.ExecContext(ctx, `UPDATE vod_upload_sessions SET token_hash=?,object_key=?,expires_at=?,updated_at=?,status='Pending'
+        WHERE id=? AND tenant_id=? AND token_hash=? AND status=? AND (status='Pending' OR (status='Writing' AND expires_at<=?))`,
+			u.TokenHash, u.ObjectKey, u.ExpiresAt.UnixMilli(), db.Now(), u.ID, u.TenantID, oldHash, u.Status, db.Now())); err != nil {
+			return err
+		}
+		if u.Status == "Writing" {
+			return checkUploadChange(tx.ExecContext(ctx, `UPDATE vod_videos SET source_key=?,updated_at=? WHERE tenant_id=? AND video_id=? AND deleted_at=0 AND status='Uploading'`,
+				u.ObjectKey, db.Now(), u.TenantID, u.ID))
+		}
+		return nil
+	})
+}
+
+// Confirm that the finalizer still owns the target before deleting it. The
+// conditional write also resolves a concurrent COMMIT with an ambiguous result.
+func (s *Store) canDiscardUpload(ctx context.Context, u *UploadSession) bool {
+	res, err := s.db.ExecContext(ctx, `UPDATE vod_upload_sessions SET updated_at=updated_at+1 WHERE tenant_id=? AND id=? AND token_hash=? AND status='Writing' AND object_key=?`,
+		u.TenantID, u.ID, u.TokenHash, u.ObjectKey)
+	if err != nil {
+		return false
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 1 {
+		return true
+	}
+	current, err := s.GetUploadSession(ctx, u.ID)
+	return err == nil && current.TenantID == u.TenantID && current.ObjectKey != u.ObjectKey
+}
+
+func checkUploadChange(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n != 1 {
+		return openapi.Conflict("InvalidUpload.Status", "the upload is no longer pending")
+	}
 	return err
+}
+
+func (s *Store) claimUpload(ctx context.Context, u *UploadSession) error {
+	return checkUploadChange(s.db.ExecContext(ctx, `UPDATE vod_upload_sessions SET status='Writing', updated_at=?
+        WHERE id=? AND tenant_id=? AND status='Pending' AND token_hash=? AND expires_at>?`, db.Now(), u.ID, u.TenantID, u.TokenHash, db.Now()))
+}
+
+func (s *Store) releaseUpload(ctx context.Context, u *UploadSession) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE vod_upload_sessions SET status='Pending', updated_at=?
+        WHERE id=? AND tenant_id=? AND status='Writing' AND token_hash=?`, db.Now(), u.ID, u.TenantID, u.TokenHash)
+	return err
+}
+
+// Serialize accounting across direct uploads and pull jobs of the same
+// account before reading the current total in this transaction.
+func checkUploadQuota(ctx context.Context, tx *sql.Tx, tenantID, size, quota int64) error {
+	if quota <= 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE vod_tenant_settings SET updated_at=? WHERE tenant_id=?`, db.Now(), tenantID); err != nil {
+		return err
+	}
+	used, err := storageBytes(ctx, tx, tenantID)
+	if err != nil {
+		return err
+	}
+	if size > quota-used {
+		return openapi.NewError("QuotaExceeded.Storage", 403, "storage quota exceeded")
+	}
+	return nil
+}
+
+// Publish the stored object and consume the ticket in the same transaction.
+// Do not overwrite metadata edited while a large upload was in progress.
+func (s *Store) finishUpload(ctx context.Context, u *UploadSession, size int64, etag string, width, height int, quota int64, effects uploadEffects) error {
+	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		now := db.Now()
+		if err := checkUploadChange(tx.ExecContext(ctx, `UPDATE vod_upload_sessions SET status='Completed',updated_at=?
+            WHERE tenant_id=? AND id=? AND token_hash=? AND status='Writing'`, now, u.TenantID, u.ID, u.TokenHash)); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE vod_upload_parts SET status='Retired' WHERE tenant_id=? AND upload_id=? AND status='Ready'`, u.TenantID, u.ID); err != nil {
+			return err
+		}
+		if err := checkUploadQuota(ctx, tx, u.TenantID, size, quota); err != nil {
+			return err
+		}
+		if err := effects.commit(ctx, tx, u.TenantID, u.ID); err != nil {
+			return err
+		}
+		switch u.Kind {
+		case KindVideo:
+			return checkUploadChange(tx.ExecContext(ctx, `UPDATE vod_videos SET source_size=?,source_etag=?,status=?,updated_at=?
+                WHERE tenant_id=? AND video_id=? AND status=? AND deleted_at=0`, size, etag, StatusNormal, now, u.TenantID, u.ID, StatusUploading))
+		case KindImage:
+			return checkUploadChange(tx.ExecContext(ctx, `UPDATE vod_images SET size=?,width=?,height=?,updated_at=? WHERE tenant_id=? AND image_id=? AND deleted_at=0`,
+				size, width, height, now, u.TenantID, u.ID))
+		case KindAttached:
+			return checkUploadChange(tx.ExecContext(ctx, `UPDATE vod_attached_files SET size=?,status=?,updated_at=? WHERE tenant_id=? AND file_id=? AND status=?`,
+				size, StatusNormal, now, u.TenantID, u.ID, StatusUploading))
+		}
+		return openapi.InvalidParameter("unknown upload kind")
+	})
 }
 
 // ---------------------------------------------------------------- URL upload jobs
@@ -757,7 +891,7 @@ func (s *Store) SetUploadSessionStatus(ctx context.Context, id, status string) e
 const urlJobCols = `job_id, tenant_id, source_url, file_name, video_id, title, category_id, tags, description, cover_url,
 	template_group_id, user_data, status, code, message, created_at, updated_at`
 
-func scanURLJob(row rowScanner) (*URLUploadJob, error) {
+func (s *Store) scanURLJob(row rowScanner) (*URLUploadJob, error) {
 	var j URLUploadJob
 	var tags string
 	var created, updated int64
@@ -768,25 +902,38 @@ func scanURLJob(row rowScanner) (*URLUploadJob, error) {
 		}
 		return nil, err
 	}
+	source, err := s.box.Decrypt(j.SourceURL)
+	if err != nil {
+		return nil, err
+	}
+	j.SourceURL = source
 	j.Tags = parseJSON(tags, []string{})
 	j.CreatedAt, j.UpdatedAt = db.Time(created), db.Time(updated)
 	return &j, nil
 }
 
-func (s *Store) CreateURLUploadJob(ctx context.Context, j *URLUploadJob) error {
-	now := db.Now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO vod_url_upload_jobs(`+urlJobCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		j.JobID, j.TenantID, j.SourceURL, j.FileName, j.VideoID, j.Title, j.CategoryID, jsonString(j.Tags), j.Description, j.CoverURL,
-		j.TemplateGroupID, j.UserData, j.Status, j.Code, j.Message, now, now)
-	if err != nil {
-		return err
-	}
-	j.CreatedAt, j.UpdatedAt = db.Time(now), db.Time(now)
-	return nil
+// A batch is either fully registered or has no public jobs.
+func (s *Store) createURLUploadJobs(ctx context.Context, jobs []*URLUploadJob) error {
+	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		for _, j := range jobs {
+			source, err := s.box.Encrypt(j.SourceURL)
+			if err != nil {
+				return err
+			}
+			now := db.Now()
+			_, err = tx.ExecContext(ctx, `INSERT INTO vod_url_upload_jobs(`+urlJobCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				j.JobID, j.TenantID, source, j.FileName, j.VideoID, j.Title, j.CategoryID, jsonString(j.Tags), j.Description, j.CoverURL,
+				j.TemplateGroupID, j.UserData, j.Status, j.Code, j.Message, now, now)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 func (s *Store) GetURLUploadJob(ctx context.Context, tenantID int64, jobID string) (*URLUploadJob, error) {
-	j, err := scanURLJob(s.db.QueryRowContext(ctx, `SELECT `+urlJobCols+` FROM vod_url_upload_jobs WHERE job_id = ? AND tenant_id = ?`, jobID, tenantID))
+	j, err := s.scanURLJob(s.db.QueryRowContext(ctx, `SELECT `+urlJobCols+` FROM vod_url_upload_jobs WHERE job_id = ? AND tenant_id = ?`, jobID, tenantID))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, notFound("InvalidUploadJobId.NotFound", "upload job %q does not exist", jobID)
@@ -797,14 +944,14 @@ func (s *Store) GetURLUploadJob(ctx context.Context, tenantID int64, jobID strin
 }
 
 func (s *Store) ListPendingURLUploadJobs(ctx context.Context, limit int) ([]URLUploadJob, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+urlJobCols+` FROM vod_url_upload_jobs WHERE status = 'Pending' ORDER BY created_at LIMIT ?`, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+urlJobCols+` FROM vod_url_upload_jobs WHERE status = 'Pending' OR (status='Processing' AND updated_at<?) ORDER BY created_at LIMIT ?`, time.Now().Add(-pullLease).UnixMilli(), limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	var out []URLUploadJob
 	for rows.Next() {
-		j, err := scanURLJob(rows)
+		j, err := s.scanURLJob(rows)
 		if err != nil {
 			return nil, err
 		}
@@ -813,22 +960,54 @@ func (s *Store) ListPendingURLUploadJobs(ctx context.Context, limit int) ([]URLU
 	return out, rows.Err()
 }
 
-// ClaimURLUploadJob marks a pending pull job as processing. It reports
-// false when another worker claimed it first.
-func (s *Store) ClaimURLUploadJob(ctx context.Context, jobID string) (bool, error) {
-	res, err := s.db.ExecContext(ctx, `UPDATE vod_url_upload_jobs SET status = 'Processing', updated_at = ? WHERE job_id = ? AND status = 'Pending'`,
-		db.Now(), jobID)
+const pullLease = 2 * time.Minute
+
+func (s *Store) claimPull(ctx context.Context, j URLUploadJob) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE vod_url_upload_jobs SET status='Processing',claim_id=?,updated_at=?
+        WHERE job_id=? AND tenant_id=? AND (status='Pending' OR (status='Processing' AND updated_at<?))`,
+		j.ClaimID, db.Now(), j.JobID, j.TenantID, time.Now().Add(-pullLease).UnixMilli())
 	if err != nil {
 		return false, err
 	}
-	n, _ := res.RowsAffected()
-	return n == 1, nil
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
-func (s *Store) UpdateURLUploadJob(ctx context.Context, j *URLUploadJob) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE vod_url_upload_jobs SET video_id = ?, status = ?, code = ?, message = ?, updated_at = ? WHERE job_id = ?`,
-		j.VideoID, j.Status, j.Code, j.Message, db.Now(), j.JobID)
-	return err
+func (s *Store) renewPull(ctx context.Context, j URLUploadJob) bool {
+	res, err := s.db.ExecContext(ctx, `UPDATE vod_url_upload_jobs SET updated_at=? WHERE job_id=? AND tenant_id=? AND claim_id=? AND status='Processing'`, db.Now(), j.JobID, j.TenantID, j.ClaimID)
+	if err != nil {
+		return false
+	}
+	n, _ := res.RowsAffected()
+	return n == 1
+}
+
+// Commit the result, optional video and delivery atomically. A previous worker
+// whose lease expired cannot publish over the new owner's result.
+func (s *Store) finishPull(ctx context.Context, j URLUploadJob, v *Video, quota int64, callback string, effects uploadEffects) error {
+	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE vod_url_upload_jobs SET video_id=?,status=?,code=?,message=?,claim_id='',updated_at=?
+            WHERE job_id=? AND tenant_id=? AND status='Processing' AND claim_id=?`,
+			j.VideoID, j.Status, j.Code, j.Message, db.Now(), j.JobID, j.TenantID, j.ClaimID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return openapi.Conflict("InvalidUpload.Status", "URL pull claim expired")
+		}
+		if v != nil {
+			if err = checkUploadQuota(ctx, tx, j.TenantID, v.SourceSize, quota); err != nil {
+				return err
+			}
+			if err = insertVideo(ctx, tx, v); err != nil {
+				return err
+			}
+			if err = effects.commit(ctx, tx, j.TenantID, v.VideoID); err != nil {
+				return err
+			}
+		}
+		return enqueue(ctx, tx, j.TenantID, EventURLUploadComplete, callback)
+	})
 }
 
 // ---------------------------------------------------------------- template groups & watermarks
@@ -1070,10 +1249,27 @@ func scanTask(row rowScanner) (*TranscodeTask, error) {
 }
 
 func (s *Store) CreateTranscodeTask(ctx context.Context, t *TranscodeTask) error {
+	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		if err := insertTranscode(ctx, tx, t); err != nil {
+			return err
+		}
+		if terminalTask(t.Status) {
+			return nil
+		}
+		_, err := tx.ExecContext(ctx, `UPDATE vod_videos SET status=?,updated_at=? WHERE tenant_id=? AND video_id=? AND status=? AND deleted_at=0`, StatusTranscoding, db.Now(), t.TenantID, t.VideoID, StatusNormal)
+		return err
+	})
+}
+
+func insertTranscode(ctx context.Context, tx *sql.Tx, t *TranscodeTask) error {
+	var finished int64
+	if t.FinishedAt != nil {
+		finished = t.FinishedAt.UnixMilli()
+	}
 	now := db.Now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO vod_transcode_tasks(`+taskCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+	_, err := tx.ExecContext(ctx, `INSERT INTO vod_transcode_tasks(`+taskCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.TaskID, t.VideoID, t.TenantID, t.TemplateGroupID, t.MPSJobID, t.Status, jsonString(t.Streams), t.ErrorCode,
-		t.ErrorMessage, t.UserData, now, now)
+		t.ErrorMessage, t.UserData, now, now, finished)
 	if err != nil {
 		return err
 	}
@@ -1152,15 +1348,40 @@ func (s *Store) ListActiveTranscodeTasks(ctx context.Context, minAge time.Durati
 	return out, rows.Err()
 }
 
-func (s *Store) UpdateTranscodeTask(ctx context.Context, t *TranscodeTask) error {
-	finished := int64(0)
-	if t.FinishedAt != nil {
-		finished = t.FinishedAt.UnixMilli()
-	}
-	_, err := s.db.ExecContext(ctx, `UPDATE vod_transcode_tasks SET status = ?, error_code = ?, error_message = ?, streams = ?,
-		finished_at = ?, updated_at = ? WHERE task_id = ?`,
-		t.Status, t.ErrorCode, t.ErrorMessage, jsonString(t.Streams), finished, db.Now(), t.TaskID)
-	return err
+// Apply transcode output, usage and notification once, even when the callback
+// races a reconciliation pass on another API replica.
+func (s *Store) applyTranscode(ctx context.Context, t *TranscodeTask, streams []Stream, seconds float64, payload string) error {
+	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		now := db.Now()
+		var finished int64
+		if t.FinishedAt != nil {
+			finished = t.FinishedAt.UnixMilli()
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE vod_transcode_tasks SET status=?, error_code=?, error_message=?, finished_at=?, updated_at=?
+            WHERE tenant_id=? AND task_id=? AND mps_job_id=? AND status IN ('Submitted','Processing')`,
+			t.Status, t.ErrorCode, t.ErrorMessage, finished, now, t.TenantID, t.TaskID, t.MPSJobID)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil || n == 0 || !terminalTask(t.Status) {
+			return err
+		}
+		if len(streams) > 0 {
+			if err := replaceStreams(ctx, tx, t.TenantID, t.VideoID, streams); err != nil {
+				return err
+			}
+			if err := upsertUsageTx(ctx, tx, t.TenantID, today(), usageDelta{Transcode: &seconds}); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE vod_videos SET status=?,updated_at=? WHERE tenant_id=? AND video_id=? AND status=? AND deleted_at=0
+            AND NOT EXISTS (SELECT 1 FROM vod_transcode_tasks WHERE tenant_id=? AND video_id=? AND status IN ('Submitted','Processing'))`,
+			StatusNormal, now, t.TenantID, t.VideoID, StatusTranscoding, t.TenantID, t.VideoID); err != nil {
+			return err
+		}
+		return enqueue(ctx, tx, t.TenantID, EventTranscodeComplete, payload)
+	})
 }
 
 // ---------------------------------------------------------------- snapshot jobs
@@ -1263,10 +1484,25 @@ func (s *Store) ListActiveSnapshotJobs(ctx context.Context, minAge time.Duration
 	return out, rows.Err()
 }
 
-func (s *Store) UpdateSnapshotJob(ctx context.Context, j *SnapshotJob) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE vod_snapshot_jobs SET status = ?, result = ?, error_message = ?, updated_at = ? WHERE job_id = ?`,
-		j.Status, j.Result, j.ErrorMessage, db.Now(), j.JobID)
-	return err
+func (s *Store) applySnapshot(ctx context.Context, j *SnapshotJob, cover, payload string) error {
+	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE vod_snapshot_jobs SET status=?, result=?, error_message=?, updated_at=?
+            WHERE job_id=? AND tenant_id=? AND mps_job_id=? AND status IN ('Submitted','Processing')`,
+			j.Status, j.Result, j.ErrorMessage, db.Now(), j.JobID, j.TenantID, j.MPSJobID)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil || n == 0 || !terminalTask(j.Status) {
+			return err
+		}
+		if cover != "" {
+			if _, err := tx.ExecContext(ctx, `UPDATE vod_videos SET cover_url=?,updated_at=? WHERE tenant_id=? AND video_id=? AND deleted_at=0`, cover, db.Now(), j.TenantID, j.VideoID); err != nil {
+				return err
+			}
+		}
+		return enqueue(ctx, tx, j.TenantID, EventSnapshotComplete, payload)
+	})
 }
 
 // ---------------------------------------------------------------- domains
@@ -1287,14 +1523,22 @@ func scanDomain(row rowScanner) (*Domain, error) {
 	return &d, nil
 }
 
-func (s *Store) CreateDomain(ctx context.Context, d *Domain) error {
+// Create the domain and its authentication rules in the same transaction.
+// An edge sync must never see a partially configured playback domain.
+func (s *Store) createDomain(ctx context.Context, d *Domain, defaults map[string]string) error {
 	now := db.Now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO vod_domains(`+domainCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		d.DomainName, d.TenantID, d.CNAME, d.Status, d.SourceType, d.OriginAddress, d.Description, now, now)
-	if err != nil {
+	err := db.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO vod_domains(`+domainCols+`) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			d.DomainName, d.TenantID, d.CNAME, d.Status, d.SourceType, d.OriginAddress, d.Description, now, now)
 		if isUnique(err) {
 			return openapi.Conflict("EntityAlreadyExists.Domain", "domain %q is already added", d.DomainName)
 		}
+		if err != nil {
+			return err
+		}
+		return s.writeDomainConfigs(ctx, tx, d.DomainName, defaults)
+	})
+	if err != nil {
 		return err
 	}
 	d.CreatedAt, d.UpdatedAt = db.Time(now), db.Time(now)
@@ -1397,39 +1641,68 @@ func (s *Store) DeleteDomain(ctx context.Context, tenantID int64, name string) e
 		if n, _ := res.RowsAffected(); n == 0 {
 			return notFound("InvalidDomainName.NotFound", "domain %q does not exist", name)
 		}
-		_, err = tx.ExecContext(ctx, `DELETE FROM vod_domain_configs WHERE domain_name = ?`, name)
-		return err
+		for _, query := range []string{
+			`DELETE FROM vod_domain_configs WHERE domain_name=?`,
+			`DELETE FROM vod_domain_usage WHERE domain_name=?`,
+			`DELETE FROM vod_edge_tasks WHERE domain_name=?`,
+			`UPDATE vod_refresh_tasks SET status='Failed' WHERE domain_name=? AND status='Pending'`,
+		} {
+			if _, err = tx.ExecContext(ctx, query, name); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 
 // ---------------------------------------------------------------- domain configs
 
-func (s *Store) SetDomainConfig(ctx context.Context, domainName, function, config string) error {
-	now := db.Now()
+func (s *Store) writeDomainConfigs(ctx context.Context, tx *sql.Tx, domain string, changes map[string]string) error {
+	for name, value := range changes {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM vod_domain_configs WHERE domain_name=? AND function_name=?`, domain, name); err != nil {
+			return err
+		}
+		if value == "" {
+			continue
+		}
+		if name == FnURLAuth {
+			encrypted, err := s.box.Encrypt(value)
+			if err != nil {
+				return err
+			}
+			value = encrypted
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO vod_domain_configs(domain_name,function_name,config,updated_at) VALUES(?,?,?,?)`, domain, name, value, db.Now()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) setDomainConfigs(ctx context.Context, tenantID int64, domains []string, changes map[string]string) error {
+	names := append([]string(nil), domains...)
+	sort.Strings(names)
 	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM vod_domain_configs WHERE domain_name = ? AND function_name = ?`,
-			domainName, function).Scan(&n); err != nil {
-			return err
+		for _, name := range names {
+			res, err := tx.ExecContext(ctx, `UPDATE vod_domains SET updated_at=? WHERE domain_name=? AND tenant_id=?`, db.Now(), name, tenantID)
+			if err != nil {
+				return err
+			}
+			if n, _ := res.RowsAffected(); n != 1 {
+				return notFound("InvalidDomainName.NotFound", "domain %q does not exist", name)
+			}
+			if err = s.writeDomainConfigs(ctx, tx, name, changes); err != nil {
+				return err
+			}
 		}
-		if n == 0 {
-			_, err := tx.ExecContext(ctx, `INSERT INTO vod_domain_configs(domain_name, function_name, config, updated_at) VALUES(?, ?, ?, ?)`,
-				domainName, function, config, now)
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `UPDATE vod_domain_configs SET config = ?, updated_at = ? WHERE domain_name = ? AND function_name = ?`,
-			config, now, domainName, function)
-		return err
+		return nil
 	})
 }
 
-func (s *Store) DeleteDomainConfig(ctx context.Context, domainName, function string) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM vod_domain_configs WHERE domain_name = ? AND function_name = ?`, domainName, function)
-	return err
-}
-
-func (s *Store) ListDomainConfigs(ctx context.Context, domainName string) ([]DomainConfig, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT domain_name, function_name, config, updated_at FROM vod_domain_configs WHERE domain_name = ? ORDER BY function_name`, domainName)
+func (s *Store) ListDomainConfigs(ctx context.Context, tenantID int64, domainName string) ([]DomainConfig, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT c.domain_name,c.function_name,c.config,c.updated_at FROM vod_domain_configs c
+       JOIN vod_domains d ON d.domain_name=c.domain_name
+       WHERE c.domain_name=? AND d.tenant_id=? ORDER BY c.function_name`, domainName, tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -1441,6 +1714,12 @@ func (s *Store) ListDomainConfigs(ctx context.Context, domainName string) ([]Dom
 		if err := rows.Scan(&c.DomainName, &c.FunctionName, &c.Config, &updated); err != nil {
 			return nil, err
 		}
+		if c.FunctionName == FnURLAuth {
+			c.Config, err = s.box.Decrypt(c.Config)
+			if err != nil {
+				return nil, err
+			}
+		}
 		c.UpdatedAt = db.Time(updated)
 		out = append(out, c)
 	}
@@ -1451,13 +1730,18 @@ func (s *Store) ListDomainConfigs(ctx context.Context, domainName string) ([]Dom
 
 func (s *Store) CreateRefreshTask(ctx context.Context, t *RefreshTask) error {
 	now := db.Now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO vod_refresh_tasks(task_id, tenant_id, task_type, domain_name, object_path, status, created_at, updated_at)
-		VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, t.TaskID, t.TenantID, t.TaskType, t.DomainName, t.ObjectPath, t.Status, now, now)
-	if err != nil {
+	err := db.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO vod_refresh_tasks(task_id, tenant_id, task_type, domain_name, object_path, status, created_at, updated_at)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?)`, t.TaskID, t.TenantID, t.TaskType, t.DomainName, t.ObjectPath, t.Status, now, now)
+		if err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO vod_edge_tasks(refresh_task_id, task_type, domain_name, object_path, acked, created_at)
+            VALUES(?, ?, ?, ?, 0, ?)`, t.TaskID, t.TaskType, t.DomainName, t.ObjectPath, now)
 		return err
-	}
+	})
 	t.CreatedAt, t.UpdatedAt = db.Time(now), db.Time(now)
-	return nil
+	return err
 }
 
 func (s *Store) ListRefreshTasks(ctx context.Context, tenantID int64, taskTypes []string, pageNo, pageSize int) ([]RefreshTask, int64, error) {
@@ -1494,19 +1778,11 @@ func (s *Store) ListRefreshTasks(ctx context.Context, tenantID int64, taskTypes 
 	return out, total, rows.Err()
 }
 
-func (s *Store) CreateEdgeTask(ctx context.Context, t *EdgeTask) error {
-	res, err := s.db.ExecContext(ctx, `INSERT INTO vod_edge_tasks(refresh_task_id, task_type, domain_name, object_path, acked, created_at)
-		VALUES(?, ?, ?, ?, 0, ?)`, t.RefreshTaskID, t.Type, t.DomainName, t.ObjectPath, db.Now())
-	if err != nil {
-		return err
-	}
-	t.ID, _ = res.LastInsertId()
-	return nil
-}
-
 func (s *Store) ListPendingEdgeTasks(ctx context.Context, since int64, limit int) ([]EdgeTask, int64, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, refresh_task_id, task_type, domain_name, object_path FROM vod_edge_tasks
-		WHERE id > ? AND acked = 0 ORDER BY id LIMIT ?`, since, limit)
+	rows, err := s.db.QueryContext(ctx, `SELECT e.id,e.refresh_task_id,e.task_type,e.domain_name,e.object_path,r.tenant_id FROM vod_edge_tasks e
+        JOIN vod_refresh_tasks r ON r.task_id=e.refresh_task_id
+        JOIN vod_domains d ON d.domain_name=e.domain_name AND d.tenant_id=r.tenant_id
+        WHERE e.id > ? AND e.acked=0 ORDER BY e.id LIMIT ?`, since, limit)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1515,7 +1791,7 @@ func (s *Store) ListPendingEdgeTasks(ctx context.Context, since int64, limit int
 	var maxID int64
 	for rows.Next() {
 		var t EdgeTask
-		if err := rows.Scan(&t.ID, &t.RefreshTaskID, &t.Type, &t.DomainName, &t.ObjectPath); err != nil {
+		if err := rows.Scan(&t.ID, &t.RefreshTaskID, &t.Type, &t.DomainName, &t.ObjectPath, &t.TenantID); err != nil {
 			return nil, 0, err
 		}
 		if t.ID > maxID {
@@ -1543,27 +1819,24 @@ func (s *Store) AckEdgeTasks(ctx context.Context, ids []int64) error {
 
 // SetDomainUsage stores absolute hourly counters reported by an edge node.
 func (s *Store) SetDomainUsage(ctx context.Context, u DomainUsage) error {
-	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		var n int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(1) FROM vod_domain_usage WHERE domain_name = ? AND hour_ts = ?`,
-			u.DomainName, u.HourTs).Scan(&n); err != nil {
-			return err
-		}
-		if n == 0 {
-			_, err := tx.ExecContext(ctx, `INSERT INTO vod_domain_usage(domain_name, hour_ts, traffic_bytes, hit_bytes, requests) VALUES(?, ?, ?, ?, ?)`,
-				u.DomainName, u.HourTs, u.TrafficBytes, u.HitBytes, u.Requests)
-			return err
-		}
-		_, err := tx.ExecContext(ctx, `UPDATE vod_domain_usage SET traffic_bytes = ?, hit_bytes = ?, requests = ? WHERE domain_name = ? AND hour_ts = ?`,
-			u.TrafficBytes, u.HitBytes, u.Requests, u.DomainName, u.HourTs)
-		return err
-	})
+	// Reports from older edges do not carry an account ID. New edges
+	// always include it so delayed counters cannot follow a reassigned host.
+	query := `INSERT INTO vod_domain_usage(domain_name,hour_ts,traffic_bytes,hit_bytes,requests)
+        SELECT domain_name,?,?,?,? FROM vod_domains WHERE domain_name=? AND (?=0 OR tenant_id=?) `
+	if db.DriverOf(s.db) == db.DriverMySQL {
+		query += `ON DUPLICATE KEY UPDATE traffic_bytes=VALUES(traffic_bytes),hit_bytes=VALUES(hit_bytes),requests=VALUES(requests)`
+	} else {
+		query += `ON CONFLICT(domain_name,hour_ts) DO UPDATE SET traffic_bytes=excluded.traffic_bytes,hit_bytes=excluded.hit_bytes,requests=excluded.requests`
+	}
+	_, err := s.db.ExecContext(ctx, query, u.HourTs, u.TrafficBytes, u.HitBytes, u.Requests, u.DomainName, u.TenantID, u.TenantID)
+	return err
 }
 
-func (s *Store) ListDomainUsage(ctx context.Context, domainName string, start, end time.Time) ([]DomainUsage, error) {
+func (s *Store) ListDomainUsage(ctx context.Context, tenantID int64, domainName string, start, end time.Time) ([]DomainUsage, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT domain_name, hour_ts, traffic_bytes, hit_bytes, requests FROM vod_domain_usage
-		WHERE domain_name = ? AND hour_ts >= ? AND hour_ts <= ? ORDER BY hour_ts`,
-		domainName, start.Unix(), end.Unix())
+		WHERE domain_name=? AND hour_ts >= ? AND hour_ts <= ?
+        AND EXISTS(SELECT 1 FROM vod_domains WHERE domain_name=? AND tenant_id=?) ORDER BY hour_ts`,
+		domainName, start.Unix(), end.Unix(), domainName, tenantID)
 	if err != nil {
 		return nil, err
 	}
@@ -1590,47 +1863,33 @@ type usageDelta struct {
 	CDNRequests *int64
 }
 
-// upsertUsage applies a delta to a daily usage record without relying on
-// vendor specific upsert syntax.
 func (s *Store) upsertUsage(ctx context.Context, tenantID int64, date string, d usageDelta) error {
 	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
-		var storage, cdnTraffic, cdnRequests int64
-		var transcode float64
-		err := tx.QueryRowContext(ctx, `SELECT storage_bytes, transcode_seconds, cdn_traffic_bytes, cdn_requests
-			FROM vod_usage_daily WHERE tenant_id = ? AND date = ?`, tenantID, date).
-			Scan(&storage, &transcode, &cdnTraffic, &cdnRequests)
-		exists := true
-		if err != nil {
-			if !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			exists = false
-		}
-		if d.Storage != nil {
-			storage = *d.Storage
-		}
-		if d.Transcode != nil {
-			transcode += *d.Transcode
-		}
-		if d.CDNTraffic != nil {
-			cdnTraffic = *d.CDNTraffic
-		}
-		if d.CDNRequests != nil {
-			cdnRequests = *d.CDNRequests
-		}
-		if !exists {
-			_, err = tx.ExecContext(ctx, `INSERT INTO vod_usage_daily(tenant_id, date, storage_bytes, transcode_seconds, cdn_traffic_bytes, cdn_requests)
-				VALUES(?, ?, ?, ?, ?, ?)`, tenantID, date, storage, transcode, cdnTraffic, cdnRequests)
-			return err
-		}
-		_, err = tx.ExecContext(ctx, `UPDATE vod_usage_daily SET storage_bytes = ?, transcode_seconds = ?, cdn_traffic_bytes = ?, cdn_requests = ?
-			WHERE tenant_id = ? AND date = ?`, storage, transcode, cdnTraffic, cdnRequests, tenantID, date)
-		return err
+		return upsertUsageTx(ctx, tx, tenantID, date, d)
 	})
 }
 
-func (s *Store) AddTranscodeSeconds(ctx context.Context, tenantID int64, seconds float64) error {
-	return s.upsertUsage(ctx, tenantID, today(), usageDelta{Transcode: &seconds})
+// Change only the requested counters. Never overwrite another worker's increment
+// with a value read before its commit.
+func upsertUsageTx(ctx context.Context, tx *sql.Tx, tenantID int64, date string, d usageDelta) error {
+	update := func() (int64, error) {
+		res, err := tx.ExecContext(ctx, `UPDATE vod_usage_daily SET storage_bytes=COALESCE(?,storage_bytes),
+            transcode_seconds=transcode_seconds+COALESCE(?,0),cdn_traffic_bytes=COALESCE(?,cdn_traffic_bytes),cdn_requests=COALESCE(?,cdn_requests)
+            WHERE tenant_id=? AND date=?`, d.Storage, d.Transcode, d.CDNTraffic, d.CDNRequests, tenantID, date)
+		if err != nil {
+			return 0, err
+		}
+		return res.RowsAffected()
+	}
+	if n, err := update(); err != nil || n != 0 {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO vod_usage_daily(tenant_id,date,storage_bytes,transcode_seconds,cdn_traffic_bytes,cdn_requests)
+        VALUES(?,?,COALESCE(?,0),COALESCE(?,0),COALESCE(?,0),COALESCE(?,0))`, tenantID, date, d.Storage, d.Transcode, d.CDNTraffic, d.CDNRequests)
+	if db.IsUniqueViolation(err) {
+		_, err = update()
+	}
+	return err
 }
 
 func (s *Store) SetStorageBytes(ctx context.Context, tenantID int64, bytes int64) error {
@@ -1707,9 +1966,16 @@ func (s *Store) RollUpCDNUsage(ctx context.Context) error {
 
 // ---------------------------------------------------------------- callbacks
 
-func (s *Store) EnqueueCallback(ctx context.Context, tenantID int64, eventType, payload string) error {
+type executor interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}
+
+func enqueue(ctx context.Context, exec executor, tenantID int64, eventType, payload string) error {
+	if payload == "" {
+		return nil
+	}
 	now := db.Now()
-	_, err := s.db.ExecContext(ctx, `INSERT INTO vod_callbacks(tenant_id, event_type, payload, status, attempts, next_retry_at, last_error, created_at, updated_at)
+	_, err := exec.ExecContext(ctx, `INSERT INTO vod_callbacks(tenant_id, event_type, payload, status, attempts, next_retry_at, last_error, created_at, updated_at)
 		VALUES(?, ?, ?, 'Pending', 0, ?, '', ?, ?)`, tenantID, eventType, payload, now, now, now)
 	return err
 }
@@ -1732,6 +1998,18 @@ func (s *Store) DueCallbacks(ctx context.Context, limit int) ([]Callback, error)
 		out = append(out, c)
 	}
 	return out, rows.Err()
+}
+
+// Advance the next-attempt timestamp atomically before sending. A crash
+// automatically releases this delivery after the HTTP timeout.
+func (s *Store) claimCallback(ctx context.Context, c Callback, timeout time.Duration) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `UPDATE vod_callbacks SET next_retry_at=? WHERE id=? AND attempts=? AND next_retry_at=? AND status='Pending'`,
+		time.Now().Add(timeout+time.Minute).UnixMilli(), c.ID, c.Attempts, c.NextRetryAt)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 func (s *Store) MarkCallback(ctx context.Context, id int64, status string, attempts int, nextRetry int64, lastErr string) error {

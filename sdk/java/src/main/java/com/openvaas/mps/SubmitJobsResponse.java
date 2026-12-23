@@ -8,8 +8,16 @@ import java.util.List;
 public class SubmitJobsResponse {
     public java.util.List<Job> JobList;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public SubmitJobsResponse jobList(java.util.List<Job> value) {
         this.JobList = value;
+        return this;
+    }
+
+    public SubmitJobsResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

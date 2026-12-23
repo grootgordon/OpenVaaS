@@ -12,6 +12,7 @@ import (
 
 // UsageRecord is one per-domain per-hour counter bucket.
 type UsageRecord struct {
+	TenantID     int64  `json:"TenantId,omitempty"`
 	DomainName   string `json:"DomainName"`
 	HourTs       int64  `json:"HourTs"`
 	TrafficBytes int64  `json:"TrafficBytes"`
@@ -41,21 +42,21 @@ func newUsageTracker(path string) *usageTracker {
 	return u
 }
 
-func usageKey(domain string, hour int64) string {
-	return domain + "\x00" + strconv.FormatInt(hour, 10)
+func usageKey(tenantID int64, domain string, hour int64) string {
+	return strconv.FormatInt(tenantID, 10) + "\x00" + domain + "\x00" + strconv.FormatInt(hour, 10)
 }
 
-func (u *usageTracker) add(domain string, now time.Time, traffic, hit int64) {
+func (u *usageTracker) add(tenantID int64, domain string, now time.Time, traffic, hit int64) {
 	if domain == "" {
 		return
 	}
 	hour := now.UTC().Truncate(time.Hour).Unix()
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	key := usageKey(domain, hour)
+	key := usageKey(tenantID, domain, hour)
 	b, ok := u.buckets[key]
 	if !ok {
-		b = &usageBucket{rec: UsageRecord{DomainName: domain, HourTs: hour}}
+		b = &usageBucket{rec: UsageRecord{TenantID: tenantID, DomainName: domain, HourTs: hour}}
 		u.buckets[key] = b
 	}
 	b.rec.Requests++
@@ -90,7 +91,7 @@ func (u *usageTracker) markReported(recs []UsageRecord) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	for _, r := range recs {
-		b, ok := u.buckets[usageKey(r.DomainName, r.HourTs)]
+		b, ok := u.buckets[usageKey(r.TenantID, r.DomainName, r.HourTs)]
 		if !ok {
 			continue
 		}
@@ -114,7 +115,7 @@ func (u *usageTracker) load() {
 		if r.DomainName == "" {
 			continue
 		}
-		u.buckets[usageKey(r.DomainName, r.HourTs)] = &usageBucket{rec: r, dirty: true}
+		u.buckets[usageKey(r.TenantID, r.DomainName, r.HourTs)] = &usageBucket{rec: r, dirty: true}
 	}
 }
 

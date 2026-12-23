@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class DeleteBucketResponse {
     public String Bucket;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public DeleteBucketResponse bucket(String value) {
         this.Bucket = value;
+        return this;
+    }
+
+    public DeleteBucketResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

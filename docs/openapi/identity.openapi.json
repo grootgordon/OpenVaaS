@@ -75,7 +75,7 @@
     }
   },
   "info": {
-    "description": "Generated from the Go contract types by `go run ./cmd/openvaas-apidoc -write`. Do not edit by hand.",
+    "description": "POST a V1-signed form to / or /{Action}. Both routes use / in the string to sign. Keep the Action field in the form and send Signature only once. Generated from Go contract types by openvaas-apidoc.",
     "title": "Identity OpenAPI",
     "version": "2015-05-01"
   },
@@ -95,6 +95,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "CreateAccessKey"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -110,7 +113,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -130,6 +133,7 @@
                     "type": "string"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -154,7 +158,7 @@
                 "schema": {
                   "properties": {
                     "AccessKey": {
-                      "description": "AccessKey is the created key. Its secret is only returned here. Sent as flattened form fields (AccessKey.Field) or as a JSON string.",
+                      "description": "AccessKey is the created key. Its secret is only returned here.",
                       "properties": {
                         "AccessKeyId": {
                           "type": "string"
@@ -204,6 +208,7 @@
                     }
                   },
                   "required": [
+                    "RequestId",
                     "AccessKey"
                   ],
                   "type": "object"
@@ -234,6 +239,8 @@
         ],
         "x-openvaas-action": "CreateAccessKey",
         "x-openvaas-auth": "user",
+        "x-openvaas-scope": "write",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     },
@@ -251,6 +258,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "DeleteAccessKey"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -258,7 +268,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -282,6 +292,7 @@
                     "type": "string"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -311,6 +322,9 @@
                       "type": "string"
                     }
                   },
+                  "required": [
+                    "RequestId"
+                  ],
                   "type": "object"
                 }
               }
@@ -339,6 +353,8 @@
         ],
         "x-openvaas-action": "DeleteAccessKey",
         "x-openvaas-auth": "user",
+        "x-openvaas-scope": "write",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     },
@@ -356,6 +372,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "ListAccessKeys"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -363,7 +382,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -383,6 +402,7 @@
                     "type": "string"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -407,7 +427,7 @@
                 "schema": {
                   "properties": {
                     "AccessKeys": {
-                      "description": "AccessKeys are the keys of the user. Sent as flattened form fields (AccessKeys.1.Field) or as a JSON string.",
+                      "description": "AccessKeys are the keys of the user.",
                       "items": {
                         "$ref": "#/components/schemas/AccessKeyDTO"
                       },
@@ -418,6 +438,9 @@
                       "type": "string"
                     }
                   },
+                  "required": [
+                    "RequestId"
+                  ],
                   "type": "object"
                 }
               }
@@ -446,6 +469,8 @@
         ],
         "x-openvaas-action": "ListAccessKeys",
         "x-openvaas-auth": "user",
+        "x-openvaas-scope": "read",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     },
@@ -463,6 +488,9 @@
                   },
                   "Action": {
                     "description": "The action name.",
+                    "enum": [
+                      "UpdateAccessKey"
+                    ],
                     "type": "string"
                   },
                   "Format": {
@@ -470,7 +498,7 @@
                     "type": "string"
                   },
                   "Signature": {
-                    "description": "The V1 signature of the request.",
+                    "description": "V1 signature over the form parameters using the canonical path /, including when calling /{Action}.",
                     "type": "string"
                   },
                   "SignatureMethod": {
@@ -498,6 +526,7 @@
                     "type": "string"
                   },
                   "Version": {
+                    "default": "2015-05-01",
                     "description": "The API version.",
                     "type": "string"
                   }
@@ -528,6 +557,9 @@
                       "type": "string"
                     }
                   },
+                  "required": [
+                    "RequestId"
+                  ],
                   "type": "object"
                 }
               }
@@ -556,6 +588,8 @@
         ],
         "x-openvaas-action": "UpdateAccessKey",
         "x-openvaas-auth": "user",
+        "x-openvaas-scope": "write",
+        "x-openvaas-signing-path": "/",
         "x-openvaas-version": "2015-05-01"
       }
     }

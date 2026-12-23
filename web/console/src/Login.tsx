@@ -1,16 +1,12 @@
 import { useState } from 'react'
 import { Alert, Button, Form, Input, Popover } from 'antd'
 import { ArrowRightOutlined, KeyOutlined, LockOutlined, QuestionCircleOutlined } from '@ant-design/icons'
-import { post, type Session } from './api'
+import { isVod, service, post, type Session } from './api'
 
 export function Brand() {
   return (
     <div className="brand">
-      <svg width="34" height="34" viewBox="0 0 36 36" aria-hidden>
-        <path fill="#4784ff" d="M3 8Q3 0 10 4L26 13 18 18 3 27Z" />
-        <path fill="#52d9fa" d="M10 4 31 16Q35 18 31 21L23 26 15 21 23 18 10 11Z" />
-        <path fill="#3754eb" d="M3 13 15 21 23 26 10 33Q3 36 3 28Z" />
-      </svg>
+      <img src="/console/openvaas.svg" width="34" height="34" alt="" />
       OpenVaaS
     </div>
   )
@@ -122,17 +118,19 @@ export default function Login({ onLogin }: { onLogin: (session: Session) => void
         <Brand />
         <div className="art">
           <Frames />
-          <h1>媒体处理服务</h1>
-          <p>管理转码、截图与媒体工作流</p>
+          <h1>{isVod ? '视频点播服务' : '媒体处理服务'}</h1>
+          <p>{isVod ? '从视频上传、转码到安全播放' : '管理转码、截图与媒体工作流'}</p>
         </div>
-        <div className="hero-foot">OPENVAAS　 /　 MEDIA PROCESSING SERVICE</div>
+        <div className="hero-foot">
+          OPENVAAS　 /　 {isVod ? 'VIDEO ON DEMAND' : 'MEDIA PROCESSING SERVICE'}
+        </div>
       </section>
       <section className="signin">
         <Form layout="vertical" onFinish={login} requiredMark={false} size="large">
           <div className="mobile">
             <Brand />
           </div>
-          <div className="eyebrow">MPS CONSOLE</div>
+          <div className="eyebrow">{service} CONSOLE</div>
           <h1>登录控制台</h1>
           <p>请使用 OpenVaaS 访问密钥登录</p>
           <Form.Item

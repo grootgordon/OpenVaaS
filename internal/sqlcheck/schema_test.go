@@ -60,7 +60,7 @@ var (
 	reAlterTable  = regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.*)$`)
 	reDropTable   = regexp.MustCompile(`(?is)^DROP\s+TABLE\s+(?:IF\s+EXISTS\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*$`)
 	reRenameTable = regexp.MustCompile(`(?is)^ALTER\s+TABLE\s+([A-Za-z_][A-Za-z0-9_]*)\s+RENAME\s+TO\s+([A-Za-z_][A-Za-z0-9_]*)\s*$`)
-	reInsertSel   = regexp.MustCompile(`(?is)^INSERT\s+INTO\s+[A-Za-z_][A-Za-z0-9_]*\s*\(.*\)\s*SELECT\b`)
+	reInsertSel   = regexp.MustCompile(`(?is)^INSERT\s+(?:(?:OR\s+)?IGNORE\s+)?INTO\s+[A-Za-z_][A-Za-z0-9_]*\s*\(.*\)\s*SELECT\b`)
 )
 
 // textTypes are the types MySQL cannot index without a prefix length and
@@ -117,12 +117,15 @@ func parseSchema(t *testing.T, name, body string) *schema {
 			s.Order = append(s.Order, tbl.Name)
 		case reCreateIndex.MatchString(stmt):
 			m := reCreateIndex.FindStringSubmatch(stmt)
-			if m[1] != "" {
-				t.Fatalf("%s: UNIQUE INDEX is not used by the schema: %s", name, stmt)
+			ix := index{Name: strings.ToLower(m[2]), Table: strings.ToLower(m[3]), Columns: keyColumns("(" + m[4] + ")")}
+			tbl, ok := s.Tables[ix.Table]
+			if !ok {
+				t.Fatalf("%s: CREATE INDEX on unknown table %s", name, ix.Table)
 			}
-			s.Indexes = append(s.Indexes, index{
-				Name: strings.ToLower(m[2]), Table: strings.ToLower(m[3]), Columns: keyColumns("(" + m[4] + ")"),
-			})
+			if m[1] != "" {
+				tbl.Unique = append(tbl.Unique, ix.Columns)
+			}
+			s.Indexes = append(s.Indexes, ix)
 		case reRenameTable.MatchString(stmt):
 			m := reRenameTable.FindStringSubmatch(stmt)
 			from, to := strings.ToLower(m[1]), strings.ToLower(m[2])
@@ -157,6 +160,19 @@ func parseSchema(t *testing.T, name, body string) *schema {
 				switch {
 				case strings.HasPrefix(up, "ADD COLUMN "):
 					tbl.Columns = append(tbl.Columns, parseColumn(t, name, tbl.Name, strings.TrimSpace(item[len("ADD COLUMN "):])))
+				case strings.HasPrefix(up, "MODIFY COLUMN "):
+					c := parseColumn(t, name, tbl.Name, strings.TrimSpace(item[len("MODIFY COLUMN "):]))
+					found := false
+					for i, old := range tbl.Columns {
+						if old.Name == c.Name {
+							tbl.Columns[i] = c
+							found = true
+							break
+						}
+					}
+					if !found {
+						t.Fatalf("%s: %s: MODIFY COLUMN on unknown column %s", name, tbl.Name, c.Name)
+					}
 				case strings.HasPrefix(up, "ADD PRIMARY KEY"):
 					tbl.PK = keyColumns(item)
 				case strings.HasPrefix(up, "DROP PRIMARY KEY"):
@@ -184,7 +200,7 @@ func parseSchema(t *testing.T, name, body string) *schema {
 			}
 			s.Indexes = kept
 		case reInsertSel.MatchString(stmt):
-			// Copying rows into a rebuilt table; no schema change.
+			// Copying rows or backfilling a new table does not change its schema.
 		default:
 			t.Fatalf("%s: unsupported statement: %s", name, stmt)
 		}

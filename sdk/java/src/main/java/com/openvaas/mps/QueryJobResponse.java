@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class QueryJobResponse {
     public Job Job;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public QueryJobResponse job(Job value) {
         this.Job = value;
+        return this;
+    }
+
+    public QueryJobResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

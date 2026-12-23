@@ -1,28 +1,53 @@
-# OpenVaaS 媒体处理控制台
+# OpenVaaS 控制台
 
-控制台由 MPS API 进程提供，入口为 [http://127.0.0.1:8090/console/](http://127.0.0.1:8090/console/)。一体化启动和独立部署使用同一份前端。仅运行 worker 的进程不提供控制台。VOD 继续使用原有页面。
+一体化运行时，打开 [VOD 控制台](http://127.0.0.1:8080/console/) 管理点播，打开 [MPS 控制台](http://127.0.0.1:8090/console/) 独立处理媒体。两个服务复用前端、会话网关和账号接口。只承担计算任务的 Worker 不提供控制台。
 
 ## 登录与权限
 
-- 使用普通用户的 AK/SK 登录即可管理该用户的任务、管道、模板、工作流、存储桶、通知和密钥。只读密钥只能进行查询，服务账号无法登录。
-- 管理员可在平台管理中创建用户、启停普通用户、切换资源所属用户、查询全部任务、查看存储端点白名单。白名单由服务配置 `storage.endpoint_allowlist` 维护。操作审计入口仅在启用了审计接口时显示。
-- 登录时通过同源 POST 校验密钥。浏览器使用 HttpOnly、SameSite=Strict 的会话 Cookie。后端按原密钥重新校验账号、密钥状态和权限，签名后经现有 OpenAPI 网关执行请求。退出登录会注销服务端会话。
-- 会话保存在 API 进程内，8 小时后失效，重启后需要重新登录。多副本部署时请让同一会话的请求到达同一实例。生产入口使用 HTTPS，并保留 Host 和 Origin。请勿将本地演示凭证用于生产。
+- 演示环境使用[快速开始](../../README.md#快速开始)中的普通账号。仅在本机演示时，可用 `openvaas-root` 与 `openvaas-root-secret` 验证管理员流程。对外部署必须替换默认密钥。
+- 普通用户使用 AK/SK 登录后管理本账号的资源。`readonly` 密钥只能查询，不能创建密钥、上传、重投或导出播放签名密钥。服务账号不能登录。
+- 管理员进入「用户管理」，在已启用的普通用户所在行点「管理资源」。页面上方显示当前账号，点击「切换用户」退出该账号的管理视图。MPS 另提供全局任务和存储端点白名单。启用审计后可查看操作日志。
+- 登录使用同源 POST。浏览器只持有分服务的 HttpOnly、SameSite=Strict 会话 Cookie。服务端保存密钥摘要，每次请求重新校验账号、密钥和权限，再通过签名 OpenAPI 执行。退出时注销服务端会话。
+- 会话位于 API 进程内，8 小时后失效。重启后重新登录，多副本需要会话保持。通过 HTTPS 提供控制台，反向代理保留 Host 和 Origin。不要将临时播放地址、API 响应或凭证粘贴到工单中。
+
+## 点播工作流
+
+![点播概览](../assets/vod-overview.png)
+
+1. 在「概览」检查域名、初始用量和模板。点击「上传视频」，选择 `standard` 模板组并按需勾选首帧封面。大于 16 MiB 的文件自动分片。上传中断后可点击「继续上传」，或从待上传卡片重新选择原始文件。浏览器在 HTTPS 或本机安全上下文中按分片长度和 SHA-256 校验，跳过已确认的相同分片。缺少 Web Crypto 时会重新传输所有分片。
+2. 在「视频管理」切换卡片和列表，按标题、标签、描述、分类或状态过滤。打开视频查看基本信息、转码、截图和源文件。播放预览支持自动码率和单档切换。
+3. 在「处理任务」排查转码、截图与 URL 拉取。拉取时使用允许访问的 HTTP(S) 地址。「事件回调」中可以设置业务接收端，检查失败原因，并对失败事件重投。重投使用当前接收端和原事件 ID。
+4. 在「模板与水印」维护处理参数，在「播放域名」配置回源与鉴权。确认 DNS 已经指向 Edge 后，再检查刷新、预热和用量。「访问密钥」用于签发和轮换，SK 仅在创建时显示一次。
+5. 「接口调试台」调用当前实例的真实接口，可复制 TypeScript 或 Python 示例。复制代码里的敏感字段以占位符表示，应在自己的后端从安全来源读取。操作前确认账号和参数。
+
+[查看视频库](../assets/vod-library.png) · [查看播放详情](../assets/vod-playback.png) · [业务交付清单](VOD-DELIVERY.md)
+
+## 媒体处理工作流
+
+选择已登记的存储桶和已存在的对象路径，从「提交任务」开始。先尝试媒体信息提取，再选择已有模板与独立的输出路径转码。在「任务管理」查看输出、进度和错误。「管道管理」可配置并发和通知，「工作流」用来编排多步骤处理。参见 [MPS 指南](../api/API-MPS.md) 和[实机概览](../assets/mps-overview.png)。
 
 ## 前端开发
 
-采用 React、TypeScript、Ant Design 6 和 Vite。已构建的 [内嵌资源](../../web/console/static) 随 Go 二进制发布。仅运行服务无需安装 Node.js。
+前端使用 React、TypeScript、Ant Design 6 和 Vite。[内嵌资源](../../web/console/static)随 Go 二进制交付，播放器使用随包提供的 hls.js 或浏览器原生 HLS。运行服务无需安装 Node.js。
 
-从仓库根目录启动 MPS 后，在另一个终端使用 Node.js 24 运行以下命令。
+在仓库根目录启动 `make run`。另一个终端使用 Node.js 24 运行以下命令。
 
 ```sh
 cd web/console
 npm ci
-npm run dev
+OPENVAAS_CONSOLE_SERVICE=VOD npm run dev
 ```
 
-开发服务器将 `/console/api/` 代理到本机 8090 端口。参数表单来自 `docs/contract/`，响应类型来自生成的 TypeScript SDK。工作流拓扑和复杂媒体配置可用 JSON 编辑。调试台直接操作当前账号的资源，提供 TypeScript 和 Python 调用示例。
+MPS 调试直接执行 `npm run dev`。开发代理分别使用 `OPENVAAS_VOD_ENDPOINT` 和 `OPENVAAS_MPS_ENDPOINT`。请求表单来自 `docs/contract/`，响应类型来自 TypeScript SDK。接口变更后在根目录运行 `make gen`，更新前端或嵌入契约后执行 `make console` 和 `make build`。
 
-更改 Go 接口后在仓库根目录执行 `make gen`。更改前端或其依赖的契约后执行 `make console`，将更新的静态文件与源码一起提交。重新运行 `make build` 即可嵌入新界面。
+安装 Chrome 后，在 `web/console` 下使用隔离测试账号设置 `OPENVAAS_ACCESS_KEY_ID` 和 `OPENVAAS_ACCESS_KEY_SECRET`。按需设置两个服务端点。
 
-在已安装 Chrome 的环境中设置 `OPENVAAS_MPS_ENDPOINT`、`OPENVAAS_ACCESS_KEY_ID` 和 `OPENVAAS_ACCESS_KEY_SECRET`，使用普通用户密钥执行 `npm run smoke`，可验证登录、各资源页、移动布局和退出登录。该命令在 `web/console` 目录下运行。
+```sh
+npm run smoke
+npm run smoke:vod
+OPENVAAS_SMOKE_VIDEO=/absolute/path/to/movie.mp4 npm run smoke:vod
+# HTTPS 或本机回环地址，使用超过 16 MiB 的视频，主动中断第二片并检查续传
+OPENVAAS_SMOKE_VIDEO=/absolute/path/to/large.mp4 OPENVAAS_SMOKE_RESUME=1 npm run smoke:vod
+```
+
+前两条检查登录、资源页、移动布局和退出。第三条会上传本地视频、自动转码、验证 HLS 播放并清理本次创建的视频，需完整权限和默认模板组。

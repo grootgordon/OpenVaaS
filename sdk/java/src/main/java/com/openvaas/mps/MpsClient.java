@@ -85,6 +85,11 @@ public class MpsClient extends OpenVaaSClient {
         return call("DeleteWatermarkTemplate", request, DeleteWatermarkTemplateResponse.class);
     }
 
+    /** Queries the operation logs: time, user, access key, action, source IP, request id, status, error code, duration and a summary of the parameters (credentials are masked). */
+    public DescribeOperationLogsResponse describeOperationLogs(DescribeOperationLogsRequest request) throws ApiException {
+        return call("DescribeOperationLogs", request, DescribeOperationLogsResponse.class);
+    }
+
     /** Disables a bucket: jobs can no longer reference it. */
     public DisableBucketResponse disableBucket(DisableBucketRequest request) throws ApiException {
         return call("DisableBucket", request, DisableBucketResponse.class);

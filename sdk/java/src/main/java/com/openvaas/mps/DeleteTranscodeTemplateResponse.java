@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class DeleteTranscodeTemplateResponse {
     public String TranscodeTemplateId;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public DeleteTranscodeTemplateResponse transcodeTemplateId(String value) {
         this.TranscodeTemplateId = value;
+        return this;
+    }
+
+    public DeleteTranscodeTemplateResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

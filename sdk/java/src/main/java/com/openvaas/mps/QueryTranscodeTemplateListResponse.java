@@ -8,8 +8,16 @@ import java.util.List;
 public class QueryTranscodeTemplateListResponse {
     public java.util.List<TranscodeTemplate> TranscodeTemplateList;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public QueryTranscodeTemplateListResponse transcodeTemplateList(java.util.List<TranscodeTemplate> value) {
         this.TranscodeTemplateList = value;
+        return this;
+    }
+
+    public QueryTranscodeTemplateListResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

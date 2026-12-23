@@ -48,6 +48,13 @@ type cacheKey struct {
 	query  string
 }
 
+// Names may move between accounts or origins. Keep a separate cache
+// namespace even when a previous owner's objects remain on disk.
+func (d *domain) cacheKey(urlPath string) cacheKey {
+	scope := strings.Join([]string{d.name, strconv.FormatInt(d.TenantId, 10), d.Store, d.Bucket, d.OriginType, d.OriginAddress}, "\x00")
+	return cacheKey{domain: scope, path: urlPath}
+}
+
 func (k cacheKey) key() string { return hashKey(k.domain, k.path, k.query) }
 
 // Server is a running edge node.
@@ -99,26 +106,18 @@ func New(cfg Config, logger *slog.Logger) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{
-		cfg:     cfg,
-		logger:  logger,
-		stores:  stores,
-		cache:   cache,
-		metrics: httpx.NewMetrics(),
-		access:  access,
-		cp:      newControlClient(cfg.ControlPlane.Endpoint, cfg.ControlPlane.InternalToken),
-		usage:   newUsageTracker(cfg.Cache.Dir + "/usage.json"),
-		flight:  newFlightGroup(),
-		originClient: &http.Client{
-			Transport: &http.Transport{
-				MaxIdleConns:          256,
-				MaxIdleConnsPerHost:   64,
-				IdleConnTimeout:       90 * time.Second,
-				ResponseHeaderTimeout: 30 * time.Second,
-				DisableCompression:    true,
-			},
-		},
-		statePath: cfg.Cache.Dir + "/state.json",
-		now:       time.Now,
+		cfg:          cfg,
+		logger:       logger,
+		stores:       stores,
+		cache:        cache,
+		metrics:      httpx.NewMetrics(),
+		access:       access,
+		cp:           newControlClient(cfg.ControlPlane.Endpoint, cfg.ControlPlane.InternalToken),
+		usage:        newUsageTracker(cfg.Cache.Dir + "/usage.json"),
+		flight:       newFlightGroup(),
+		originClient: &http.Client{Transport: httpx.OutboundTransport(cfg.AllowPrivateOrigins), CheckRedirect: httpx.NoRedirect},
+		statePath:    cfg.Cache.Dir + "/state.json",
+		now:          time.Now,
 	}
 	s.domains.Store(compileTable(domainsResponse{}))
 	s.loadPersistedDomains()
@@ -246,6 +245,7 @@ func (s *Server) Run(ctx context.Context) error {
 
 // Close stops the background loops and releases the access log.
 func (s *Server) Close() error {
+	s.originClient.CloseIdleConnections()
 	s.StopBackground()
 	if err := s.usage.save(s.now()); err != nil {
 		s.logger.Warn("edge: persist usage failed", "error", err)
@@ -346,11 +346,17 @@ func (s *Server) handleObject(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ttl := time.Duration(d.ttl(urlPath, s.cfg.Cache.DefaultTTL)) * time.Second
-	ck := cacheKey{domain: d.name, path: urlPath}
+	ck := d.cacheKey(urlPath)
 	if !d.IgnoreQueryString {
 		ck.query = canonicalQuery(r.URL.RawQuery)
 	}
-	req := originRequest{key: objectKey(urlPath), urlPath: urlPath, rawQuery: r.URL.RawQuery}
+	originQuery := r.URL.RawQuery
+	if d.UrlAuth.Enabled {
+		query.Del("auth_key")
+		query.Del("auth_path")
+		originQuery = query.Encode()
+	}
+	req := originRequest{key: objectKey(urlPath), urlPath: urlPath, rawQuery: originQuery}
 	if req.key == "" && !strings.EqualFold(d.OriginType, "self") {
 		http.Error(w, "object not found", http.StatusNotFound)
 		return
@@ -360,7 +366,7 @@ func (s *Server) handleObject(w http.ResponseWriter, r *http.Request) {
 		s.streamOrigin(w, r, d, req, ttl, rewrite)
 		return
 	}
-	f, m, status, err := s.acquire(r.Context(), d, ck, ttl, r.URL.RawQuery)
+	f, m, status, err := s.acquire(r.Context(), d, ck, ttl, originQuery)
 	switch {
 	case err == nil:
 		defer f.Close()
@@ -643,6 +649,12 @@ func setObjectHeaders(h http.Header, d *domain, etag, contentType string, lastMo
 		}
 		h.Set(k, v)
 	}
+	// Cache origin objects internally. Shared HTTP caches must not
+	// continue to serve a signed URL after its permission expires.
+	if d.UrlAuth.Enabled || len(d.white) > 0 || len(d.black) > 0 {
+		h.Set("Cache-Control", "private, no-store")
+	}
+	h.Set("X-Content-Type-Options", "nosniff")
 }
 
 // rewritePlaylist appends auth_key and auth_path to every relative URI

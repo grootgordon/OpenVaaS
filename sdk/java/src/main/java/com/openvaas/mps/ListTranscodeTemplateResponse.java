@@ -14,6 +14,9 @@ public class ListTranscodeTemplateResponse {
 
     public long PageSize;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public ListTranscodeTemplateResponse transcodeTemplateList(java.util.List<TranscodeTemplate> value) {
         this.TranscodeTemplateList = value;
         return this;
@@ -31,6 +34,11 @@ public class ListTranscodeTemplateResponse {
 
     public ListTranscodeTemplateResponse pageSize(long value) {
         this.PageSize = value;
+        return this;
+    }
+
+    public ListTranscodeTemplateResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

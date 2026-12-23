@@ -50,6 +50,12 @@ func TestSummarizeParams(t *testing.T) {
 		"PageNo": {"1"}, "Input.Bucket": {"media"},
 		// credentials: masked by name
 		"SecretKey": {"top-secret"}, "AccessKeySecret": {"x"}, "PlayAuth": {"y"},
+		"UploadURLs.1.SourceURL":              {"https://store.example/path?sig=private"},
+		"Functions.1.functionArgs.1.argValue": {"private"},
+		"OriginAddress":                       {"private"}, "ObjectPath": {"private"},
+		"UserData": {"private"}, "NotifyConfig": {"private"},
+		"Description": {"https://store.example/media?sig=private"},
+		"Nested":      {`{"signature":"private"}`},
 		// credentials inside a JSON blob: masked by content
 		"Outputs.1.Encryption": {`{"Type":"AES128","Key":"abc"}`},
 		"Name":                 {strings.Repeat("x", 500)},
@@ -66,7 +72,8 @@ func TestSummarizeParams(t *testing.T) {
 	if got["PageNo"] != "1" || got["Input.Bucket"] != "media" {
 		t.Errorf("ordinary parameters = %v", got)
 	}
-	for _, k := range []string{"SecretKey", "AccessKeySecret", "PlayAuth", "Outputs.1.Encryption"} {
+	for _, k := range []string{"SecretKey", "AccessKeySecret", "PlayAuth", "Outputs.1.Encryption",
+		"UploadURLs.1.SourceURL", "Functions.1.functionArgs.1.argValue", "OriginAddress", "ObjectPath", "UserData", "NotifyConfig", "Description", "Nested"} {
 		if got[k] != "***" {
 			t.Errorf("%s = %q, want ***", k, got[k])
 		}

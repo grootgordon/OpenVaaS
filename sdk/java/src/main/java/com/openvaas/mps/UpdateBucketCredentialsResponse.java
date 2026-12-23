@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class UpdateBucketCredentialsResponse {
     public Bucket Bucket;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public UpdateBucketCredentialsResponse bucket(Bucket value) {
         this.Bucket = value;
+        return this;
+    }
+
+    public UpdateBucketCredentialsResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

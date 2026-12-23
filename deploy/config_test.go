@@ -98,14 +98,40 @@ func TestContainerConfigs(t *testing.T) {
 	t.Setenv("OPENVAAS_MYSQL_DSN", "root:pw@tcp(mysql:3306)/openvaas")
 	var mc2 mps.Config
 	loadStrict(t, "mps.yaml", &mc2)
+	t.Setenv("OPENVOD_REDIS_ADDR", "redis:6379")
 	var vc2 vod.Config
 	loadStrict(t, "vod.yaml", &vc2)
+	if vc2.Security.Redis.Addr != "redis:6379" {
+		t.Error("missing shared VOD Redis endpoint")
+	}
 	const dsn = "root:pw@tcp(mysql:3306)/openvaas"
 	if mc2.Database.Driver != "mysql" || mc2.Database.DSN != dsn || mc2.Identity.Database.DSN != dsn {
 		t.Errorf("mps on mysql: database = %+v, identity = %+v", mc2.Database, mc2.Identity.Database)
 	}
 	if vc2.Database.Driver != "mysql" || vc2.Database.DSN != dsn || vc2.Identity.Database.DSN != dsn {
 		t.Errorf("vod on mysql: database = %+v, identity = %+v", vc2.Database, vc2.Identity.Database)
+	}
+}
+
+func TestProductionBootstrap(t *testing.T) {
+	// Start with the same development defaults as the service binaries.
+	for _, enabled := range []bool{false, true} {
+		t.Setenv("OPENVAAS_DEMO_ENABLED", "")
+		if enabled {
+			t.Setenv("OPENVAAS_DEMO_ENABLED", "true")
+		}
+		t.Setenv("OPENVAAS_DEMO_AK", "temporary-test")
+		t.Setenv("OPENVAAS_DEMO_SK", "private-test-value")
+		mc, vc := mps.DefaultConfig(t.TempDir()), vod.DefaultConfig(t.TempDir())
+		loadStrict(t, "mps.yaml", &mc)
+		loadStrict(t, "vod.yaml", &vc)
+		m, v := mc.Bootstrap.DemoTenant, vc.Bootstrap.DemoTenant
+		if m.Enabled != enabled || v.Enabled != enabled || m.AccessKeyID != "temporary-test" || m.AccessKeySecret != "private-test-value" || m.AccessKeyID != v.AccessKeyID || m.AccessKeySecret != v.AccessKeySecret {
+			t.Fatalf("demo bootstrap settings disagree, enabled=%v", enabled)
+		}
+		if vc.Upload.AllowPrivateURLs {
+			t.Fatal("deployment inherited development private network access")
+		}
 	}
 }
 

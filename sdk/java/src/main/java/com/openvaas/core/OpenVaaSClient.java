@@ -73,6 +73,9 @@ public class OpenVaaSClient {
     /** Invokes one action: the request object's fields become form parameters. */
     public <T> T call(String action, Object request, Class<T> responseType) throws ApiException {
         Map<String, String> params = Params.flatten(request);
+        boolean safe = action.matches("^(List|Get|Search|Query|Describe).*")
+                || (DEFAULT_VERSION.equals(version) && action.startsWith("Submit")
+                    && !params.getOrDefault("ClientRequestId", "").isEmpty());
         for (int attempt = 0; ; attempt++) {
             Map<String, String> values = new TreeMap<>(params);
             values.put("Action", action);
@@ -97,7 +100,7 @@ public class OpenVaaSClient {
             try {
                 response = http.send(httpRequest, HttpResponse.BodyHandlers.ofString());
             } catch (IOException e) {
-                if (attempt >= maxRetries) {
+                if (!safe || attempt >= maxRetries) {
                     throw new ApiException("ServiceUnavailable", String.valueOf(e.getMessage()), "", 503, 0);
                 }
                 sleep(200L * (1L << attempt));
@@ -108,9 +111,9 @@ public class OpenVaaSClient {
             }
 
             String body = response.body();
-            if (response.statusCode() >= 400) {
+            if (response.statusCode() >= 300) {
                 String code = "InternalError";
-                String message = body == null ? "" : body.trim();
+                String message = "Unexpected HTTP response";
                 String requestId = "";
                 try {
                     Map<?, ?> payload = (Map<?, ?>) Json.parse(body);
@@ -118,11 +121,12 @@ public class OpenVaaSClient {
                     message = text(payload.get("Message"), message);
                     requestId = text(payload.get("RequestId"), "");
                 } catch (RuntimeException ignored) {
-                    // not JSON: keep the raw body as the message
+                    // Keep the generic message when a gateway returns a non-JSON body.
                 }
-                int retryAfter = response.headers().firstValue("Retry-After").map(Integer::parseInt).orElse(0);
+                int retryAfter = response.headers().firstValue("Retry-After")
+                        .filter(s -> s.matches("[0-9]{1,9}")).map(Integer::parseInt).orElse(0);
                 ApiException error = new ApiException(code, message, requestId, response.statusCode(), retryAfter);
-                boolean retryable = response.statusCode() == 429 || response.statusCode() >= 500;
+                boolean retryable = response.statusCode() == 429 || (safe && response.statusCode() >= 500);
                 if (!retryable || attempt >= maxRetries) {
                     throw error;
                 }
@@ -185,7 +189,7 @@ public class OpenVaaSClient {
         }
     }
 
-    /** Verifies an OpenMPS callback: hex(HMAC-SHA1(secret, timestamp + "\n" + body)),
+    /** Verifies an OpenMPS or OpenVOD callback: hex(HMAC-SHA1(secret, timestamp + "\n" + body)),
      * with a five minute tolerance on the timestamp. Header names are matched
      * case-insensitively. */
     public static boolean verifyCallback(Map<String, String> headers, byte[] body, String secret) {
@@ -194,6 +198,7 @@ public class OpenVaaSClient {
 
     public static boolean verifyCallback(Map<String, String> headers, byte[] body, String secret,
                                          long nowEpochSeconds, long maxSkewSeconds) {
+        if (secret == null || secret.isEmpty()) return false;
         String timestamp = header(headers, "X-OpenVaaS-Timestamp");
         String signature = header(headers, "X-OpenVaaS-Signature");
         long seconds;

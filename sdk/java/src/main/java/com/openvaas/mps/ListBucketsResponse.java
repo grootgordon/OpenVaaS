@@ -8,8 +8,16 @@ import java.util.List;
 public class ListBucketsResponse {
     public java.util.List<Bucket> BucketList;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public ListBucketsResponse bucketList(java.util.List<Bucket> value) {
         this.BucketList = value;
+        return this;
+    }
+
+    public ListBucketsResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

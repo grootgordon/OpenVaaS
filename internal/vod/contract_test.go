@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/grootgordon/OpenVaaS/pkg/audit"
 	"github.com/grootgordon/OpenVaaS/pkg/contract"
 	"github.com/grootgordon/OpenVaaS/pkg/openapi"
 )
@@ -15,14 +16,16 @@ func TestVODPublicContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	docs, err := contract.LoadDocs(root, "internal/vod", "pkg/ffmpeg", "pkg/openapi")
+	docs, err := contract.LoadDocs(root, "internal/vod", "pkg/ffmpeg", "pkg/openapi", "pkg/audit")
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv := openapi.NewServer("VOD", APIVersion, nil)
 	RegisterActions(srv, nil)
+	audit.RegisterActions(srv, nil)
 	doc := contract.BuildPublic(srv, docs)
-	for _, action := range []string{"CreateUploadVideo", "RefreshUploadVideo", "GetVideoInfo", "GetPlayInfo"} {
+	for _, registered := range srv.Actions() {
+		action := registered.Name
 		if _, ok := doc.Action(action); !ok {
 			t.Errorf("missing VOD SDK method %s", action)
 		}

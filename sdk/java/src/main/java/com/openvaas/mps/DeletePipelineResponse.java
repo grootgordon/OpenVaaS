@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class DeletePipelineResponse {
     public String PipelineId;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public DeletePipelineResponse pipelineId(String value) {
         this.PipelineId = value;
+        return this;
+    }
+
+    public DeletePipelineResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

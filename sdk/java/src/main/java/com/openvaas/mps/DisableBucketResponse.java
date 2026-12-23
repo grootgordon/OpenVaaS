@@ -6,8 +6,16 @@ package com.openvaas.mps;
 public class DisableBucketResponse {
     public Bucket Bucket;
 
+    /** Request ID for tracing and support. */
+    public String RequestId;
+
     public DisableBucketResponse bucket(Bucket value) {
         this.Bucket = value;
+        return this;
+    }
+
+    public DisableBucketResponse requestId(String value) {
+        this.RequestId = value;
         return this;
     }
 

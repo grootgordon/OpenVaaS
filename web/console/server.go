@@ -1,4 +1,4 @@
-// Package console embeds the MPS console and its same-origin session adapter.
+// Package console embeds the shared MPS and VOD console and its same-origin session adapter.
 package console
 
 import (
@@ -24,10 +24,7 @@ import (
 //go:embed static/*
 var assets embed.FS
 
-const (
-	cookieName = "openvaas_mps"
-	lifetime   = 8 * time.Hour
-)
+const lifetime = 8 * time.Hour
 
 type session struct {
 	key     string
@@ -53,19 +50,22 @@ func Mount(mux *http.ServeMux, api *openapi.Server) {
 		}
 	}
 	mux.Handle("POST /console/api/{op}", http.NewCrossOriginProtection().Handler(http.HandlerFunc(g.serve)))
-	mux.HandleFunc("GET /console/", static)
+	mux.HandleFunc("GET /console/", g.static)
 }
 
-func static(w http.ResponseWriter, r *http.Request) {
+func (g *gateway) static(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimPrefix(r.URL.Path, "/console/")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "no-cache")
-	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
+	w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: http: https:; frame-ancestors 'none'; object-src 'none'; base-uri 'none'")
 	switch name {
 	case "", "index.html":
 		name = "index.html"
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	case "app.js":
+	case "openvaas.svg":
+		w.Header().Set("Content-Type", "image/svg+xml")
+	case "app.js", "hls.min.js":
 		name += ".gz"
 		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 	case "app.css":
@@ -79,6 +79,10 @@ func static(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		http.Error(w, "Console assets unavailable", 503)
 		return
+	}
+	if name == "index.html" && g.api.Service == "VOD" {
+		b = bytes.ReplaceAll(b, []byte(`data-service="MPS"`), []byte(`data-service="VOD"`))
+		b = bytes.ReplaceAll(b, []byte("媒体处理控制台"), []byte("视频点播控制台"))
 	}
 	if strings.HasSuffix(name, ".gz") {
 		w.Header().Set("Vary", "Accept-Encoding")
@@ -121,6 +125,7 @@ func (g *gateway) serve(w http.ResponseWriter, r *http.Request) {
 		fail(400, "请求格式错误")
 		return
 	}
+	cookieName := "openvaas_" + strings.ToLower(g.api.Service)
 	token := ""
 	if c, err := r.Cookie(cookieName); err == nil {
 		token = c.Value
