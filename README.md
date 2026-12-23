@@ -5,7 +5,7 @@
 <h1 align="center">OpenVaaS</h1>
 
 <p align="center">
-  <strong>自托管视频点播 · FFmpeg 转码 · HLS 鉴权</strong>
+  <strong>自托管视频VOD · MPS</strong>
 </p>
 
 <p align="center">
