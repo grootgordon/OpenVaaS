@@ -14,7 +14,7 @@ import {
   Tag,
   Tooltip,
 } from 'antd'
-import zhCN from 'antd/locale/zh_CN'
+import { LanguageMenu, LocaleProvider, useLocale } from './i18n'
 import {
   ApiOutlined,
   AppstoreOutlined,
@@ -34,18 +34,7 @@ import {
   UserOutlined,
 } from '@ant-design/icons'
 import Login, { Brand } from './Login'
-import {
-  Context,
-  isVod,
-  service,
-  date,
-  labels,
-  post,
-  type Session,
-  type Action,
-  type Row,
-  type Call,
-} from './api'
+import { Context, isVod, service, post, type Session, type Action, type Row, type Call } from './api'
 import { Resource, Details, Dashboard } from './Resources'
 import { Editor, Explorer, type Edit } from './Forms'
 import './style.css'
@@ -53,41 +42,42 @@ import { VodPage, vodNav } from './Vod'
 
 const nav = [
   {
-    title: '平台管理',
+    title: 'platform',
     items: [
-      ['users', '用户管理', TeamOutlined],
-      ['all', '全部任务', ProfileOutlined],
-      ['endpoints', '存储端点', CloudServerOutlined],
+      ['users', 'users', TeamOutlined],
+      ['all', 'allJobs', ProfileOutlined],
+      ['endpoints', 'endpoints', CloudServerOutlined],
     ],
   },
   {
-    title: '媒体处理',
+    title: 'mps',
     items: [
-      ['overview', '概览', DashboardOutlined],
-      ['jobs', '任务管理', ProfileOutlined],
-      ['pipes', '管道管理', ClusterOutlined],
-      ['templates', '模板管理', AppstoreOutlined],
-      ['flows', '工作流', PartitionOutlined],
+      ['overview', 'overview', DashboardOutlined],
+      ['jobs', 'jobs', ProfileOutlined],
+      ['pipes', 'pipelines', ClusterOutlined],
+      ['templates', 'templates', AppstoreOutlined],
+      ['flows', 'workflows', PartitionOutlined],
     ],
   },
   {
-    title: '资源与运维',
+    title: 'operations',
     items: [
-      ['buckets', '存储管理', CloudServerOutlined],
-      ['notices', '消息通知', NotificationOutlined],
-      ['audit', '操作审计', AuditOutlined],
+      ['buckets', 'storage', CloudServerOutlined],
+      ['notices', 'notifications', NotificationOutlined],
+      ['audit', 'audit', AuditOutlined],
     ],
   },
   {
-    title: '开发者',
+    title: 'developer',
     items: [
-      ['keys', '访问密钥', KeyOutlined],
-      ['explorer', '接口调试台', ApiOutlined],
+      ['keys', 'keys', KeyOutlined],
+      ['explorer', 'explorer', ApiOutlined],
     ],
   },
 ] as const
 
 function Workspace({ session, logout }: { session: Session; logout: () => void }) {
+  const { t, date, label } = useLocale()
   const { modal, message } = App.useApp()
   const root = session.Role === 'root'
   const [target, setTarget] = useState<Row>()
@@ -109,14 +99,14 @@ function Workspace({ session, logout }: { session: Session; logout: () => void }
   const items = (isVod ? vodNav : nav)
     .map(({ title, items }) => ({
       type: 'group' as const,
-      label: title,
+      label: t[title],
       children: items
         .filter(([key]) => {
           if (key === 'audit') return session.Audit
           if (['users', 'all', 'endpoints'].includes(key)) return root
           return !root || !!target
         })
-        .map(([key, label, Icon]) => ({ key, label, icon: <Icon /> })),
+        .map(([key, label, Icon]) => ({ key, label: t[label], icon: <Icon /> })),
     }))
     .filter((group) => group.children.length)
   const group = items.find((g) => g.children.some((i) => i.key === hash)) || items[0]
@@ -135,12 +125,16 @@ function Workspace({ session, logout }: { session: Session; logout: () => void }
           'ListStorageEndpoints',
           'DescribeOperationLogs',
         ].includes(action)
-      return post<any>('call', {
-        Action: action,
-        Params: scoped ? { UserId: target?.UserId, ...params } : params,
-      })
+      return post<any>(
+        'call',
+        {
+          Action: action,
+          Params: scoped ? { UserId: target?.UserId, ...params } : params,
+        },
+        t,
+      )
     },
-    [root, target],
+    [root, target, t],
   )
   const sidebar = (
     <>
@@ -161,17 +155,17 @@ function Workspace({ session, logout }: { session: Session; logout: () => void }
   )
   const account = () =>
     modal.info({
-      title: '账号信息',
+      title: t.accountInfo,
       width: 480,
       content: (
         <Descriptions
           column={1}
           items={Object.entries({
-            账号: session.Name,
-            角色: labels[session.Role],
-            访问密钥: session.AccessKeyId,
-            权限: labels[session.Scope],
-            会话到期: date(session.Expires),
+            [t.account]: session.Name,
+            [t.role]: label(session.Role),
+            [t.keys]: session.AccessKeyId,
+            [t.permissions]: label(session.Scope),
+            [t.expires]: date(session.Expires),
           }).map(([label, children]) => ({ label, children, key: label }))}
         />
       ),
@@ -196,7 +190,7 @@ function Workspace({ session, logout }: { session: Session; logout: () => void }
       <aside>{sidebar}</aside>
       <Drawer
         placement="left"
-        size={232}
+        size="var(--sidebar-width)"
         open={mobile}
         onClose={() => setMobile(false)}
         closable={false}
@@ -208,33 +202,34 @@ function Workspace({ session, logout }: { session: Session; logout: () => void }
         <header>
           <Button
             className="mobile"
-            aria-label="菜单"
+            aria-label={t.menu}
             type="text"
             icon={<MenuOutlined />}
             onClick={() => setMobile(true)}
           />
           <Breadcrumb items={[{ title: service }, { title: group.label }, { title: current.label }]} />
           <div className="account">
-            <Tooltip title="刷新数据">
+            <LanguageMenu />
+            <Tooltip title={t.refresh}>
               <Button
-                aria-label="刷新数据"
+                aria-label={t.refresh}
                 icon={<ReloadOutlined />}
                 type="text"
                 onClick={() => update((x) => x + 1)}
               />
             </Tooltip>
-            {session.Scope === 'readonly' && <Tag color="blue">只读</Tag>}
+            {session.Scope === 'readonly' && <Tag color="blue">{t.readOnly}</Tag>}
             <Dropdown
               trigger={['click']}
               menu={{
                 items: [
-                  { label: '账号信息', key: 'me', icon: <UserOutlined /> },
-                  { label: '退出登录', key: 'exit', icon: <LogoutOutlined /> },
+                  { label: t.accountInfo, key: 'me', icon: <UserOutlined /> },
+                  { label: t.logout, key: 'exit', icon: <LogoutOutlined /> },
                 ],
                 onClick: async ({ key }) => {
                   if (key === 'me') return account()
                   try {
-                    await post('logout')
+                    await post('logout', {}, t)
                     location.hash = ''
                     logout()
                   } catch (e) {
@@ -254,7 +249,7 @@ function Workspace({ session, logout }: { session: Session; logout: () => void }
         <main className="content" key={String(target?.UserId)}>
           {root && target && !['all', 'endpoints', 'audit', 'users'].includes(current.key) && (
             <div className="target">
-              正在管理 {target.UserName}（{target.UserId}）
+              {t.managing(target.UserName, target.UserId)}
               <Button
                 type="link"
                 onClick={() => {
@@ -262,7 +257,7 @@ function Workspace({ session, logout }: { session: Session; logout: () => void }
                   location.hash = 'users'
                 }}
               >
-                切换用户
+                {t.switchUser}
               </Button>
             </div>
           )}
@@ -303,7 +298,6 @@ function Root() {
 }
 createRoot(document.getElementById('root')!).render(
   <ConfigProvider
-    locale={zhCN}
     theme={{
       token: {
         colorPrimary: '#345ef3',
@@ -321,8 +315,10 @@ createRoot(document.getElementById('root')!).render(
       },
     }}
   >
-    <App>
-      <Root />
-    </App>
+    <LocaleProvider vod={isVod}>
+      <App>
+        <Root />
+      </App>
+    </LocaleProvider>
   </ConfigProvider>,
 )

@@ -72,7 +72,10 @@ func TestConsoleSession(t *testing.T) {
 	}
 	send("session", "{}", 401)
 	send("cross", "{}", 403)
-	send("login", `{"AccessKeyId":"ak","AccessKeySecret":"wrong"}`, 401)
+	denied := send("login", `{"AccessKeyId":"ak","AccessKeySecret":"wrong"}`, 401)
+	if !strings.Contains(denied.Body.String(), `"Reason":"invalidKey"`) || !strings.Contains(denied.Body.String(), `"Message":`) {
+		t.Fatal("login error must include a translation key and a fallback message")
+	}
 	auth.Role = openapi.RoleService
 	login(401)
 	auth.Role = openapi.RoleUser

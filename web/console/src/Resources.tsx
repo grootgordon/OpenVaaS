@@ -1,3 +1,4 @@
+import { useLocale, type TextKey } from './i18n'
 import { useEffect, useState } from 'react'
 import {
   Alert,
@@ -27,7 +28,7 @@ import {
   PlusOutlined,
   SyncOutlined,
 } from '@ant-design/icons'
-import { date, labels, options, pretty, useConsole, useQuery, type Action, type Row } from './api'
+import { pretty, useConsole, useQuery, type Action, type Row } from './api'
 
 function useJobRefresh(active: boolean) {
   const { refresh, revision } = useConsole()
@@ -48,6 +49,7 @@ function useJobRefresh(active: boolean) {
 }
 
 function Status({ value }: { value: string }) {
+  const { label } = useLocale()
   const color = ['Success', 'Active', 'Normal'].includes(value)
     ? 'success'
     : ['Fail', 'Failed'].includes(value)
@@ -59,12 +61,13 @@ function Status({ value }: { value: string }) {
           : 'default'
   return (
     <Tag color={color} variant="filled">
-      {labels[value] || value || '—'}
+      {label(value) || '—'}
     </Tag>
   )
 }
 
 export function Details({ title, row, close }: { title: string; row: Row; close: () => void }) {
+  const { t, date } = useLocale()
   const { call } = useConsole()
   const isJob = !!row.JobType && !!row.JobId
   const { data, error, loading } = useQuery(async (): Promise<Row> =>
@@ -90,18 +93,18 @@ export function Details({ title, row, close }: { title: string; row: Row; close:
               items={[
                 {
                   key: 'job',
-                  label: '任务 ID',
+                  label: t.mpsJobId,
                   children: <Typography.Text copyable>{data.JobId}</Typography.Text>,
                 },
-                { key: 'state', label: '状态', children: <Status value={data.State} /> },
-                { key: 'src', label: '输入文件', children: data.Input.Bucket + '/' + data.Input.Object },
-                { key: 'time', label: '创建时间', children: date(data.CreateTime) },
+                { key: 'state', label: t.status, children: <Status value={data.State} /> },
+                { key: 'src', label: t.inputFile, children: data.Input.Bucket + '/' + data.Input.Object },
+                { key: 'time', label: t.created, children: date(data.CreateTime) },
               ]}
             />
             {data.Message && <Alert type="warning" title={data.Message} />}
             {!!data.Outputs?.length && (
               <>
-                <h3>输出文件</h3>
+                <h3>{t.outputFiles}</h3>
                 {data.Outputs.map((out: Row, i: number) => (
                   <div key={i}>
                     <Status value={out.State} />
@@ -114,13 +117,13 @@ export function Details({ title, row, close }: { title: string; row: Row; close:
                 ))}
               </>
             )}
-            <h3>FFmpeg 日志</h3>
-            <pre>{FfmpegLog || '暂无日志'}</pre>
+            <h3>{t.ffmpegLogs}</h3>
+            <pre>{FfmpegLog || t.noLogs}</pre>
           </>
         )}
         {row.AccessKey?.AccessKeySecret ? (
           <>
-            <Alert type="warning" title="关闭后将无法再次查看 Secret，请妥善保存。" />
+            <Alert type="warning" title={t.saveSecret} />
             {row.ProvisioningWarning && <Alert type="warning" title={row.ProvisioningWarning} />}
             {row.User && (
               <h3>
@@ -134,7 +137,7 @@ export function Details({ title, row, close }: { title: string; row: Row; close:
           </>
         ) : (
           <>
-            <h3>资源数据</h3>
+            <h3>{t.resourceData}</h3>
             <pre>{pretty(error ? row : record)}</pre>
           </>
         )}
@@ -151,7 +154,7 @@ type ResourceDef = {
   list: string
   id: string
   fields: string[]
-  create?: [Action, string]
+  create?: [Action, TextKey]
   edit?: Action
   remove?: Action
   local?: boolean
@@ -169,7 +172,7 @@ const defs: Record<string, ResourceDef> = {
     list: 'JobList',
     id: 'JobId',
     fields: jobFields,
-    create: ['SubmitJobs', '提交任务'],
+    create: ['SubmitJobs', 'submitJob'],
   },
   all: { action: 'ListAllJobs', list: 'JobList', id: 'JobId', fields: ['UserId', ...jobFields] },
   pipes: {
@@ -177,7 +180,7 @@ const defs: Record<string, ResourceDef> = {
     list: 'PipelineList',
     id: 'PipelineId',
     fields: ['Name', 'PipelineId', 'State', 'MaxConcurrency', 'CapabilityClass', 'NotifyConfig'],
-    create: ['AddPipeline', '新建管道'],
+    create: ['AddPipeline', 'newPipeline'],
     edit: 'UpdatePipeline',
     remove: 'DeletePipeline',
   },
@@ -186,7 +189,7 @@ const defs: Record<string, ResourceDef> = {
     list: 'TranscodeTemplateList',
     id: 'TranscodeTemplateId',
     fields: ['Name', 'TranscodeTemplateId', 'Container', 'Video', 'Audio', 'UpdateTime'],
-    create: ['AddTranscodeTemplate', '新建转码模板'],
+    create: ['AddTranscodeTemplate', 'newTranscode'],
     edit: 'UpdateTranscodeTemplate',
     remove: 'DeleteTranscodeTemplate',
   },
@@ -195,7 +198,7 @@ const defs: Record<string, ResourceDef> = {
     list: 'SnapshotTemplateList',
     id: 'SnapshotTemplateId',
     fields: ['Name', 'SnapshotTemplateId', 'Type', 'Count', 'Format', 'UpdateTime'],
-    create: ['AddSnapshotTemplate', '新建截图模板'],
+    create: ['AddSnapshotTemplate', 'newSnapshot'],
     edit: 'UpdateSnapshotTemplate',
     remove: 'DeleteSnapshotTemplate',
   },
@@ -204,7 +207,7 @@ const defs: Record<string, ResourceDef> = {
     list: 'WatermarkTemplateList',
     id: 'WatermarkTemplateId',
     fields: ['Name', 'WatermarkTemplateId', 'Type', 'Content', 'Position', 'UpdateTime'],
-    create: ['AddWatermarkTemplate', '新建水印模板'],
+    create: ['AddWatermarkTemplate', 'newWatermark'],
     edit: 'UpdateWatermarkTemplate',
     remove: 'DeleteWatermarkTemplate',
   },
@@ -213,7 +216,7 @@ const defs: Record<string, ResourceDef> = {
     list: 'MediaWorkflowList',
     id: 'MediaWorkflowId',
     fields: ['Name', 'MediaWorkflowId', 'State', 'UpdateTime'],
-    create: ['AddMediaWorkflow', '新建工作流'],
+    create: ['AddMediaWorkflow', 'newWorkflow'],
     edit: 'UpdateMediaWorkflow',
     remove: 'DeleteMediaWorkflow',
   },
@@ -228,7 +231,7 @@ const defs: Record<string, ResourceDef> = {
     list: 'BucketList',
     id: 'Bucket',
     fields: ['Bucket', 'Kind', 'Endpoint', 'Region', 'Status', 'LastValidateTime'],
-    create: ['RegisterBucket', '登记存储桶'],
+    create: ['RegisterBucket', 'registerBucket'],
     edit: 'UpdateBucketCredentials',
     remove: 'DeleteBucket',
     local: true,
@@ -244,7 +247,7 @@ const defs: Record<string, ResourceDef> = {
     list: 'AccessKeys',
     id: 'AccessKeyId',
     fields: ['AccessKeyId', 'Name', 'Scope', 'Status', 'LastUsedTime', 'CreateTime'],
-    create: ['CreateAccessKey', '创建访问密钥'],
+    create: ['CreateAccessKey', 'newKey'],
     remove: 'DeleteAccessKey',
     local: true,
   },
@@ -259,67 +262,71 @@ const defs: Record<string, ResourceDef> = {
     list: 'Users',
     id: 'UserId',
     fields: ['UserName', 'UserId', 'Role', 'Status', 'CreateTime'],
-    create: ['CreateUser', '创建用户'],
+    create: ['CreateUser', 'newUser'],
     edit: 'UpdateUser',
     remove: 'DeleteUser',
   },
 }
-const headings: Record<string, string> = {
-  Name: '名称',
-  JobId: '任务 ID',
-  Input: '输入文件',
-  State: '状态',
-  Status: '状态',
-  JobType: '任务类型',
-  Percent: '进度',
-  CreateTime: '创建时间',
-  UpdateTime: '更新时间',
-  FinishTime: '结束时间',
-  PipelineId: '管道 ID',
-  MaxConcurrency: '并发配额',
-  CapabilityClass: '节点类型',
-  NotifyConfig: '回调通知',
-  Container: '封装格式',
-  Video: '视频编码',
-  Audio: '音频编码',
-  Type: '类型',
-  Count: '数量',
-  Format: '格式',
-  Content: '内容',
-  Position: '位置',
-  MediaWorkflowId: '工作流 ID',
-  RunId: '执行 ID',
-  UseSSL: 'HTTPS',
-  PathStyle: '路径式寻址',
-  Bucket: '存储桶',
-  Kind: '来源',
-  Endpoint: '存储端点',
-  Region: '区域',
-  LastValidateTime: '上次校验',
-  EventType: '事件',
-  Url: '回调地址',
-  Attempts: '尝试次数',
-  AccessKeyId: 'AccessKey ID',
-  Scope: '权限',
-  LastUsedTime: '上次使用',
-  Action: '操作',
-  ClientIp: '来源 IP',
-  DurationMs: '耗时 (ms)',
-  UserName: '用户名',
-  UserId: '用户 ID',
-  Role: '角色',
-}
+function columns(
+  { t, date, label }: ReturnType<typeof useLocale>,
+  fields: string[],
+  page: string,
+): TableColumnsType<Row> {
+  const headings: Record<string, string> = {
+    Name: t.name,
+    JobId: t.mpsJobId,
+    Input: t.inputFile,
+    State: t.status,
+    Status: t.status,
+    JobType: t.jobType,
+    Percent: t.progress,
+    CreateTime: t.created,
+    UpdateTime: t.updated,
+    FinishTime: t.finished,
+    PipelineId: t.pipelineId,
+    MaxConcurrency: t.concurrency,
+    CapabilityClass: t.workerType,
+    NotifyConfig: t.callback,
+    Container: t.container,
+    Video: t.videoCodec,
+    Audio: t.audioCodec,
+    Type: t.type,
+    Count: t.count,
+    Format: t.format,
+    Content: t.content,
+    Position: t.position,
+    MediaWorkflowId: t.workflowId,
+    RunId: t.runId,
+    UseSSL: 'HTTPS',
+    PathStyle: t.pathStyle,
+    Bucket: t.bucket,
+    Kind: t.source,
+    Endpoint: t.endpoint,
+    Region: t.region,
+    LastValidateTime: t.validated,
+    EventType: t.event,
+    Url: t.callbackUrl,
+    Attempts: t.attempts,
+    AccessKeyId: 'AccessKey ID',
+    Scope: t.permissions,
+    LastUsedTime: t.lastUsed,
+    Action: t.action,
+    ClientIp: t.clientIp,
+    DurationMs: t.elapsed,
+    UserName: t.userName,
+    UserId: t.userId,
+    Role: t.role,
+  }
 
-function columns(fields: string[], page: string): TableColumnsType<Row> {
   return fields.map((key) => ({
-    title: headings[key] || '模板 ID',
+    title: headings[key] || t.templateId,
     key,
     dataIndex: key,
     ellipsis: true,
     width: key.endsWith('Time')
-      ? 178
+      ? 190
       : ['Status', 'State', 'Percent', 'JobType'].includes(key)
-        ? 100
+        ? 128
         : ['JobId', 'Input', 'AccessKeyId', 'Action'].includes(key)
           ? 190
           : undefined,
@@ -327,32 +334,35 @@ function columns(fields: string[], page: string): TableColumnsType<Row> {
       if (key.endsWith('Time')) return date(v)
       if (key === 'Status' || key === 'State')
         return <Status value={page === 'audit' ? (row.Code ? 'Fail' : 'Success') : v} />
-      if (typeof v === 'boolean') return v ? '是' : '否'
+      if (typeof v === 'boolean') return v ? t.yes : t.no
       if (key === 'Input') return v?.Object || '—'
       if (key === 'Percent')
         return <Progress percent={v} size="small" status={row.State === 'Fail' ? 'exception' : undefined} />
-      if (key === 'MaxConcurrency') return v || '不限'
-      if (key === 'NotifyConfig') return v?.URL || '未配置'
+      if (key === 'MaxConcurrency') return v || t.unlimited
+      if (key === 'NotifyConfig') return v?.URL || t.notConfigured
       if (key === 'Container') return v?.Format || '—'
       if (key === 'Video' || key === 'Audio') return v?.Codec || '—'
       if (v === null || v === undefined || v === '') return '—'
-      return (['Role', 'Scope', 'Kind', 'JobType', 'Type'].includes(key) ? labels[v] : undefined) || v
+      return (
+        (['Role', 'Scope', 'Kind', 'JobType', 'Type', 'EventType'].includes(key) ? label(v) : undefined) || v
+      )
     },
   }))
 }
 
 export function Resource({ page, title }: { page: string; title: string }) {
+  const { t } = useLocale()
   const tabs =
     page === 'templates'
       ? [
-          ['transcode', '转码模板'],
-          ['snapshot', '截图模板'],
-          ['watermark', '水印模板'],
+          ['transcode', t.transcodeTemplates],
+          ['snapshot', t.snapshotTemplates],
+          ['watermark', t.watermarkTemplates],
         ]
       : page === 'flows'
         ? [
-            ['workflows', '工作流列表'],
-            ['runs', '执行实例'],
+            ['workflows', t.workflowList],
+            ['runs', t.runs],
           ]
         : []
   const [active, change] = useState(tabs[0]?.[0] || page)
@@ -363,8 +373,8 @@ export function Resource({ page, title }: { page: string; title: string }) {
       <div className="title">
         <h1>{title}</h1>
         {writable && create && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => open(...create)}>
-            {create[1]}
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => open(create[0], t[create[1]])}>
+            {t[create[1]]}
           </Button>
         )}
       </div>
@@ -379,6 +389,8 @@ export function Resource({ page, title }: { page: string; title: string }) {
 }
 
 function Listing({ page }: { page: string }) {
+  const i18n = useLocale()
+  const { t, options } = i18n
   const { call, session, writable, open, refresh, inspect, selectUser } = useConsole()
   const { modal, message } = App.useApp()
   const def = defs[page]
@@ -406,21 +418,21 @@ function Listing({ page }: { page: string }) {
     <Select
       allowClear
       placeholder={placeholder}
-      style={{ width: 140 }}
+      style={{ width: 160 }}
       options={options(values)}
       onChange={(v) => filter({ [key]: v })}
     />
   )
   const operate = (action: Action, values: Row, label: string, name: string) =>
     modal.confirm({
-      title: '确认' + label + '？',
-      content: action === 'DeleteUser' ? name + ' 的全部访问密钥也将删除。' : name,
+      title: t.confirm(label),
+      content: action === 'DeleteUser' ? t.deleteKeys(name) : name,
       okText: label,
       okButtonProps: { danger: action.startsWith('Delete') },
       onOk: async () => {
         try {
           await call(action, values)
-          message.success(label + '成功')
+          message.success(t.success(label))
           refresh()
         } catch (e) {
           message.error((e as Error).message)
@@ -435,7 +447,7 @@ function Listing({ page }: { page: string }) {
     const btn = (label: string, action: Action, extra: Row = {}) => (
       <Button
         type="link"
-        danger={label === '删除'}
+        danger={action.startsWith('Delete')}
         onClick={() => operate(action, { ...target, ...extra }, label, r.Name || r.UserName || String(id))}
       >
         {label}
@@ -447,18 +459,18 @@ function Listing({ page }: { page: string }) {
       !(page === 'keys' && session.AccessKeyId === id) &&
       !(page === 'buckets' && r.Kind === 'platform' && session.Role !== 'root')
     return (
-      <Space size={0}>
+      <Space wrap size={0}>
         <Button
           type="link"
           onClick={() =>
-            inspect(jobs ? '任务详情' : '详细信息', page === 'all' ? { ...r, owner: r.UserId } : r)
+            inspect(jobs ? t.jobDetails : t.detailTitle, page === 'all' ? { ...r, owner: r.UserId } : r)
           }
         >
-          详情
+          {t.details}
         </Button>
         {page === 'users' && active && r.Role === 'user' && (
           <Button type="link" onClick={() => selectUser(r)}>
-            管理资源
+            {t.manageResources}
           </Button>
         )}
         {mutable && (
@@ -466,36 +478,41 @@ function Listing({ page }: { page: string }) {
             {def.edit && (page !== 'buckets' || r.Kind === 'own') && (
               <Button
                 type="link"
-                onClick={() => open(def.edit!, page === 'buckets' ? '更新凭证' : '编辑', r)}
+                onClick={() => open(def.edit!, page === 'buckets' ? t.credentials : t.edit, r)}
               >
-                {page === 'buckets' ? '更新凭证' : '编辑'}
+                {page === 'buckets' ? t.credentials : t.edit}
               </Button>
             )}
             {page === 'pipes' &&
-              btn(active ? '暂停' : '启用', 'UpdatePipeline', { State: active ? 'Paused' : 'Active' })}
-            {page === 'jobs' && states.slice(0, 2).includes(r.State) && btn('取消任务', 'CancelJob')}
+              btn(active ? t.pause : t.enable, 'UpdatePipeline', { State: active ? 'Paused' : 'Active' })}
+            {page === 'jobs' && states.slice(0, 2).includes(r.State) && btn(t.cancelJob, 'CancelJob')}
             {page === 'workflows' && (
               <>
                 {active && (
-                  <Button type="link" onClick={() => open('SubmitMediaWorkflowJob', '运行工作流', r)}>
-                    运行
+                  <Button type="link" onClick={() => open('SubmitMediaWorkflowJob', t.runWorkflow, r)}>
+                    {t.run}
                   </Button>
                 )}
-                {btn(active ? '停用' : '启用', active ? 'DeactivateMediaWorkflow' : 'ActivateMediaWorkflow')}
+                {btn(
+                  active ? t.deactivate : t.enable,
+                  active ? 'DeactivateMediaWorkflow' : 'ActivateMediaWorkflow',
+                )}
               </>
             )}
             {page === 'buckets' && (
               <>
-                {r.Kind === 'own' && btn('校验', 'ValidateBucket')}
-                {btn(active ? '停用' : '启用', active ? 'DisableBucket' : 'EnableBucket')}
+                {r.Kind === 'own' && btn(t.validate, 'ValidateBucket')}
+                {btn(active ? t.deactivate : t.enable, active ? 'DisableBucket' : 'EnableBucket')}
               </>
             )}
             {page === 'keys' &&
-              btn(active ? '禁用' : '启用', 'UpdateAccessKey', { Status: active ? 'Disabled' : 'Active' })}
+              btn(active ? t.disable : t.enable, 'UpdateAccessKey', {
+                Status: active ? 'Disabled' : 'Active',
+              })}
             {page === 'users' &&
-              btn(active ? '禁用' : '启用', 'UpdateUser', { Status: active ? 'Disabled' : 'Active' })}
-            {page === 'notices' && r.Status === 'Failed' && btn('重发', 'ResendNotification')}
-            {def.remove && btn('删除', def.remove)}
+              btn(active ? t.disable : t.enable, 'UpdateUser', { Status: active ? 'Disabled' : 'Active' })}
+            {page === 'notices' && r.Status === 'Failed' && btn(t.resend, 'ResendNotification')}
+            {def.remove && btn(t.remove, def.remove)}
           </>
         )}
       </Space>
@@ -504,31 +521,31 @@ function Listing({ page }: { page: string }) {
   const rows: Row[] = data?.[def.list] || []
   useJobRefresh(jobs && rows.some((r) => states.slice(0, 2).includes(r.State)))
   const total = data?.Total ?? rows.length
-  const width = ['users', 'workflows', 'buckets'].includes(page) ? 286 : def.remove ? 210 : jobs ? 160 : 120
+  const width = ['users', 'buckets'].includes(page)
+    ? 380
+    : page === 'workflows'
+      ? 290
+      : def.remove
+        ? 240
+        : jobs || page === 'notices'
+          ? 180
+          : 120
   return (
     <>
-      {page === 'endpoints' && (
-        <Alert
-          type="info"
-          showIcon
-          title="这里显示当前 API 实例的存储端点白名单。请在服务配置的 storage.endpoint_allowlist 中维护。"
-        />
-      )}
-      {page === 'keys' && (
-        <Alert type="info" showIcon title="密钥用于调用 OpenAPI 和 SDK。Secret 仅在创建时显示一次。" />
-      )}
+      {page === 'endpoints' && <Alert type="info" showIcon title={t.endpointTip} />}
+      {page === 'keys' && <Alert type="info" showIcon title={t.keyTip} />}
       <div className="filters">
         {jobs && (
           <>
-            {choose('State', '全部状态', states)}
-            {choose('JobType', '全部类型', jobTypes)}
-            {search('PipelineId', '管道 ID')}
+            {choose('State', t.allStatuses, states)}
+            {choose('JobType', t.allTypes, jobTypes)}
+            {search('PipelineId', t.pipelineId)}
           </>
         )}
         {page === 'audit' && (
           <>
-            {search('ActionName', '操作名称')}
-            {choose('Status', '全部结果', ['Success', 'Fail'])}
+            {search('ActionName', t.actionName)}
+            {choose('Status', t.allResults, ['Success', 'Fail'])}
           </>
         )}
         {(jobs || page === 'audit') && (
@@ -541,25 +558,25 @@ function Listing({ page }: { page: string }) {
         )}
         {page === 'notices' && (
           <>
-            {search('JobId', '任务 ID')}
-            {choose('Status', '全部状态', ['Pending', 'Success', 'Failed'])}
+            {search('JobId', t.mpsJobId)}
+            {choose('Status', t.allStatuses, ['Pending', 'Success', 'Failed'])}
           </>
         )}
-        {(page === 'pipes' || page === 'workflows') && search('Name', '搜索名称')}
-        {page === 'runs' && search('MediaWorkflowId', '工作流 ID')}
-        <span>共 {total} 条</span>
+        {(page === 'pipes' || page === 'workflows') && search('Name', t.searchName)}
+        {page === 'runs' && search('MediaWorkflowId', t.workflowId)}
+        <span>{t.total(total)}</span>
       </div>
       {error && (
-        <Alert title={error} type="error" showIcon action={<Button onClick={refresh}>重试</Button>} />
+        <Alert title={error} type="error" showIcon action={<Button onClick={refresh}>{t.retry}</Button>} />
       )}
       <Table
         rowKey={def.id}
         loading={loading}
         dataSource={rows}
-        scroll={{ x: Math.max(860, def.fields.length * 150 + width) }}
+        scroll={{ x: Math.max(860, def.fields.length * 165 + width) }}
         columns={[
-          ...columns(def.fields, page),
-          { title: '操作', key: 'ops', fixed: 'end', width, render: (_, r) => ops(r) },
+          ...columns(i18n, def.fields, page),
+          { title: t.actions, key: 'ops', fixed: 'end', width, render: (_, r) => ops(r) },
         ]}
         pagination={{
           current: n,
@@ -575,6 +592,8 @@ function Listing({ page }: { page: string }) {
 }
 
 export function Dashboard() {
+  const i18n = useLocale()
+  const { t, locale } = i18n
   const { call, writable, open, inspect, refresh } = useConsole()
   const { data, error, loading } = useQuery(async () => {
     const [jobs, workers, stats] = await Promise.all([
@@ -591,10 +610,10 @@ export function Dashboard() {
   })
   useJobRefresh(!!data && data.counts[0] + data.counts[1] > 0)
   const metrics = [
-    { label: '排队中', icon: <ClockCircleOutlined />, color: '#7852df' },
-    { label: '处理中', icon: <SyncOutlined />, color: '#3966ff' },
-    { label: '已成功', icon: <CheckCircleOutlined />, color: '#09a87a' },
-    { label: '已失败', icon: <CloseCircleOutlined />, color: '#f06349' },
+    { label: t.queued, icon: <ClockCircleOutlined />, color: '#7852df' },
+    { label: t.processing, icon: <SyncOutlined />, color: '#3966ff' },
+    { label: t.succeeded, icon: <CheckCircleOutlined />, color: '#09a87a' },
+    { label: t.failed, icon: <CloseCircleOutlined />, color: '#f06349' },
   ]
   const [, , done, failed] = data?.counts || [0, 0, 0, 0]
   const max = Math.max(4, ...(data?.days || []).map((day) => day.value))
@@ -602,14 +621,14 @@ export function Dashboard() {
   return (
     <>
       <div className="title">
-        <h1>媒体处理概览</h1>
+        <h1>{t.mpsOverview}</h1>
         {writable && (
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => open('SubmitJobs', '提交任务')}>
-            提交任务
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => open('SubmitJobs', t.submitJob)}>
+            {t.submitJob}
           </Button>
         )}
       </div>
-      {error && <Alert type="error" title={error} action={<Button onClick={refresh}>重试</Button>} />}
+      {error && <Alert type="error" title={error} action={<Button onClick={refresh}>{t.retry}</Button>} />}
       <Spin spinning={loading && !data}>
         <div className="metrics">
           {metrics.map(({ label, icon, color }, i) => (
@@ -619,7 +638,7 @@ export function Dashboard() {
               </div>
               <div>
                 {label}
-                <strong>{data?.counts[i]?.toLocaleString() ?? '—'}</strong>
+                <strong>{data?.counts[i]?.toLocaleString(locale) ?? '—'}</strong>
               </div>
             </section>
           ))}
@@ -627,8 +646,8 @@ export function Dashboard() {
         <div className="charts">
           <section className="panel">
             <div className="panel-head">
-              <h2>任务提交趋势</h2>
-              <span>近 7 天</span>
+              <h2>{t.jobTrend}</h2>
+              <span>{t.lastWeek}</span>
             </div>
             <div className="plot">
               {[4, 3, 2, 1, 0].map((tick) => (
@@ -638,7 +657,7 @@ export function Dashboard() {
               ))}
               <div className="bars">
                 {data?.days.map((day) => (
-                  <Tooltip key={day.label} title={day.label + ' · ' + day.value + ' 个任务'}>
+                  <Tooltip key={day.label} title={day.label + ' · ' + t.jobCount(day.value)}>
                     <div>
                       <b style={{ height: (day.value / step) * 25 + '%' }} />
                       <span>{day.label}</span>
@@ -650,8 +669,8 @@ export function Dashboard() {
           </section>
           <section className="panel">
             <div className="panel-head">
-              <h2>计算节点</h2>
-              <span>{data?.workers.length ?? '—'} 个在线</span>
+              <h2>{t.workers}</h2>
+              <span>{t.online(data?.workers.length ?? '—')}</span>
             </div>
             <div className="workers">
               {data?.workers.length ? (
@@ -670,27 +689,25 @@ export function Dashboard() {
                       <span>
                         {w.CapabilityClass} {w.GpuSpec}
                       </span>
-                      <span>
-                        负载 {w.Running} / {w.Concurrency}
-                      </span>
+                      <span>{t.load(w.Running, w.Concurrency)}</span>
                     </div>
                   </div>
                 ))
               ) : (
-                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无在线节点" />
+                <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t.noWorkers} />
               )}
             </div>
             <div className="panel-head rate">
-              <span>任务成功率</span>
+              <span>{t.successRate}</span>
               <strong>{done + failed ? ((100 * done) / (done + failed)).toFixed(1) + '%' : '—'}</strong>
             </div>
           </section>
         </div>
         <section className="panel">
           <div className="panel-head">
-            <h2>最近任务</h2>
+            <h2>{t.recentJobs}</h2>
             <Button type="link" href="#jobs">
-              全部任务 <ArrowRightOutlined />
+              {t.allJobs} <ArrowRightOutlined />
             </Button>
           </div>
           <Table<Row>
@@ -699,18 +716,18 @@ export function Dashboard() {
             dataSource={data?.jobs.JobList?.filter((j) => j !== null) || []}
             scroll={{ x: 950 }}
             columns={[
-              ...columns(jobFields, 'jobs'),
+              ...columns(i18n, jobFields, 'jobs'),
               {
-                title: '操作',
-                width: 80,
+                title: t.actions,
+                width: 100,
                 render: (_, r) => (
-                  <Button type="link" onClick={() => inspect('任务详情', r)}>
-                    详情
+                  <Button type="link" onClick={() => inspect(t.jobDetails, r)}>
+                    {t.details}
                   </Button>
                 ),
               },
             ]}
-            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="暂无任务" /> }}
+            locale={{ emptyText: <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t.noJobs} /> }}
           />
         </section>
       </Spin>

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { chromium } from 'playwright-core'
+import { checkLoginLanguage, checkWorkspaceLanguage } from './smoke-i18n.mjs'
 
 const {
   OPENVAAS_ACCESS_KEY_ID: id,
@@ -124,9 +125,8 @@ try {
   for (const hash of ['overview', 'videos', 'tasks', 'callbacks', 'explorer'])
     await visit(hash, pages[hash] || '视频点播概览')
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0)
-  await page.locator('.profile').click()
-  await page.getByText('退出登录').click()
-  await page.locator('#AccessKeyId').waitFor()
+  await checkWorkspaceLanguage(page, true)
+  await checkLoginLanguage(page)
   assert.deepEqual(errors, [])
   console.log('VOD console smoke test passed' + (file ? ' including upload and HLS playback' : ''))
 } finally {

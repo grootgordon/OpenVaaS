@@ -1,3 +1,4 @@
+import { useLocale } from './i18n'
 import { useEffect, useState } from 'react'
 import {
   Alert,
@@ -31,18 +32,9 @@ import {
   ProfileOutlined,
   VideoCameraOutlined,
 } from '@ant-design/icons'
-import { date, labels, options, useConsole, useQuery, type Row } from './api'
+import { useConsole, useQuery, type Row } from './api'
 import type { Category, VideoDTO } from '../../../sdk/typescript/src/vod-types.ts'
 
-export function size(bytes = 0) {
-  if (!bytes) return '0 B'
-  const power = Math.min(4, Math.floor(Math.log(bytes) / Math.log(1024)))
-  return (
-    (bytes / 1024 ** power).toLocaleString('en-US', { maximumFractionDigits: 1 }) +
-    ' ' +
-    ['B', 'KB', 'MB', 'GB', 'TB'][power]
-  )
-}
 export function duration(value: string | number = 0) {
   const n = Math.round(Number(value))
   if (!n) return Number(value) > 0 ? '00:01' : '—'
@@ -52,6 +44,7 @@ export function duration(value: string | number = 0) {
     .join(':')
 }
 export function State({ value }: { value: string }) {
+  const { label } = useLocale()
   const color = ['Normal', 'enabled', 'success', 'Success'].includes(value)
     ? 'success'
     : ['fail', 'Blocked', 'Failed', 'failed'].includes(value)
@@ -61,7 +54,7 @@ export function State({ value }: { value: string }) {
         : 'default'
   return (
     <Tag color={color} variant="filled">
-      {labels[value] || value}
+      {label(value)}
     </Tag>
   )
 }
@@ -92,6 +85,7 @@ function Poster({ video }: { video: VideoDTO }) {
 }
 
 function Preview({ id }: { id: string }) {
+  const { t, size, locale } = useLocale()
   const { call } = useConsole()
   const [domain, setDomain] = useState<string>()
   const { data: domains } = useQuery(() => call('ListVodDomain', { DomainStatus: 'enabled', PageSize: 100 }))
@@ -114,10 +108,10 @@ function Preview({ id }: { id: string }) {
   return (
     <>
       <div className="panel-head">
-        <h2>播放预览</h2>
+        <h2>{t.playback}</h2>
         <Select
           allowClear
-          placeholder="默认播放域名"
+          placeholder={t.defaultDomain}
           style={{ width: '60%' }}
           value={domain}
           onChange={setDomain}
@@ -129,17 +123,19 @@ function Preview({ id }: { id: string }) {
       ) : !state.auth ? (
         <Spin />
       ) : !state.items?.length ? (
-        <Empty description="暂无可播放的流，请先完成转码" />
+        <Empty description={t.noStreams} />
       ) : (
         <>
           <iframe
-            title="视频播放器"
+            title={t.playerTitle}
+            lang={locale}
+            data-messages={JSON.stringify(t.player)}
             allow="autoplay; fullscreen"
             className="vod-player"
             referrerPolicy="no-referrer"
             src={'/play#playauth=' + encodeURIComponent(state.auth)}
           />
-          <p className="vod-note">播放地址带有临时授权，请仅分享给有权观看的用户。</p>
+          <p className="vod-note">{t.shareTip}</p>
           {state.items.map((item) => (
             <div className="vod-stream" key={item.PlayURL}>
               <Tag>{item.Definition}</Tag>
@@ -148,7 +144,7 @@ function Preview({ id }: { id: string }) {
                 {size(item.Size)}
               </span>
               <Typography.Text copyable={{ text: item.PlayURL, icon: [<LinkOutlined />, <CopyOutlined />] }}>
-                复制地址
+                {t.copyUrl}
               </Typography.Text>
             </div>
           ))}
@@ -159,6 +155,7 @@ function Preview({ id }: { id: string }) {
 }
 
 function VideoDetails({ video, close }: { video: VideoDTO; close: () => void }) {
+  const { t, date, size } = useLocale()
   const { call, writable, open } = useConsole()
   const id = video.VideoId
   const { data, error } = useQuery(() => call('GetVideoInfo', { VideoId: id }), id)
@@ -183,7 +180,7 @@ function VideoDetails({ video, close }: { video: VideoDTO; close: () => void }) 
         pagination={false}
         columns={[
           {
-            title: '任务 ID',
+            title: t.taskId,
             ellipsis: true,
             render: (_, r) => (
               <Typography.Text ellipsis copyable>
@@ -192,15 +189,15 @@ function VideoDetails({ video, close }: { video: VideoDTO; close: () => void }) 
             ),
           },
           {
-            title: '状态',
-            width: 100,
+            title: t.status,
+            width: 150,
             render: (_, r) => (
               <Tooltip title={r.ErrorMessage}>
                 <State value={r.Status} />
               </Tooltip>
             ),
           },
-          { title: '提交时间', dataIndex: 'CreationTime', width: 175, render: date },
+          { title: t.submitted, dataIndex: 'CreationTime', width: 195, render: date },
         ]}
       />
     )
@@ -211,34 +208,40 @@ function VideoDetails({ video, close }: { video: VideoDTO; close: () => void }) 
         column={2}
         size="small"
         items={[
-          { label: '视频 ID', children: <Typography.Text copyable>{id}</Typography.Text>, span: 2 },
-          { label: '状态', children: <State value={info.Status} /> },
-          { label: '时长', children: duration(info.Duration) },
+          { label: t.videoId, children: <Typography.Text copyable>{id}</Typography.Text>, span: 2 },
+          { label: t.status, children: <State value={info.Status} /> },
+          { label: t.duration, children: duration(info.Duration) },
           {
-            label: '源文件',
+            label: t.sourceFile,
             children: src ? src.SourceFormat.toUpperCase() + ' · ' + size(src.SourceSize) : '—',
           },
-          { label: '分辨率', children: src?.SourceWidth ? src.SourceWidth + ' × ' + src.SourceHeight : '—' },
-          { label: '分类', children: info.CategoryName || '未分类' },
-          { label: '标签', children: info.Tags || '—' },
-          { label: '描述', children: info.Description || '—', span: 2 },
+          {
+            label: t.resolution,
+            children: src?.SourceWidth ? src.SourceWidth + ' × ' + src.SourceHeight : '—',
+          },
+          { label: t.category, children: info.CategoryName || t.uncategorized },
+          { label: t.tags, children: info.Tags || '—' },
+          { label: t.description, children: info.Description || '—', span: 2 },
         ]}
       />
       {writable && (
         <Space wrap style={{ marginBlock: 18 }}>
-          <Button icon={<EditOutlined />} onClick={() => open('UpdateVideoInfo', '编辑视频', info)}>
-            编辑信息
+          <Button icon={<EditOutlined />} onClick={() => open('UpdateVideoInfo', t.editVideo, info)}>
+            {t.editInfo}
           </Button>
           {ready && (
             <>
-              <Button type="primary" onClick={() => open('SubmitTranscodeJobs', '提交转码', { VideoId: id })}>
-                提交转码
+              <Button
+                type="primary"
+                onClick={() => open('SubmitTranscodeJobs', t.submitTranscode, { VideoId: id })}
+              >
+                {t.submitTranscode}
               </Button>
               <Button
                 icon={<CameraOutlined />}
-                onClick={() => open('SubmitSnapshotJob', '截图与封面', { VideoId: id })}
+                onClick={() => open('SubmitSnapshotJob', t.snapshots, { VideoId: id })}
               >
-                截图与封面
+                {t.snapshots}
               </Button>
             </>
           )}
@@ -248,29 +251,29 @@ function VideoDetails({ video, close }: { video: VideoDTO; close: () => void }) 
         <Tabs
           destroyOnHidden
           items={[
-            { key: 'play', label: '在线播放', children: <Preview key={info.Status} id={id} /> },
+            { key: 'play', label: t.play, children: <Preview key={info.Status} id={id} /> },
             {
               key: 'transcode',
-              label: '转码记录',
+              label: t.transcodeHistory,
               children: taskList(jobs.data?.TranscodeTaskList, jobs.error),
             },
             {
               key: 'snapshots',
-              label: '截图记录',
+              label: t.snapshotHistory,
               children: (
                 <>
                   {taskList(snapshots.data?.SnapshotJobList, snapshots.error)}
                   <div className="vod-shots">
                     {snapshots.data?.SnapshotJobList?.flatMap((j) => j.Result?.Snapshots || []).map((x) => (
                       <a href={x.URL} key={x.Object} target="_blank" rel="noreferrer">
-                        <img alt={'截图 ' + x.Id} src={x.URL} />
+                        <img alt={t.snapshotAlt(x.Id)} src={x.URL} />
                       </a>
                     ))}
                   </div>
                 </>
               ),
             },
-            { key: 'source', label: '源文件信息', children: <pre>{JSON.stringify(src, null, 2)}</pre> },
+            { key: 'source', label: t.sourceInfo, children: <pre>{JSON.stringify(src, null, 2)}</pre> },
           ]}
         />
       )}
@@ -279,6 +282,7 @@ function VideoDetails({ video, close }: { video: VideoDTO; close: () => void }) 
 }
 
 export function VideoLibrary({ recent = false, resume }: { recent?: boolean; resume: (id: string) => void }) {
+  const { t, date, shortDate, options } = useLocale()
   const { call, open, writable, refresh } = useConsole()
   const { modal, message } = App.useApp()
   const [selected, select] = useState<VideoDTO>()
@@ -320,36 +324,36 @@ export function VideoLibrary({ recent = false, resume }: { recent?: boolean; res
         trigger={['click']}
         menu={{
           items: [
-            { label: '编辑信息', key: 'edit', icon: <EditOutlined /> },
+            { label: t.editInfo, key: 'edit', icon: <EditOutlined /> },
             ...(v.Status === 'Blocked'
               ? []
               : v.Status === 'Uploading'
-                ? [{ key: 'resume', label: '继续上传' }]
+                ? [{ key: 'resume', label: t.resume }]
                 : [
-                    { key: 'transcode', label: '提交转码' },
-                    { key: 'snapshot', label: '截图与封面', icon: <CameraOutlined /> },
+                    { key: 'transcode', label: t.submitTranscode },
+                    { key: 'snapshot', label: t.snapshots, icon: <CameraOutlined /> },
                   ]),
             { type: 'divider' },
-            { key: 'delete', label: '删除视频', danger: true, icon: <DeleteOutlined /> },
+            { key: 'delete', label: t.deleteVideo, danger: true, icon: <DeleteOutlined /> },
           ],
           onClick: ({ key }) => {
             const args = { VideoId: v.VideoId }
-            if (key === 'edit') open('UpdateVideoInfo', '编辑视频', v)
+            if (key === 'edit') open('UpdateVideoInfo', t.editVideo, v)
             if (key === 'resume') resume(v.VideoId)
-            if (key === 'transcode') open('SubmitTranscodeJobs', '提交转码', args)
-            if (key === 'snapshot') open('SubmitSnapshotJob', '截图与封面', args)
+            if (key === 'transcode') open('SubmitTranscodeJobs', t.submitTranscode, args)
+            if (key === 'snapshot') open('SubmitSnapshotJob', t.snapshots, args)
             if (key === 'delete')
               modal.confirm({
-                title: '删除「' + v.Title + '」？',
-                content: '源文件、封面和转码产物将被清理，无法撤销。',
-                okText: '删除',
+                title: t.confirmDeleteVideo(v.Title),
+                content: t.deleteWarning,
+                okText: t.remove,
                 okButtonProps: { danger: true },
                 onOk: async () => {
                   try {
                     await call('DeleteVideo', args)
                     if (videos.length === 1 && page > 1) setPage(page - 1)
                     refresh()
-                    message.success('视频已删除')
+                    message.success(t.videoDeleted)
                   } catch (e) {
                     message.error((e as Error).message)
                     throw e
@@ -359,36 +363,36 @@ export function VideoLibrary({ recent = false, resume }: { recent?: boolean; res
           },
         }}
       >
-        <Button type="text" aria-label={'管理 ' + v.Title} icon={<EllipsisOutlined />} />
+        <Button type="text" aria-label={t.manageVideo(v.Title)} icon={<EllipsisOutlined />} />
       </Dropdown>
     )
   return (
     <>
       {recent ? (
         <div className="panel-head">
-          <h2>最近上传</h2>
+          <h2>{t.recentUploads}</h2>
           <Button type="link" href="#videos">
-            全部视频 →
+            {t.allVideos} →
           </Button>
         </div>
       ) : (
         <div className="vod-filters">
           <Input.Search
-            placeholder="搜索标题、标签或描述"
+            placeholder={t.searchLibrary}
             allowClear
             style={{ width: 270 }}
             onSearch={(s) => filter({ Title: s.trim() || undefined })}
           />
           <Select
             allowClear
-            placeholder="全部状态"
-            style={{ width: 132 }}
+            placeholder={t.allStatuses}
+            style={{ width: 170 }}
             options={options(['Normal', 'Uploading', 'Transcoding', 'Blocked'])}
             onChange={(Status) => filter({ Status })}
           />
           <Select
             allowClear
-            placeholder="全部分类"
+            placeholder={t.allCategories}
             style={{ width: 150 }}
             options={flatten(cats.data || [])}
             onChange={(CategoryId) => filter({ CategoryId })}
@@ -397,8 +401,8 @@ export function VideoLibrary({ recent = false, resume }: { recent?: boolean; res
             value={view}
             onChange={switchView}
             options={[
-              { value: 'grid', icon: <AppstoreOutlined />, label: '卡片' },
-              { value: 'table', icon: <ProfileOutlined />, label: '列表' },
+              { value: 'grid', icon: <AppstoreOutlined />, label: t.grid },
+              { value: 'table', icon: <ProfileOutlined />, label: t.list },
             ]}
           />
         </div>
@@ -408,16 +412,14 @@ export function VideoLibrary({ recent = false, resume }: { recent?: boolean; res
         {!videos.length ? (
           <div className="panel vod-empty">
             <Empty
-              description={
-                filters.Title || filters.Status || filters.CategoryId ? '没有符合筛选条件的视频' : '暂无视频'
-              }
+              description={filters.Title || filters.Status || filters.CategoryId ? t.noMatches : t.noVideos}
             />
           </div>
         ) : view === 'grid' ? (
           <div className="vod-grid">
             {videos.map((v) => (
               <article className="vod-tile" key={v.VideoId}>
-                <button aria-label={'查看 ' + v.Title} className="vod-thumb" onClick={() => select(v)}>
+                <button aria-label={t.viewVideo(v.Title)} className="vod-thumb" onClick={() => select(v)}>
                   <Poster video={v} />
                 </button>
                 <div className="vod-caption">
@@ -429,7 +431,7 @@ export function VideoLibrary({ recent = false, resume }: { recent?: boolean; res
                   </div>
                   <div>
                     <span>
-                      {v.CategoryName || '未分类'} · {date(v.CreationTime).slice(5, 16)}
+                      {v.CategoryName || t.uncategorized} · {shortDate(v.CreationTime)}
                     </span>
                     <State value={v.Status} />
                   </div>
@@ -446,7 +448,7 @@ export function VideoLibrary({ recent = false, resume }: { recent?: boolean; res
               scroll={{ x: 830 }}
               columns={[
                 {
-                  title: '视频名称',
+                  title: t.videoName,
                   ellipsis: true,
                   render: (_, v) => (
                     <Button type="link" onClick={() => select(v)}>
@@ -455,7 +457,7 @@ export function VideoLibrary({ recent = false, resume }: { recent?: boolean; res
                   ),
                 },
                 {
-                  title: '视频 ID',
+                  title: t.videoId,
                   width: 170,
                   render: (_, v) => (
                     <Typography.Text ellipsis copyable>
@@ -463,11 +465,11 @@ export function VideoLibrary({ recent = false, resume }: { recent?: boolean; res
                     </Typography.Text>
                   ),
                 },
-                { title: '分类', dataIndex: 'CategoryName', render: (x) => x || '未分类' },
-                { title: '时长', dataIndex: 'Duration', render: duration, width: 92 },
-                { title: '状态', dataIndex: 'Status', render: (v) => <State value={v} />, width: 100 },
-                { title: '上传时间', dataIndex: 'CreationTime', render: date, width: 182 },
-                { title: '操作', width: 80, render: (_, v) => more(v) },
+                { title: t.category, dataIndex: 'CategoryName', render: (x) => x || t.uncategorized },
+                { title: t.duration, dataIndex: 'Duration', render: duration, width: 92 },
+                { title: t.status, dataIndex: 'Status', render: (v) => <State value={v} />, width: 150 },
+                { title: t.uploaded, dataIndex: 'CreationTime', render: date, width: 195 },
+                { title: t.actions, width: 90, render: (_, v) => more(v) },
               ]}
             />
           </section>
@@ -482,7 +484,7 @@ export function VideoLibrary({ recent = false, resume }: { recent?: boolean; res
           onChange={setPage}
           showSizeChanger={false}
           pageSize={limit}
-          showTotal={(n) => '共 ' + n + ' 个视频'}
+          showTotal={(n) => t.videoCount(n)}
         />
       )}
       {selected && <VideoDetails video={selected} close={() => select(undefined)} />}

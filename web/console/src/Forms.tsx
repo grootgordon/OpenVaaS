@@ -1,3 +1,4 @@
+import { useLocale, type TextKey, type Messages } from './i18n'
 import { useState } from 'react'
 import { VodField, vodFields } from './VodFields'
 import { Alert, App, Button, Drawer, Form, Input, InputNumber, Select, Space, Tabs, Typography } from 'antd'
@@ -5,7 +6,7 @@ import { MinusCircleOutlined, PlusOutlined, SendOutlined } from '@ant-design/ico
 import vod from '../../../docs/contract/vod.json'
 import mps from '../../../docs/contract/mps.json'
 import identity from '../../../docs/contract/identity.json'
-import { isVod, service, options, pretty, useConsole, useQuery, type Row, type Action } from './api'
+import { isVod, service, pretty, useConsole, useQuery, type Row, type Action } from './api'
 
 export type Edit = { action: Action; title: string; row?: Row }
 type Field = { name: string; required?: boolean; doc?: string; type: { kind: string } }
@@ -18,75 +19,75 @@ const fields = (action: string) =>
     (f) => f.name !== 'UserId' || action === 'UpdateUser',
   )
 const nested = (f: Field) => ['array', 'object', 'map'].includes(f.type.kind)
-const titles: Record<string, string> = {
-  Name: '名称',
-  Title: '标题',
-  FileName: '文件名',
-  Description: '描述',
-  Tags: '标签（用逗号分隔）',
-  CoverURL: '封面地址',
-  CategoryId: '分类',
-  ParentId: '上级分类',
-  CategoryName: '分类名称',
-  SortValue: '排序值',
-  TemplateGroupId: '转码模板组',
-  TranscodeTemplateList: '输出规格',
-  IsDefault: '默认模板组',
-  VideoId: '视频 ID',
-  SnapshotType: '截图类型',
-  Count: '截图数量',
-  Interval: '间隔（秒）',
-  CoverSnapshot: '设为视频封面',
-  NormalSnapshotConfig: '普通截图参数',
-  SpriteSnapshotConfig: '雪碧图参数',
-  WatermarkData: '水印列表',
-  EncryptConfig: '加密配置',
-  CallbackURL: '回调地址',
-  AuthKey: '回调签名密钥',
-  EventTypes: '订阅事件',
-  DomainName: '播放域名',
-  SourceType: '源站类型',
-  OriginAddress: '源站地址',
-  DomainStatus: '域名状态',
-  ObjectPath: '完整 URL 或对象路径',
-  ObjectType: '刷新类型',
-  DomainNames: '域名列表',
-  Functions: '配置项',
-  UploadURLs: '来源视频',
-  State: '状态',
-  CapabilityClass: '节点类型',
-  MaxConcurrency: '并发配额（0 表示不限）',
-  Container: '封装格式',
-  Video: '视频参数',
-  Audio: '音频参数',
-  Watermarks: '水印列表',
-  TransConfig: '转码配置',
-  MuxConfig: '复用配置',
-  SnapshotConfig: '截图配置',
-  WatermarkConfig: '水印配置',
-  Topology: '工作流拓扑',
-  Bucket: '存储桶名称',
-  Endpoint: 'S3 兼容端点',
-  Region: '区域',
-  Scope: '权限范围',
-  UserName: '用户名',
-  NewUserName: '新用户名',
-  Role: '账号类型',
-  PipelineId: '处理管道',
-  OutputBucket: '输出存储桶',
-  OutputLocation: '输出区域',
-  ClientRequestId: '幂等请求 ID',
-  Priority: '优先级（0–9）',
-  UserData: '自定义数据',
-  AnalysisConfig: '分析配置',
-  AccessKey: isVod ? '新播放密钥（16–128 个字符）' : '存储访问密钥 ID',
-  SecretKey: '存储访问密钥 Secret',
+const titles: Record<string, TextKey> = {
+  Name: 'name',
+  Title: 'title',
+  FileName: 'fileName',
+  Description: 'description',
+  Tags: 'tagsHint',
+  CoverURL: 'coverUrl',
+  CategoryId: 'category',
+  ParentId: 'parent',
+  CategoryName: 'categoryName',
+  SortValue: 'sortOrder',
+  TemplateGroupId: 'templateGroup',
+  TranscodeTemplateList: 'outputs',
+  IsDefault: 'defaultGroup',
+  VideoId: 'videoId',
+  SnapshotType: 'snapshotType',
+  Count: 'snapshotCount',
+  Interval: 'interval',
+  CoverSnapshot: 'useCover',
+  NormalSnapshotConfig: 'normalConfig',
+  SpriteSnapshotConfig: 'spriteConfig',
+  WatermarkData: 'watermarks',
+  EncryptConfig: 'encryption',
+  CallbackURL: 'callbackUrl',
+  AuthKey: 'callbackKey',
+  EventTypes: 'events',
+  DomainName: 'playbackDomain',
+  SourceType: 'originType',
+  OriginAddress: 'originAddress',
+  DomainStatus: 'domainStatus',
+  ObjectPath: 'objectPath',
+  ObjectType: 'objectType',
+  DomainNames: 'domainNames',
+  Functions: 'functions',
+  UploadURLs: 'sourceVideos',
+  State: 'status',
+  CapabilityClass: 'workerType',
+  MaxConcurrency: 'maxConcurrency',
+  Container: 'container',
+  Video: 'videoParams',
+  Audio: 'audioParams',
+  Watermarks: 'watermarks',
+  TransConfig: 'transcodeConfig',
+  MuxConfig: 'muxConfig',
+  SnapshotConfig: 'snapshotConfig',
+  WatermarkConfig: 'watermarkConfig',
+  Topology: 'topology',
+  Bucket: 'bucketName',
+  Endpoint: 's3Endpoint',
+  Region: 'region',
+  Scope: 'scope',
+  UserName: 'userName',
+  NewUserName: 'newUserName',
+  Role: 'accountType',
+  PipelineId: 'pipeline',
+  OutputBucket: 'outputBucket',
+  OutputLocation: 'outputRegion',
+  ClientRequestId: 'requestId',
+  Priority: 'priority',
+  UserData: 'userData',
+  AnalysisConfig: 'analysisConfig',
+  AccessKey: isVod ? 'playbackKey' : 'storageKey',
+  SecretKey: 'storageSecret',
 }
-const jobs: Record<string, string> = {
-  SubmitJobs: '视频转码',
-  SubmitSnapshotJob: '视频截图',
-  SubmitMediaInfoJob: '媒体信息提取',
-  SubmitAnalysisJob: '媒体分析',
+const jobs: Record<string, TextKey> = {
+  SubmitJobs: 'transcode',
+  SubmitSnapshotJob: 'snapshot',
+  SubmitMediaInfoJob: 'mediaInfo',
+  SubmitAnalysisJob: 'analysis',
 }
 const defaults: Row = {
   AddMediaWorkflow: { Topology: { Activities: { probe: { Type: 'MediaInfo' } }, Dependencies: {} } },
@@ -128,7 +129,6 @@ const defaults: Row = {
       }
     : {}),
 }
-const required = [{ required: true, message: '请填写此项' }]
 const secret = /secret|password|accesskey$|authkey|token/i
 
 function initial(action: string, row?: Row) {
@@ -166,7 +166,7 @@ function initial(action: string, row?: Row) {
   if (!isVod && action.startsWith('Submit')) result.ClientRequestId = crypto.randomUUID?.()
   return result
 }
-function parse(action: string, values: Row, explorer = false) {
+function parse(t: Messages, action: string, values: Row, explorer = false) {
   const result: Row = {}
   for (const f of fields(action)) {
     const value = values[f.name]
@@ -178,7 +178,7 @@ function parse(action: string, values: Row, explorer = false) {
     if (nested(f) && typeof value === 'string') {
       const v = JSON.parse(value)
       if (v === null || typeof v !== 'object' || Array.isArray(v) !== (f.type.kind === 'array'))
-        throw new Error(f.name + ' 的 JSON 类型错误')
+        throw new Error(t.invalidType(f.name))
       result[f.name] = v
     } else result[f.name] = value
   }
@@ -194,6 +194,7 @@ function parse(action: string, values: Row, explorer = false) {
 }
 
 function Parameter({ f, explorer = false }: { f: Field; explorer?: boolean }) {
+  const { t, options, required } = useLocale()
   const k = f.name
   const kind = f.type.kind
   const choices: Record<string, string[]> = {
@@ -205,7 +206,7 @@ function Parameter({ f, explorer = false }: { f: Field; explorer?: boolean }) {
     DomainStatus: ['enabled', 'disabled'],
     SnapshotType: ['Normal', 'Sprite'],
   }
-  const label = explorer ? k : titles[k] || k
+  const label = explorer ? k : titles[k] ? t[titles[k]] : k
   const input = nested(f) ? (
     <Input.TextArea
       className="code"
@@ -215,7 +216,16 @@ function Parameter({ f, explorer = false }: { f: Field; explorer?: boolean }) {
   ) : secret.test(k) ? (
     <Input.Password autoComplete="new-password" />
   ) : !explorer && choices[k] ? (
-    <Select options={options(choices[k])} />
+    <Select
+      options={
+        k === 'SnapshotType'
+          ? [
+              { value: 'Normal', label: t.normalSnapshot },
+              { value: 'Sprite', label: t.labels.Sprite },
+            ]
+          : options(choices[k])
+      }
+    />
   ) : ['int', 'flexint', 'number'].includes(kind) ? (
     <InputNumber
       style={{ width: '100%' }}
@@ -242,11 +252,7 @@ function Parameter({ f, explorer = false }: { f: Field; explorer?: boolean }) {
     <Form.Item
       name={k}
       label={label + (nested(f) ? ' · JSON' : '')}
-      extra={
-        !explorer && isVod && k === 'CoverURL'
-          ? '留空保留当前封面。也可以在视频详情中通过截图更新。'
-          : undefined
-      }
+      extra={!explorer && isVod && k === 'CoverURL' ? t.coverTip : undefined}
       tooltip={f.doc}
       rules={[
         ...(f.required || (!explorer && ['Topology', 'WatermarkConfig', 'SnapshotConfig'].includes(k))
@@ -260,7 +266,7 @@ function Parameter({ f, explorer = false }: { f: Field; explorer?: boolean }) {
                     try {
                       JSON.parse(v)
                     } catch {
-                      throw Error('请填写有效的 JSON')
+                      throw Error(t.invalidJson)
                     }
                 },
               },
@@ -274,6 +280,7 @@ function Parameter({ f, explorer = false }: { f: Field; explorer?: boolean }) {
 }
 
 function JobFields({ action }: { action: Action }) {
+  const { t, required } = useLocale()
   const { call } = useConsole()
   const { data, error } = useQuery(async () => {
     async function choices(action: 'ListPipeline' | 'ListTranscodeTemplate', list: string, id: string) {
@@ -296,55 +303,57 @@ function JobFields({ action }: { action: Action }) {
     return {
       pipes,
       templates,
-      buckets: options((b.BucketList || []).filter((b) => b.Status === 'Active').map((b) => b.Bucket)),
+      buckets: (b.BucketList || [])
+        .filter((b) => b.Status === 'Active')
+        .map(({ Bucket }) => ({ value: Bucket, label: Bucket })),
     }
   })
   return (
     <>
       {error && <Alert type="error" title={error} />}
-      {data && !data.buckets.length && <Alert type="warning" title="请先在存储管理中登记或启用存储桶。" />}
-      <Form.Item label="输入存储桶" name={['Input', 'Bucket']} rules={required}>
-        <Select showSearch options={data?.buckets} placeholder="选择输入存储桶" />
+      {data && !data.buckets.length && <Alert type="warning" title={t.needBucket} />}
+      <Form.Item label={t.inputBucket} name={['Input', 'Bucket']} rules={required}>
+        <Select showSearch options={data?.buckets} placeholder={t.selectBucket} />
       </Form.Item>
-      <Form.Item label="输入文件路径" name={['Input', 'Object']} rules={required}>
+      <Form.Item label={t.inputPath} name={['Input', 'Object']} rules={required}>
         <Input placeholder="video/source.mp4" />
       </Form.Item>
       {action !== 'SubmitMediaWorkflowJob' && (
-        <Form.Item label="处理管道" name="PipelineId">
+        <Form.Item label={t.pipeline} name="PipelineId">
           <Select
             allowClear
             showSearch={{ optionFilterProp: 'label' }}
             options={data?.pipes}
-            placeholder="默认管道"
+            placeholder={t.defaultPipeline}
           />
         </Form.Item>
       )}
       {['SubmitJobs', 'SubmitSnapshotJob'].includes(action) && (
-        <Form.Item label="输出存储桶" name="OutputBucket">
-          <Select allowClear placeholder="与输入存储桶相同" options={data?.buckets} />
+        <Form.Item label={t.outputBucket} name="OutputBucket">
+          <Select allowClear placeholder={t.sameBucket} options={data?.buckets} />
         </Form.Item>
       )}
       {action === 'SubmitJobs' && (
         <>
-          {data && !data.templates.length && <Alert type="warning" title="请先在模板管理中创建转码模板。" />}
+          {data && !data.templates.length && <Alert type="warning" title={t.needTemplate} />}
           <Form.List name="Outputs">
             {(items, { add, remove }) => (
               <>
                 {items.map(({ key, name }) => (
                   <div className="output" key={key}>
-                    <Form.Item label="转码模板" name={[name, 'TemplateId']} rules={required}>
+                    <Form.Item label={t.transcodeTemplate} name={[name, 'TemplateId']} rules={required}>
                       <Select
                         showSearch={{ optionFilterProp: 'label' }}
                         options={data?.templates}
-                        placeholder="选择模板"
+                        placeholder={t.selectTemplate}
                       />
                     </Form.Item>
-                    <Form.Item label="输出文件路径" name={[name, 'OutputObject']} rules={required}>
+                    <Form.Item label={t.outputPath} name={[name, 'OutputObject']} rules={required}>
                       <Input placeholder="output/video.mp4" />
                     </Form.Item>
                     {items.length > 1 && (
                       <Button
-                        aria-label="删除输出"
+                        aria-label={t.removeOutput}
                         type="text"
                         icon={<MinusCircleOutlined />}
                         onClick={() => remove(name)}
@@ -359,7 +368,7 @@ function JobFields({ action }: { action: Action }) {
                   disabled={items.length >= 20}
                   onClick={() => add()}
                 >
-                  添加输出
+                  {t.addOutput}
                 </Button>
               </>
             )}
@@ -371,6 +380,7 @@ function JobFields({ action }: { action: Action }) {
 }
 
 export function VodChoice({ field }: { field: Field }) {
+  const { t, required } = useLocale()
   const { call } = useConsole()
   const groups = field.name === 'TemplateGroupId'
   const { data, error, loading } = useQuery(async () => {
@@ -379,12 +389,12 @@ export function VodChoice({ field }: { field: Field }) {
         (await call('ListTranscodeTemplateGroups', { PageSize: 100 })).TranscodeTemplateGroupList?.map(
           (g) => ({
             value: Number(g.TranscodeTemplateGroupId),
-            label: g.Name + (g.IsDefault ? ' · 默认' : ''),
+            label: g.Name + (g.IsDefault ? ' · ' + t.default : ''),
           }),
         ) || []
       )
     const list = (await call('GetCategories')).CategoryList || []
-    const opts = [{ value: 0, label: field.name === 'ParentId' ? '根分类' : '未分类' }]
+    const opts = [{ value: 0, label: field.name === 'ParentId' ? t.rootCategory : t.uncategorized }]
     function walk(nodes: Row[], prefix = '') {
       for (const c of nodes) {
         if (field.name === 'ParentId' && c.Level >= 3) continue
@@ -398,7 +408,7 @@ export function VodChoice({ field }: { field: Field }) {
   return (
     <Form.Item
       name={field.name}
-      label={titles[field.name]}
+      label={t[titles[field.name]]}
       rules={field.required ? required : []}
       help={error}
       validateStatus={error ? 'error' : undefined}
@@ -407,13 +417,14 @@ export function VodChoice({ field }: { field: Field }) {
         loading={loading}
         options={data}
         allowClear={!field.required}
-        placeholder={groups ? (field.required ? '选择模板组' : '仅上传源文件') : '选择分类'}
+        placeholder={groups ? (field.required ? t.selectGroup : t.sourceOnly) : t.selectCategory}
       />
     </Form.Item>
   )
 }
 
 function EditorForm({ action, row, close }: { action: Action; row?: Row; close: () => void }) {
+  const { t, required } = useLocale()
   const { call, refresh, inspect } = useConsole()
   const { message } = App.useApp()
   const [loading, busy] = useState(false)
@@ -425,12 +436,12 @@ function EditorForm({ action, row, close }: { action: Action; row?: Row; close: 
     busy(true)
     fail('')
     try {
-      const out: Row = await call(action, parse(action, values))
+      const out: Row = await call(action, parse(t, action, values))
       close()
       refresh()
-      if (out.UploadJobIds) inspect('已提交拉取任务', out)
-      else if (out.AccessKey) inspect('密钥已创建，请立即保存 Secret', out)
-      else message.success(isJob ? '已提交任务' : '已保存')
+      if (out.UploadJobIds) inspect(t.pullSubmitted, out)
+      else if (out.AccessKey) inspect(t.keyCreated, out)
+      else message.success(isJob ? t.jobSubmitted : t.saved)
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -482,12 +493,12 @@ function EditorForm({ action, row, close }: { action: Action; row?: Row; close: 
         if (k === 'NotifyConfig')
           return (
             <div key={k}>
-              <Form.Item name="Callback" label="回调通知">
+              <Form.Item name="Callback" label={t.callback}>
                 <Select
                   options={[
-                    ...(row ? [{ label: '保留当前配置', value: 'keep' }] : []),
-                    { label: '关闭', value: 'None' },
-                    { label: '设置 Webhook', value: 'Webhook' },
+                    ...(row ? [{ label: t.keepConfig, value: 'keep' }] : []),
+                    { label: t.off, value: 'None' },
+                    { label: t.setWebhook, value: 'Webhook' },
                   ]}
                 />
               </Form.Item>
@@ -495,21 +506,17 @@ function EditorForm({ action, row, close }: { action: Action; row?: Row; close: 
                 <>
                   <Form.Item
                     name="URL"
-                    label="回调地址"
+                    label={t.callbackUrl}
                     rules={required}
                     initialValue={row?.NotifyConfig?.URL}
                   >
                     <Input placeholder="https://" />
                   </Form.Item>
-                  <Form.Item
-                    name="Secret"
-                    label="回调密钥"
-                    extra="保存后将替换原有密钥，留空表示不设置密钥。"
-                  >
+                  <Form.Item name="Secret" label={t.webhookKey} extra={t.replaceKey}>
                     <Input.Password autoComplete="new-password" />
                   </Form.Item>
-                  <Form.Item name="Events" label="事件名称" initialValue={row?.NotifyConfig?.Events}>
-                    <Select mode="tags" placeholder="默认接收全部事件" />
+                  <Form.Item name="Events" label={t.eventNames} initialValue={row?.NotifyConfig?.Events}>
+                    <Select mode="tags" placeholder={t.receiveAll} />
                   </Form.Item>
                 </>
               )}
@@ -521,9 +528,9 @@ function EditorForm({ action, row, close }: { action: Action; row?: Row; close: 
       {error && <Alert type="error" showIcon title={error} />}
       <div className="submit">
         <Space>
-          <Button onClick={close}>取消</Button>
+          <Button onClick={close}>{t.cancel}</Button>
           <Button type="primary" htmlType="submit" loading={loading}>
-            {isJob ? '提交' : '保存'}
+            {isJob ? t.submit : t.save}
           </Button>
         </Space>
       </div>
@@ -532,12 +539,13 @@ function EditorForm({ action, row, close }: { action: Action; row?: Row; close: 
 }
 
 export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
+  const { t } = useLocale()
   const [action, select] = useState(edit.action)
   return (
     <Drawer title={edit.title} size={540} open onClose={close}>
       {edit.action === 'SubmitJobs' && (
         <Tabs
-          items={Object.entries(jobs).map(([key, label]) => ({ key, label }))}
+          items={Object.entries(jobs).map(([key, label]) => ({ key, label: t[label] }))}
           activeKey={action}
           onChange={(v) => select(v as Action)}
         />
@@ -548,6 +556,7 @@ export function Editor({ edit, close }: { edit: Edit; close: () => void }) {
 }
 
 function Tester({ action }: { action: Action }) {
+  const { t } = useLocale()
   const { call, refresh } = useConsole()
   const { modal } = App.useApp()
   const [result, setResult] = useState('')
@@ -563,7 +572,7 @@ function Tester({ action }: { action: Action }) {
   const run = async (v: Row) => {
     busy(true)
     try {
-      const result = await call(action, parse(action, v, true))
+      const result = await call(action, parse(t, action, v, true))
       setResult(pretty(result))
       if (!/^(List|Query|Search|Get|Describe)/.test(action)) refresh()
     } catch (e) {
@@ -580,7 +589,7 @@ function Tester({ action }: { action: Action }) {
         onFinish={(values) => {
           if (/^(Delete|Cancel|Disable|Deactivate)/.test(action)) {
             modal.confirm({
-              title: '确认执行 ' + action + '？',
+              title: t.confirmAction(action),
               okButtonProps: { danger: true },
               onOk: () => run(values),
             })
@@ -591,8 +600,12 @@ function Tester({ action }: { action: Action }) {
           try {
             setParams(
               JSON.stringify(
-                parse(action, v, true),
-                (key, val) => (secret.test(key) || /functions|url|userdata|originaddress|notifyconfig|objectpath/i.test(key) ? '***' : val),
+                parse(t, action, v, true),
+                (key, val) =>
+                  secret.test(key) ||
+                  /functions|url|userdata|originaddress|notifyconfig|objectpath/i.test(key)
+                    ? '***'
+                    : val,
                 2,
               ),
             )
@@ -606,21 +619,19 @@ function Tester({ action }: { action: Action }) {
         {fields(action).map((f) => (
           <Parameter key={f.name} f={f} explorer />
         ))}
-        {!/^(Query|List|Search|Get|Describe)/.test(action) && (
-          <Alert type="warning" title="此操作会修改实际资源，请确认请求参数。" />
-        )}
+        {!/^(Query|List|Search|Get|Describe)/.test(action) && <Alert type="warning" title={t.writeWarning} />}
         <Button loading={loading} type="primary" htmlType="submit" icon={<SendOutlined />}>
-          发送请求
+          {t.send}
         </Button>
       </Form>
       <div>
         <section className="panel">
-          <h2>响应结果</h2>
-          <pre>{result || '等待发送请求'}</pre>
+          <h2>{t.response}</h2>
+          <pre>{result || t.waiting}</pre>
         </section>
         <section className="panel">
-          <h2>SDK 示例</h2>
-          <p>使用环境变量配置 {service} 端点和访问密钥。</p>
+          <h2>{t.examples}</h2>
+          <p>{t.sdkHelp(service)}</p>
           <Tabs
             activeKey={tab}
             items={[
@@ -629,7 +640,7 @@ function Tester({ action }: { action: Action }) {
             ]}
             onChange={setTab}
           />
-          <Typography.Text copyable={{ text: examples[tab] }}>复制代码</Typography.Text>
+          <Typography.Text copyable={{ text: examples[tab] }}>{t.copyCode}</Typography.Text>
           <pre>{examples[tab]}</pre>
         </section>
       </div>
@@ -638,12 +649,13 @@ function Tester({ action }: { action: Action }) {
 }
 
 export function Explorer() {
+  const { t, options } = useLocale()
   const { writable, session } = useConsole()
   const [action, select] = useState<Action>(isVod ? 'ListVideos' : 'ListJobs')
   return (
     <>
       <div className="title">
-        <h1>接口调试台</h1>
+        <h1>{t.explorer}</h1>
         <Select
           showSearch
           value={action}

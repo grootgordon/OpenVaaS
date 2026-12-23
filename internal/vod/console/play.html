@@ -36,9 +36,15 @@
   if (window.self !== window.top) document.documentElement.classList.add('embed');
   const el = (id) => document.getElementById(id);
   const video = el('video');
+  // The same-origin console supplies its player translations. Standalone playback keeps Chinese defaults.
+  const frame = window.frameElement;
+  const messages = frame?.dataset.messages ? JSON.parse(frame.dataset.messages) : {};
+  if (frame?.lang) document.documentElement.lang = frame.lang;
+  if (messages.title) document.title = messages.title;
+  if (messages.loading) el('title').textContent = messages.loading;
   let hls = null;
 
-  function fail(msg) { el('error').textContent = msg; el('title').textContent = '播放失败'; }
+  function fail(msg) { el('error').textContent = msg; el('title').textContent = messages.failed || '播放失败'; }
 
   function play(url) {
     el('error').textContent = '';
@@ -48,7 +54,7 @@
       hls = new Hls({ enableWorker: true });
       hls.loadSource(url);
       hls.attachMedia(video);
-      hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) fail('HLS 错误: ' + data.type + ' ' + (data.details || '')); });
+      hls.on(Hls.Events.ERROR, (_, data) => { if (data.fatal) fail((messages.hlsError || 'HLS 错误') + ': ' + data.type + ' ' + (data.details || '')); });
     } else {
       video.src = url;
     }
@@ -57,23 +63,23 @@
 
   async function main() {
     const playauth = q.get('playauth');
-    if (!playauth) return fail('缺少 playauth 参数。请通过 GetVideoPlayAuth 获取后访问 /play#playauth=...');
+    if (!playauth) return fail(messages.missing || '缺少 playauth 参数。请通过 GetVideoPlayAuth 获取后访问 /play#playauth=...');
     const res = await fetch('/api/playinfo', {method: 'POST',body: new URLSearchParams({playauth}),cache:'no-store'});
     const data = await res.json();
 
     if (!res.ok) return fail((data.Code || 'Error') + ': ' + (data.Message || res.statusText));
     const base = data.VideoBase || {};
     el('title').textContent = base.Title || base.VideoId || '';
-    el('meta').textContent = [base.VideoId, base.Status, base.Duration ? base.Duration + ' 秒' : ''].filter(Boolean).join(' · ');
+    el('meta').textContent = [base.VideoId, base.Status, base.Duration ? base.Duration + (messages.seconds || ' 秒') : ''].filter(Boolean).join(' · ');
     if (base.CoverURL) video.poster = base.CoverURL;
     const list = data.PlayInfoList || [];
-    if (!list.length) return fail('该视频暂无可播放的流（可能仍在转码）。');
+    if (!list.length) return fail(messages.empty || '该视频暂无可播放的流（可能仍在转码）。');
     const bar = el('renditions');
-    if (list[0].MasterPlayURL) list.unshift({Definition:'自动',Format:'HLS',PlayURL:list[0].MasterPlayURL});
+    if (list[0].MasterPlayURL) list.unshift({Definition:messages.auto || '自动',Format:'HLS',PlayURL:list[0].MasterPlayURL});
     list.forEach((info, i) => {
       const b = document.createElement('button');
       const label = [info.Definition, info.Format, info.Width && info.Height ? info.Width + 'x' + info.Height : ''].filter(Boolean).join(' / ');
-      b.textContent = label || ('流 ' + (i + 1));
+      b.textContent = label || ((messages.stream || '流') + ' ' + (i + 1));
       b.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
       b.onclick = () => {
         [...bar.children].forEach((c) => c.setAttribute('aria-pressed', 'false'));

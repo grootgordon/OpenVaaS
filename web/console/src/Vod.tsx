@@ -1,3 +1,4 @@
+import { useLocale, type TextKey } from './i18n'
 import { useState } from 'react'
 import {
   Alert,
@@ -35,60 +36,60 @@ import {
   SyncOutlined,
   TeamOutlined,
 } from '@ant-design/icons'
-import { date, labels, useConsole, useQuery, type Action, type Row } from './api'
+import { useConsole, useQuery, type Action, type Row } from './api'
 import { VodUpload, type UploadKind } from './VodUpload'
-import { duration, size, State, useAutoRefresh, VideoLibrary } from './VodMedia'
+import { duration, State, useAutoRefresh, VideoLibrary } from './VodMedia'
 import './vod.css'
 
 export const vodNav = [
-  { title: '平台管理', items: [['users', '用户管理', TeamOutlined]] },
+  { title: 'platform', items: [['users', 'users', TeamOutlined]] },
   {
-    title: '视频点播',
+    title: 'vod',
     items: [
-      ['overview', '概览', DashboardOutlined],
-      ['videos', '视频管理', PlaySquareOutlined],
-      ['assets', '图片与辅助文件', FileImageOutlined],
-      ['categories', '分类管理', FolderOpenOutlined],
+      ['overview', 'overview', DashboardOutlined],
+      ['videos', 'videos', PlaySquareOutlined],
+      ['assets', 'assets', FileImageOutlined],
+      ['categories', 'categories', FolderOpenOutlined],
     ],
   },
   {
-    title: '处理与分发',
+    title: 'delivery',
     items: [
-      ['tasks', '处理任务', ProfileOutlined],
-      ['groups', '模板与水印', AppstoreOutlined],
-      ['domains', '播放域名', GlobalOutlined],
-      ['cache', '刷新与预热', CloudOutlined],
-      ['usage', '用量统计', BarChartOutlined],
+      ['tasks', 'tasks', ProfileOutlined],
+      ['groups', 'groups', AppstoreOutlined],
+      ['domains', 'domains', GlobalOutlined],
+      ['cache', 'cache', CloudOutlined],
+      ['usage', 'usage', BarChartOutlined],
     ],
   },
   {
-    title: '开发与运维',
+    title: 'devOps',
     items: [
-      ['callbacks', '事件回调', NotificationOutlined],
-      ['keys', '访问密钥', KeyOutlined],
-      ['audit', '操作审计', AuditOutlined],
-      ['explorer', '接口调试台', ApiOutlined],
+      ['callbacks', 'callbacks', NotificationOutlined],
+      ['keys', 'keys', KeyOutlined],
+      ['audit', 'audit', AuditOutlined],
+      ['explorer', 'explorer', ApiOutlined],
     ],
   },
 ] as const
 
-const pages: Record<string, string[][]> = {
+const pages: Record<string, [string, TextKey][]> = {
   assets: [
-    ['images', '图片'],
-    ['files', '辅助文件'],
+    ['images', 'images'],
+    ['files', 'files'],
   ],
   tasks: [
-    ['transcodes', '转码任务'],
-    ['snapshots', '截图任务'],
-    ['pull', 'URL 拉取查询'],
+    ['transcodes', 'transcodeJobs'],
+    ['snapshots', 'snapshotJobs'],
+    ['pull', 'urlJobs'],
   ],
   groups: [
-    ['templates', '转码模板组'],
-    ['watermarks', '水印模板'],
+    ['templates', 'templateGroup'],
+    ['watermarks', 'watermarkTemplates'],
   ],
   cache: [
-    ['refresh', '刷新任务'],
-    ['preload', '预热任务'],
+    ['refresh', 'purges'],
+    ['preload', 'preloads'],
   ],
 }
 type ResourceInfo = {
@@ -96,7 +97,7 @@ type ResourceInfo = {
   list: string
   id: string
   fields: string[]
-  create?: [Action, string]
+  create?: [Action, TextKey]
   edit?: Action
   remove?: Action
   local?: boolean
@@ -108,7 +109,7 @@ const resources: Record<string, ResourceInfo> = {
     id: 'CategoryId',
     fields: ['CategoryName', 'CategoryId', 'Level', 'SortValue', 'CreationTime'],
     local: true,
-    create: ['AddCategory', '新建分类'],
+    create: ['AddCategory', 'newCategory'],
     edit: 'UpdateCategory',
     remove: 'DeleteCategory',
   },
@@ -145,7 +146,7 @@ const resources: Record<string, ResourceInfo> = {
     list: 'TranscodeTemplateGroupList',
     id: 'TranscodeTemplateGroupId',
     fields: ['Name', 'TranscodeTemplateGroupId', 'TranscodeTemplateList', 'IsDefault', 'CreationTime'],
-    create: ['CreateTranscodeTemplateGroup', '新建模板组'],
+    create: ['CreateTranscodeTemplateGroup', 'newGroup'],
     edit: 'UpdateTranscodeTemplateGroup',
     remove: 'DeleteTranscodeTemplateGroup',
   },
@@ -154,7 +155,7 @@ const resources: Record<string, ResourceInfo> = {
     list: 'WatermarkList',
     id: 'WatermarkId',
     fields: ['Name', 'WatermarkId', 'WatermarkConfig', 'CreationTime'],
-    create: ['AddWatermark', '新增水印'],
+    create: ['AddWatermark', 'addWatermark'],
     edit: 'UpdateWatermark',
     remove: 'DeleteWatermark',
   },
@@ -175,7 +176,7 @@ const resources: Record<string, ResourceInfo> = {
     list: 'DomainList',
     id: 'DomainName',
     fields: ['DomainName', 'DomainStatus', 'SourceType', 'Cname', 'GmtCreated'],
-    create: ['AddVodDomain', '添加域名'],
+    create: ['AddVodDomain', 'addDomain'],
     edit: 'UpdateVodDomain',
     remove: 'DeleteVodDomain',
   },
@@ -184,14 +185,14 @@ const resources: Record<string, ResourceInfo> = {
     list: 'RefreshTaskList',
     id: 'TaskId',
     fields: ['ObjectPath', 'DomainName', 'ObjectType', 'Status', 'CreationTime'],
-    create: ['RefreshVodObjectCaches', '刷新缓存'],
+    create: ['RefreshVodObjectCaches', 'purge'],
   },
   preload: {
     action: 'DescribeVodPreloadTasks',
     list: 'PreloadTaskList',
     id: 'TaskId',
     fields: ['ObjectPath', 'DomainName', 'Status', 'CreationTime'],
-    create: ['PreloadVodObjectCaches', '预热缓存'],
+    create: ['PreloadVodObjectCaches', 'preload'],
   },
   usage: {
     action: 'DescribeVodUsageData',
@@ -201,66 +202,68 @@ const resources: Record<string, ResourceInfo> = {
     local: true,
   },
 }
-const fieldNames: Record<string, string> = {
-  UploadJobId: '拉取任务 ID',
-  EventType: '订阅事件',
-  EventId: '事件 ID',
-  Attempts: '投递次数',
-  ModificationTime: '更新时间',
-  CategoryName: '分类名称',
-  CategoryId: '分类 ID',
-  Level: '层级',
-  SortValue: '排序值',
-  CreationTime: '创建时间',
-  Title: '标题',
-  URL: '预览',
-  Format: '格式',
-  Size: '文件大小',
-  FileName: '文件名',
-  VideoId: '视频 ID',
-  Status: '状态',
-  Name: '名称',
-  TranscodeTemplateGroupId: '模板组 ID',
-  TranscodeTemplateList: '输出规格',
-  IsDefault: '默认',
-  WatermarkId: '水印 ID',
-  WatermarkConfig: '类型',
-  TaskId: '任务 ID',
-  JobId: '作业 ID',
-  SnapshotType: '截图类型',
-  TemplateGroupId: '模板组 ID',
-  ErrorMessage: '错误信息',
-  DomainName: '域名',
-  DomainStatus: '状态',
-  SourceType: '回源方式',
-  Cname: 'CNAME',
-  GmtCreated: '创建时间',
-  ObjectPath: '对象路径',
-  ObjectType: '刷新类型',
-  Date: '日期（UTC）',
-  StorageBytes: '存储空间',
-  TranscodeSeconds: '转码时长（秒）',
-  CDNTrafficBytes: 'CDN 流量',
-  CDNRequests: 'CDN 请求数',
+const fieldNames: Record<string, TextKey> = {
+  UploadJobId: 'importId',
+  EventType: 'events',
+  EventId: 'eventId',
+  Attempts: 'deliveries',
+  ModificationTime: 'updated',
+  CategoryName: 'categoryName',
+  CategoryId: 'categoryId',
+  Level: 'level',
+  SortValue: 'sortOrder',
+  CreationTime: 'created',
+  Title: 'title',
+  URL: 'preview',
+  Format: 'format',
+  Size: 'fileSize',
+  FileName: 'fileName',
+  VideoId: 'videoId',
+  Status: 'status',
+  Name: 'name',
+  TranscodeTemplateGroupId: 'groupId',
+  TranscodeTemplateList: 'outputs',
+  IsDefault: 'default',
+  WatermarkId: 'watermarkId',
+  WatermarkConfig: 'type',
+  TaskId: 'taskId',
+  JobId: 'jobId',
+  SnapshotType: 'snapshotType',
+  TemplateGroupId: 'groupId',
+  ErrorMessage: 'errorMessage',
+  DomainName: 'domain',
+  DomainStatus: 'status',
+  SourceType: 'origin',
+  Cname: 'cname',
+  GmtCreated: 'created',
+  ObjectPath: 'path',
+  ObjectType: 'objectType',
+  Date: 'utcDate',
+  StorageBytes: 'storageSpace',
+  TranscodeSeconds: 'transcodeSeconds',
+  CDNTrafficBytes: 'traffic',
+  CDNRequests: 'requests',
 }
-function renderField(key: string, v: any) {
+function renderField({ t, date, size, label, locale }: ReturnType<typeof useLocale>, key: string, v: any) {
   if (v == null || v === '') return '—'
   if (['Status', 'DomainStatus'].includes(key)) return <State value={v} />
   if (['CreationTime', 'GmtCreated', 'ModificationTime'].includes(key)) return date(v)
   if (['Size', 'StorageBytes', 'CDNTrafficBytes'].includes(key)) return size(v)
-  if (key === 'TranscodeSeconds') return Number(v).toFixed(1)
-  if (key === 'IsDefault') return v ? <Tag color="blue">默认</Tag> : '—'
+  if (key === 'TranscodeSeconds')
+    return Number(v).toLocaleString(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  if (key === 'SnapshotType' && v === 'Normal') return t.normalSnapshot
+  if (key === 'IsDefault') return v ? <Tag color="blue">{t.default}</Tag> : '—'
   if (key === 'TranscodeTemplateList')
     return v.map((t: Row) => (
       <Tag key={t.Definition}>
         {t.Definition} · {t.Container.toUpperCase()}
       </Tag>
     ))
-  if (key === 'WatermarkConfig') return labels[v.Type] || v.Type
+  if (key === 'WatermarkConfig') return label(v.Type)
   if (key === 'URL')
     return (
       <a href={v} target="_blank" rel="noreferrer">
-        <img alt="图片预览" className="vod-image" src={v} />
+        <img alt={t.imagePreview} className="vod-image" src={v} />
       </a>
     )
   if (key.endsWith('Id') && typeof v === 'string' && v.length > 15)
@@ -269,9 +272,11 @@ function renderField(key: string, v: any) {
         {v}
       </Typography.Text>
     )
-  return ['SourceType', 'SnapshotType', 'EventType', 'ObjectType'].includes(key) ? labels[v] || v : v
+  return ['SourceType', 'SnapshotType', 'EventType', 'ObjectType'].includes(key) ? label(v) : v
 }
 function ResourceTable({ tab, compact = false }: { tab: string; compact?: boolean }) {
+  const i18n = useLocale()
+  const { t } = i18n
   const { call, inspect, open, writable, refresh } = useConsole()
   const { message, modal } = App.useApp()
   const def = resources[tab]
@@ -297,7 +302,7 @@ function ResourceTable({ tab, compact = false }: { tab: string; compact?: boolea
   useAutoRefresh(rows.some((r) => ['processing', 'submitted', 'pending', 'Pending'].includes(r.Status)))
   const remove = (row: Row) =>
     modal.confirm({
-      title: '确认删除？',
+      title: t.confirmDelete,
       content: row.Name || row.CategoryName || row.Title || row[def.id],
       okButtonProps: { danger: true },
       onOk: async () => {
@@ -305,7 +310,7 @@ function ResourceTable({ tab, compact = false }: { tab: string; compact?: boolea
           await call(def.remove!, tab === 'files' ? { FileIds: [row.FileId] } : { [def.id]: row[def.id] })
           if (rows.length === 1 && page > 1) setPage(page - 1)
           refresh()
-          message.success('已删除')
+          message.success(t.deleted)
         } catch (e) {
           message.error((e as Error).message)
           throw e
@@ -318,23 +323,23 @@ function ResourceTable({ tab, compact = false }: { tab: string; compact?: boolea
         const args = { DomainName: row.DomainName }
         const cfg = await call('DescribeVodDomainConfigs', args)
         const usage = await call('DescribeVodDomainUsageData', args)
-        inspect('域名配置与近 24 小时用量', { ...row, ...cfg, ...usage })
-      } else inspect('详细信息', row)
+        inspect(t.domainDetails, { ...row, ...cfg, ...usage })
+      } else inspect(t.detailTitle, row)
     } catch (e) {
       message.error((e as Error).message)
     }
   }
   const retry = (row: Row) =>
     modal.confirm({
-      title: '重新投递失败事件？',
-      content: '将向当前回调地址发送原始事件，接收端可按事件 ID 去重。',
-      okText: '重新投递',
+      title: t.retryEvent,
+      content: t.retryEventTip,
+      okText: t.redeliver,
       onOk: async () => {
         try {
           await call('RetryVodCallback', { CallbackId: row.CallbackId })
           if (rows.length === 1 && search && page > 1) setPage(page - 1)
           refresh()
-          message.success('已重新加入投递队列')
+          message.success(t.requeued)
         } catch (e) {
           message.error((e as Error).message)
           throw e
@@ -342,33 +347,35 @@ function ResourceTable({ tab, compact = false }: { tab: string; compact?: boolea
       },
     })
   const ops = (row: Row) => (
-    <Space size={0}>
+    <Space wrap size={0}>
       <Button type="link" onClick={() => details(row)}>
-        详情
+        {t.details}
       </Button>
       {writable && !compact && (
         <>
           {tab === 'deliveries' && row.Status === 'Failed' && (
             <Button type="link" onClick={() => retry(row)}>
-              重试
+              {t.retry}
             </Button>
           )}
           {def.edit && (
-            <Button type="link" onClick={() => open(def.edit!, '编辑', row)}>
-              编辑
+            <Button type="link" onClick={() => open(def.edit!, t.edit, row)}>
+              {t.edit}
             </Button>
           )}
           {tab === 'domains' && (
             <Button
               type="link"
-              onClick={() => open('BatchSetVodDomainConfigs', '域名配置', { DomainNames: [row.DomainName] })}
+              onClick={() =>
+                open('BatchSetVodDomainConfigs', t.domainConfig, { DomainNames: [row.DomainName] })
+              }
             >
-              配置
+              {t.configure}
             </Button>
           )}
           {def.remove && (
             <Button type="link" danger onClick={() => remove(row)}>
-              删除
+              {t.remove}
             </Button>
           )}
         </>
@@ -385,11 +392,7 @@ function ResourceTable({ tab, compact = false }: { tab: string; compact?: boolea
             allowClear
             style={{ width: 320 }}
             placeholder={
-              key === 'DomainName'
-                ? '按域名搜索'
-                : key === 'UploadJobId'
-                  ? '按完整拉取任务 ID 筛选'
-                  : '按完整视频 ID 筛选'
+              key === 'DomainName' ? t.searchDomain : key === 'UploadJobId' ? t.searchImport : t.searchVideo
             }
             onSearch={(v) => {
               filter(v.trim())
@@ -400,7 +403,7 @@ function ResourceTable({ tab, compact = false }: { tab: string; compact?: boolea
       )}
       {tab === 'deliveries' && (
         <div className="panel-head">
-          <h2>事件投递记录</h2>
+          <h2>{t.eventLog}</h2>
           <Button
             type="link"
             onClick={() => {
@@ -408,17 +411,17 @@ function ResourceTable({ tab, compact = false }: { tab: string; compact?: boolea
               setPage(1)
             }}
           >
-            {search ? '全部记录' : '仅看失败'}
+            {search ? t.allRecords : t.failuresOnly}
           </Button>
         </div>
       )}
-      {tab === 'usage' && <p className="vod-note">近 30 天按 UTC 汇总，存储和流量由后台定期更新。</p>}
+      {tab === 'usage' && <p className="vod-note">{t.usageNote}</p>}
       <Table<Row>
         size={compact ? 'small' : 'middle'}
         rowKey={def.id}
         dataSource={rows}
         loading={loading && !data}
-        scroll={{ x: compact ? 610 : Math.max(780, fields.length * 155) }}
+        scroll={{ x: compact ? 660 : Math.max(780, fields.length * 160 + 160) }}
         expandable={{ childrenColumnName: 'SubCategories', defaultExpandAllRows: true }}
         pagination={
           compact || tab === 'categories'
@@ -434,7 +437,7 @@ function ResourceTable({ tab, compact = false }: { tab: string; compact?: boolea
         }
         columns={[
           ...fields.map((f) => ({
-            title: fieldNames[f],
+            title: t[fieldNames[f]],
             dataIndex: f,
             ellipsis: true,
             width: ['CreationTime', 'GmtCreated', 'ModificationTime'].includes(f)
@@ -442,21 +445,21 @@ function ResourceTable({ tab, compact = false }: { tab: string; compact?: boolea
               : ['VideoId', 'TaskId', 'JobId'].includes(f)
                 ? 170
                 : undefined,
-            render: (v: any) => renderField(f, v),
+            render: (v: any) => renderField(i18n, f, v),
           })),
           ...(tab === 'usage'
             ? []
             : [
                 {
-                  title: '操作',
+                  title: t.actions,
                   width:
                     writable && (def.edit || tab === 'deliveries')
                       ? tab === 'domains'
-                        ? 200
-                        : 152
+                        ? 272
+                        : 200
                       : writable && def.remove && !compact
-                        ? 112
-                        : 74,
+                        ? 146
+                        : 92,
                   render: (_: unknown, r: Row) => ops(r),
                 },
               ]),
@@ -467,13 +470,14 @@ function ResourceTable({ tab, compact = false }: { tab: string; compact?: boolea
 }
 
 function Overview({ resume }: { resume: (id: string) => void }) {
+  const { t, size } = useLocale()
   const { call } = useConsole()
   const { data, error, loading } = useQuery(() => call('GetVodOverview'))
   const metrics = [
-    [PlaySquareOutlined, '视频总数', data?.VideoCount, 'videos'],
-    [DatabaseOutlined, '存储用量', size(data?.StorageBytes), 'usage'],
-    [SyncOutlined, '处理中任务', data?.ActiveJobs, 'tasks'],
-    [GlobalOutlined, '可用播放域名', data?.EnabledDomains, 'domains'],
+    [PlaySquareOutlined, t.totalVideos, data?.VideoCount, 'videos'],
+    [DatabaseOutlined, t.storageUsed, size(data?.StorageBytes), 'usage'],
+    [SyncOutlined, t.activeJobs, data?.ActiveJobs, 'tasks'],
+    [GlobalOutlined, t.activeDomains, data?.EnabledDomains, 'domains'],
   ] as const
   return (
     <>
@@ -499,25 +503,25 @@ function Overview({ resume }: { resume: (id: string) => void }) {
       <div className="vod-bottom">
         <section className="panel">
           <div className="panel-head">
-            <h2>最近转码任务</h2>
+            <h2>{t.recentTranscodes}</h2>
             <Button type="link" href="#tasks">
-              全部任务 →
+              {t.allJobs} →
             </Button>
           </div>
           <ResourceTable tab="transcodes" compact />
         </section>
         <section className="panel">
           <div className="panel-head">
-            <h2>资源与配额</h2>
+            <h2>{t.quotas}</h2>
             <Button type="link" href="#usage">
-              用量明细 →
+              {t.usageDetails} →
             </Button>
           </div>
           {data && (
             <>
               {[
-                [data.StorageBytes, data.StorageQuotaBytes, '存储空间'],
-                [data.TranscodeSeconds, data.TranscodeQuotaSeconds, '本月转码'],
+                [data.StorageBytes, data.StorageQuotaBytes, t.storageSpace],
+                [data.TranscodeSeconds, data.TranscodeQuotaSeconds, t.monthlyTranscoding],
               ].map(([used, quota, label], i) => {
                 const unit = i === 0 ? size : (v: number) => (v ? duration(v) : '00:00')
                 return (
@@ -525,7 +529,7 @@ function Overview({ resume }: { resume: (id: string) => void }) {
                     <div>
                       {label}
                       <strong>
-                        {unit(+used)} / {quota ? unit(+quota) : '不限'}
+                        {unit(+used)} / {quota ? unit(+quota) : t.unlimited}
                       </strong>
                     </div>
                     {!!quota && <Progress percent={Math.min(100, (+used / +quota) * 100)} showInfo={false} />}
@@ -534,12 +538,14 @@ function Overview({ resume }: { resume: (id: string) => void }) {
               })}
               <div className="vod-quota">
                 <div>
-                  待上传视频<a href="#videos">{data.PendingUploads}</a>
+                  {t.pendingUploads}
+                  <a href="#videos">{data.PendingUploads}</a>
                 </div>
               </div>
               <div className="vod-quota">
                 <div>
-                  投递失败事件<a href="#callbacks">{data.FailedCallbacks}</a>
+                  {t.failedEvents}
+                  <a href="#callbacks">{data.FailedCallbacks}</a>
                 </div>
               </div>
             </>
@@ -551,12 +557,13 @@ function Overview({ resume }: { resume: (id: string) => void }) {
 }
 
 function Callbacks() {
+  const { t, locale, label } = useLocale()
   const { call, writable, open, refresh } = useConsole()
   const { modal, message } = App.useApp()
   const { data, error, loading } = useQuery(async () => (await call('GetMessageCallback')).MessageCallback)
   const disable = () =>
     modal.confirm({
-      title: '停止发送事件回调？',
+      title: t.stopCallbacks,
       onOk: async () => {
         try {
           await call('SetMessageCallback', { CallbackURL: '' })
@@ -570,16 +577,16 @@ function Callbacks() {
   return (
     <section className="panel">
       <div className="panel-head">
-        <h2>Webhook 通知</h2>
+        <h2>{t.webhook}</h2>
         {writable && (
-          <Space>
+          <Space wrap>
             {data?.CallbackURL && (
               <Button danger onClick={disable}>
-                关闭回调
+                {t.disableCallback}
               </Button>
             )}
-            <Button type="primary" onClick={() => open('SetMessageCallback', '设置回调', data)}>
-              设置回调
+            <Button type="primary" onClick={() => open('SetMessageCallback', t.setCallback, data)}>
+              {t.setCallback}
             </Button>
           </Space>
         )}
@@ -590,26 +597,27 @@ function Callbacks() {
           <Descriptions
             column={1}
             items={[
-              { label: '回调地址', children: data.CallbackURL },
-              { label: '签名密钥', children: data.AuthKey ? '已配置' : '未设置' },
+              { label: t.callbackUrl, children: data.CallbackURL },
+              { label: t.signingKey, children: data.AuthKey ? t.configured : t.notSet },
               {
-                label: '订阅事件',
-                children: data.EventTypes?.length ? data.EventTypes.join('、') : '全部事件',
+                label: t.events,
+                children: data.EventTypes?.length
+                  ? new Intl.ListFormat(locale).format(data.EventTypes.map(label))
+                  : t.allEvents,
               },
             ]}
           />
         ) : (
-          <Empty description="尚未配置事件回调" />
+          <Empty description={t.noCallbacks} />
         )}
       </Spin>
-      <p className="vod-note">
-        订阅上传、转码和截图完成事件。接收端请使用原始请求体验证签名，按 RequestId 去重并返回 2xx。
-      </p>
+      <p className="vod-note">{t.callbackHelp}</p>
     </section>
   )
 }
 
 export function VodPage({ page, title }: { page: string; title: string }) {
+  const { t } = useLocale()
   const { writable, open } = useConsole()
   const tabs = pages[page] || []
   const [tab, select] = useState(tabs[0]?.[0] || page)
@@ -621,25 +629,25 @@ export function VodPage({ page, title }: { page: string; title: string }) {
   return (
     <>
       <div className="title">
-        <h1>{page === 'overview' ? '视频点播概览' : title}</h1>
+        <h1>{page === 'overview' ? t.vodOverview : title}</h1>
         {writable && (
           <Space wrap>
             {(videos || tab === 'pull') && (
-              <Button icon={<LinkOutlined />} onClick={() => open('UploadMediaByURL', '从 URL 拉取')}>
-                URL 拉取
+              <Button icon={<LinkOutlined />} onClick={() => open('UploadMediaByURL', t.importUrl)}>
+                {t.urlImport}
               </Button>
             )}
             {(videos || page === 'assets') && (
               <Button type="primary" icon={<CloudUploadOutlined />} onClick={() => setUpload({ kind })}>
-                上传{kind === 'video' ? '视频' : kind === 'image' ? '图片' : '辅助文件'}
+                {t.upload[kind]}
               </Button>
             )}
             {tab === 'domains' && (
-              <Button onClick={() => open('SetVodPlayerAccessKey', '轮换播放密钥')}>轮换播放密钥</Button>
+              <Button onClick={() => open('SetVodPlayerAccessKey', t.rotateKey)}>{t.rotateKey}</Button>
             )}
             {create && (
-              <Button type="primary" icon={<PlusOutlined />} onClick={() => open(...create)}>
-                {create[1]}
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => open(create[0], t[create[1]])}>
+                {t[create[1]]}
               </Button>
             )}
           </Space>
@@ -659,7 +667,11 @@ export function VodPage({ page, title }: { page: string; title: string }) {
       ) : (
         <section className="panel">
           {!!tabs.length && (
-            <Tabs activeKey={tab} onChange={select} items={tabs.map(([key, label]) => ({ key, label }))} />
+            <Tabs
+              activeKey={tab}
+              onChange={select}
+              items={tabs.map(([key, label]) => ({ key, label: t[label] }))}
+            />
           )}
           <ResourceTable key={tab} tab={tab} />
         </section>

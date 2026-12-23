@@ -105,12 +105,12 @@ func (g *gateway) static(w http.ResponseWriter, r *http.Request) {
 func (g *gateway) serve(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("Content-Type", "application/json")
-	fail := func(status int, message string) {
+	fail := func(status int, reason, message string) {
 		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(map[string]string{"Message": message})
+		_ = json.NewEncoder(w).Encode(map[string]string{"Reason": reason, "Message": message})
 	}
 	if r.Header.Get("X-OpenVaaS-Console") != "1" || r.Header.Get("Sec-Fetch-Site") == "cross-site" {
-		fail(403, "请从控制台页面发起请求")
+		fail(403, "origin", "请从控制台页面发起请求")
 		return
 	}
 	var in struct {
@@ -122,7 +122,7 @@ func (g *gateway) serve(w http.ResponseWriter, r *http.Request) {
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20))
 	decoder.UseNumber()
 	if decoder.Decode(&in) != nil {
-		fail(400, "请求格式错误")
+		fail(400, "malformed", "请求格式错误")
 		return
 	}
 	cookieName := "openvaas_" + strings.ToLower(g.api.Service)
@@ -150,16 +150,16 @@ func (g *gateway) serve(w http.ResponseWriter, r *http.Request) {
 		host, _, _ := net.SplitHostPort(r.RemoteAddr)
 		if backoff, ok, _ := g.logins.Allow(r.Context(), host, ratelimit.Limit{QPS: 1, Burst: 10}); !ok {
 			w.Header().Set("Retry-After", strconv.Itoa(int(backoff.Seconds())))
-			fail(429, "登录请求过多，请稍后重试")
+			fail(429, "rateLimited", "登录请求过多，请稍后重试")
 			return
 		}
 		if in.AccessKeyId == "" || in.AccessKeySecret == "" {
-			fail(400, "请填写访问密钥")
+			fail(400, "missingKey", "请填写访问密钥")
 			return
 		}
 		s = session{key: in.AccessKeyId, digest: sha256.Sum256([]byte(in.AccessKeySecret)), expires: time.Now().Add(lifetime)}
 	} else if !found {
-		fail(401, "请重新登录")
+		fail(401, "signIn", "请重新登录")
 		return
 	}
 
@@ -175,7 +175,7 @@ func (g *gateway) serve(w http.ResponseWriter, r *http.Request) {
 			g.mu.Unlock()
 			setCookie("", -1)
 		}
-		fail(401, "访问密钥无效、已停用或无控制台权限")
+		fail(401, "invalidKey", "访问密钥无效、已停用或无控制台权限")
 		return
 	}
 	if op == "login" {
@@ -190,7 +190,7 @@ func (g *gateway) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		if len(g.sessions) >= 10000 {
 			g.mu.Unlock()
-			fail(503, "会话已满，请稍后重试")
+			fail(503, "sessionsFull", "会话已满，请稍后重试")
 			return
 		}
 		g.sessions[fresh] = s
@@ -206,13 +206,13 @@ func (g *gateway) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	a, ok := g.actions[in.Action]
 	if op != "call" || !ok {
-		fail(404, "操作未启用")
+		fail(404, "unavailable", "操作未启用")
 		return
 	}
 	for name, v := range in.Params {
 		prefix, _, _ := strings.Cut(name, ".")
 		if openapi.IsCommonParam(prefix) || strings.EqualFold(prefix, "TenantId") || (strings.EqualFold(prefix, "UserId") && p.Role != openapi.RoleRoot) {
-			fail(400, "请仅填写业务参数")
+			fail(400, "businessOnly", "请仅填写业务参数")
 			return
 		}
 		if ids, ok := v.([]any); ok && strings.HasSuffix(name, "Ids") {
@@ -232,12 +232,12 @@ func (g *gateway) serve(w http.ResponseWriter, r *http.Request) {
 	// action authorization, readonly checks and the operation log.
 	values, err := openapi.NewClient("", s.key, secret, a.Version).BuildParams(a.Name, in.Params)
 	if err != nil {
-		fail(400, "请求参数无效")
+		fail(400, "invalidParams", "请求参数无效")
 		return
 	}
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, "/", strings.NewReader(values.Encode()))
 	if err != nil {
-		fail(500, "请求构建失败")
+		fail(500, "buildFailed", "请求构建失败")
 		return
 	}
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")

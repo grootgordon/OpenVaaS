@@ -1,6 +1,12 @@
 * {
   box-sizing: border-box;
 }
+:root {
+  --sidebar-width: 272px;
+}
+:root:lang(zh) {
+  --sidebar-width: 224px;
+}
 body {
   background: #f5f7fb;
 }
@@ -99,10 +105,32 @@ pre {
   color: #a9b8e2;
 }
 .signin {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 32px;
+  padding: 72px 32px 40px;
+}
+.signin .language {
+  position: absolute;
+  right: 20px;
+  top: 18px;
+}
+.language.ant-btn {
+  color: #485975;
+  padding-inline: 8px;
+}
+header .ant-breadcrumb {
+  min-width: 0;
+  overflow: hidden;
+}
+header .ant-breadcrumb ol {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+header .ant-breadcrumb li:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .signin form {
   width: min(390px, 100%);
@@ -149,7 +177,7 @@ pre {
 aside {
   position: fixed;
   inset: 0 auto 0 0;
-  width: 224px;
+  width: var(--sidebar-width);
   background: white;
   border-right: 1px solid #e9edf4;
   overflow-y: auto;
@@ -181,7 +209,7 @@ aside {
   font-weight: 600;
 }
 .shell {
-  margin-left: 224px;
+  margin-left: var(--sidebar-width);
 }
 header,
 .panel-head,
@@ -210,6 +238,7 @@ header {
 }
 .account {
   gap: 16px;
+  flex-shrink: 0;
 }
 .profile {
   background: none;
@@ -297,6 +326,7 @@ header {
   grid-template-columns: 1.75fr 1fr;
 }
 .panel-head {
+  flex-wrap: wrap;
   margin-bottom: 18px;
 }
 .panel-head > span,
@@ -484,11 +514,11 @@ header {
     padding: 16px;
   }
   .account {
-    gap: 8px;
+    gap: 4px;
   }
   .profile > span:nth-child(2),
   .profile .anticon,
-  header .ant-breadcrumb li:nth-child(-n + 2) {
+  header .ant-breadcrumb li:nth-child(-n + 4) {
     display: none;
   }
   .metric {
@@ -516,5 +546,16 @@ header {
   .workers {
     height: auto;
     max-height: 152px;
+  }
+}
+
+/* Let longer translated headings wrap without changing ellipsis for row data. */
+.ant-table-wrapper .ant-table-thead th.ant-table-cell-ellipsis {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  header .ant-breadcrumb {
+    display: none;
   }
 }

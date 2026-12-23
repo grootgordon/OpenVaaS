@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useLocale, LanguageMenu } from './i18n'
+import { useEffect, useState } from 'react'
 import { Alert, Button, Form, Input, Popover } from 'antd'
 import { ArrowRightOutlined, KeyOutlined, LockOutlined, QuestionCircleOutlined } from '@ant-design/icons'
 import { isVod, service, post, type Session } from './api'
@@ -99,13 +100,23 @@ function Frames() {
 }
 
 export default function Login({ onLogin }: { onLogin: (session: Session) => void }) {
+  const { t } = useLocale()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
+  const [form] = Form.useForm()
+  useEffect(() => {
+    setError('')
+    const invalid = form
+      .getFieldsError()
+      .filter((field) => field.errors.length)
+      .map((field) => field.name)
+    if (invalid.length) void form.validateFields(invalid).catch(() => {})
+  }, [form, t])
   async function login(values: Record<string, string>) {
     setLoading(true)
     setError('')
     try {
-      onLogin(await post<Session>('login', values))
+      onLogin(await post<Session>('login', values, t))
     } catch (e) {
       setError((e as Error).message)
     } finally {
@@ -118,54 +129,43 @@ export default function Login({ onLogin }: { onLogin: (session: Session) => void
         <Brand />
         <div className="art">
           <Frames />
-          <h1>{isVod ? '视频点播服务' : '媒体处理服务'}</h1>
-          <p>{isVod ? '从视频上传、转码到安全播放' : '管理转码、截图与媒体工作流'}</p>
+          <h1>{isVod ? t.vodService : t.mpsService}</h1>
+          <p>{isVod ? t.vodIntro : t.mpsIntro}</p>
         </div>
         <div className="hero-foot">
           OPENVAAS　 /　 {isVod ? 'VIDEO ON DEMAND' : 'MEDIA PROCESSING SERVICE'}
         </div>
       </section>
       <section className="signin">
-        <Form layout="vertical" onFinish={login} requiredMark={false} size="large">
+        <LanguageMenu />
+        <Form form={form} layout="vertical" onFinish={login} requiredMark={false} size="large">
           <div className="mobile">
             <Brand />
           </div>
           <div className="eyebrow">{service} CONSOLE</div>
-          <h1>登录控制台</h1>
-          <p>请使用 OpenVaaS 访问密钥登录</p>
-          <Form.Item
-            label="AccessKey ID"
-            name="AccessKeyId"
-            rules={[{ required: true, message: '请输入 AccessKey ID' }]}
-          >
-            <Input prefix={<KeyOutlined />} placeholder="请输入 AccessKey ID" autoComplete="username" />
+          <h1>{t.signIn}</h1>
+          <p>{t.loginHint}</p>
+          <Form.Item label="AccessKey ID" name="AccessKeyId" rules={[{ required: true, message: t.enterId }]}>
+            <Input prefix={<KeyOutlined />} placeholder={t.enterId} autoComplete="username" />
           </Form.Item>
           <Form.Item
             label="AccessKey Secret"
             name="AccessKeySecret"
-            rules={[{ required: true, message: '请输入 AccessKey Secret' }]}
+            rules={[{ required: true, message: t.enterSecret }]}
           >
-            <Input.Password
-              prefix={<LockOutlined />}
-              placeholder="请输入 AccessKey Secret"
-              autoComplete="off"
-            />
+            <Input.Password prefix={<LockOutlined />} placeholder={t.enterSecret} autoComplete="off" />
           </Form.Item>
           {error && <Alert type="error" showIcon title={error} />}
           <Button block type="primary" htmlType="submit" loading={loading}>
-            登录控制台 <ArrowRightOutlined />
+            {t.signIn} <ArrowRightOutlined />
           </Button>
           <Popover
             trigger="click"
             placement="bottom"
-            content={
-              <div style={{ maxWidth: 268 }}>
-                首次登录请向平台管理员获取访问密钥。已有账号可在「访问密钥」中创建新密钥。服务账号无法登录控制台。
-              </div>
-            }
+            content={<div style={{ maxWidth: 268 }}>{t.keyHelp}</div>}
           >
             <Button type="link" icon={<QuestionCircleOutlined />}>
-              如何获取访问密钥？
+              {t.getKey}
             </Button>
           </Popover>
         </Form>

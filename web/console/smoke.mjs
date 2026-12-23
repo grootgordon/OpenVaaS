@@ -1,6 +1,7 @@
 // Read-only browser smoke test against a running MPS API and an ordinary user key.
 import assert from 'node:assert/strict'
 import { chromium } from 'playwright-core'
+import { checkLoginLanguage, checkWorkspaceLanguage } from './smoke-i18n.mjs'
 
 const {
   OPENVAAS_ACCESS_KEY_ID: id,
@@ -40,9 +41,8 @@ try {
   await page.goto(base.href + '#overview')
   await page.getByRole('heading', { name: '媒体处理概览' }).waitFor()
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
-  await page.locator('.profile').click()
-  await page.getByText('退出登录').click()
-  await page.locator('#AccessKeyId').waitFor()
+  await checkWorkspaceLanguage(page, false)
+  await checkLoginLanguage(page)
   assert.deepEqual(errors, [])
   console.log('Console smoke test passed')
 } finally {
