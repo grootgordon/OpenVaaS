@@ -5,7 +5,7 @@
 <h1 align="center">OpenVaaS</h1>
 
 <p align="center">
-  <strong>Self-hosted video on demand with FFmpeg transcoding and signed HLS playback</strong>
+  <strong>Self-hosted Vod (video on demand) and MPS (FFmpeg transcoding) and signed HLS playback</strong>
 </p>
 
 <p align="center">
