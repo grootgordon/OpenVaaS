@@ -5,7 +5,8 @@
 <h1 align="center">OpenVaaS</h1>
 
 <p align="center">
-  <strong>Self-hosted Vod (video on demand) and MPS (FFmpeg transcoding) and signed HLS playback</strong>
+  <strong>An open-source alternative to cloud video on demand (VOD) and media processing services (MPS)</strong><br>
+  Self-hosted deployment · FFmpeg transcoding · Signed HLS playback
 </p>
 
 <p align="center">
@@ -19,16 +20,27 @@
 
 <p align="center">
   <a href="#quickstart">Quickstart</a> ·
+  <a href="#api-and-sdks">API and SDKs</a> ·
+  <a href="#deployment">Deployment</a> ·
   <a href="docs/README.md">Docs</a> ·
-  <a href="#agents-start-here">Agents</a> ·
+  <a href="docs/api/AGENT-GUIDE.md">Agent guide</a> ·
+  <a href="llms.txt">llms.txt</a> ·
   <a href="README.md">中文</a>
 </p>
 
-[![OpenVOD video library with thumbnails, categories and processing status](docs/assets/vod-library.png)](docs/ops/CONSOLE.md#点播工作流)
+**OpenVaaS is a self-hosted video platform built with Go and FFmpeg.** Run a video library on your own servers or in a private cloud. Upload a video once, transcode it into multiple resolutions and give authorized viewers an HLS stream that adapts to their connection. If you already have a video library, you can deploy OpenMPS on its own to process files in object storage.
 
-- **[OpenVOD](docs/api/API-VOD.md)** manages uploads, categories, covers and playback permissions. Use a `VideoId` to track each video and its renditions.
-- **[OpenMPS](docs/api/API-MPS.md)** runs FFmpeg jobs for transcoding, snapshots and watermarks. You can deploy it independently to process files in a registered bucket without uploading them again.
-- **[Edge](docs/api/API-VOD.md#cdn-域名)** verifies playback signatures and caches HLS playlists and segments.
+With FFmpeg and ffprobe installed, **one binary runs all three services and the web console**. You can [deploy the services separately](docs/ops/DEPLOY.md) as demand grows, adding workers for transcoding and Edge nodes for playback traffic.
+
+| Goal | Start with | How it works |
+|---|---|---|
+| Manage a video library from upload to playback | [OpenVOD](docs/api/API-VOD.md) | Use the `VideoId` from an upload to manage categories and covers, track transcoding and get signed playback URLs. |
+| Process existing files without uploading them again | [OpenMPS](docs/api/API-MPS.md) | Register an S3-compatible bucket. Submit asynchronous jobs by bucket and object path to transcode videos, extract frames or add watermarks. |
+| Authorize playback and reduce origin traffic | [Edge](docs/api/API-VOD.md#播放) | Give the player the URL returned by VOD. Edge verifies the signature and caches HLS playlists and segments. |
+
+**Moving from a cloud provider?** You control where videos are stored and processed and who can watch them. You also take on infrastructure and operating costs. OpenVaaS includes Edge software. You provide the delivery network, domains and TLS. Before migrating, compare your API calls, parameters and callback formats with the [action index](docs/api/API-ACTIONS.md) and service guides.
+
+[![OpenVOD video library with thumbnails, categories and processing status](docs/assets/vod-library.png)](docs/ops/CONSOLE.md#点播工作流)
 
 ## Quickstart
 
@@ -37,10 +49,10 @@
 Copy this prompt into your AI assistant for a walkthrough of OpenVaaS from upload to playback.
 
 ```markdown
-OpenVaaS is a self-hosted video-on-demand platform written in Go.
-Read llms.txt and the integration guide linked from it.
-In my language, briefly explain how OpenVOD, OpenMPS and Edge work
-together from upload to playback. Then show me how to run the local demo.
+Read the OpenVaaS llms.txt and the integration guide linked from it.
+In my language, explain when to use OpenVOD with a VideoId and when
+to use OpenMPS directly with a bucket and object path. Then show me
+how to run the local demo from upload to signed playback through Edge.
 
 https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt
 ```
@@ -94,7 +106,7 @@ Stop the service with `docker compose -f deploy/quickstart.yaml down`. The named
 
 ## API and SDKs
 
-Sign requests on your backend with an access key and secret. The signing key identifies the account, so ordinary calls omit `TenantId` and `UserId`. Check user permissions before issuing short-lived upload or [playback credentials](docs/api/API-VOD.md#播放).
+OpenVaaS isolates resources by account. Sign requests on your backend with an access key and secret. The signing key identifies the account, so ordinary calls omit `TenantId` and `UserId`. Check user permissions before issuing short-lived upload or [playback credentials](docs/api/API-VOD.md#播放).
 
 The [server SDKs](docs/api/SDK.md) are available in [Go](sdk/go), [Java](sdk/java), [Python](sdk/python) and [TypeScript](sdk/typescript). Once the local server is up, run these commands from the repository root to query the demo account and upload your own `movie.mp4`.
 
@@ -130,11 +142,11 @@ ls "$specs"
 
 [![OpenVOD submits signed jobs to OpenMPS. FFmpeg workers read and write media storage. Edge fetches the resulting files and serves signed HLS to players.](docs/assets/openvaas-architecture.png)](docs/assets/openvaas-architecture.png)
 
-OpenVOD submits jobs through the signed OpenMPS API, verifies callbacks and polls for job status if a callback goes missing. Each service owns its business tables. The database stores job state. The optional Redis queue carries only job IDs.
+OpenVOD submits asynchronous jobs through the signed OpenMPS API and verifies callbacks. OpenMPS retries failed notifications, and OpenVOD periodically checks the status of unfinished jobs. Each service owns its business tables. The database stores job state. The optional Redis queue carries only job IDs.
 
 If jobs start backing up, you can add FFmpeg workers independently. Start with one VOD instance. Console sessions live in memory, so configure session affinity and test concurrent background jobs before adding VOD replicas. See the [architecture](docs/design/ARCHITECTURE.md) and [deployment guide](docs/ops/DEPLOY.md).
 
-OpenVaaS ships an Edge server. Operators provide the distribution network, domains and TLS. Live streaming, commercial DRM, moderation and billing are outside the project's scope.
+OpenVaaS supports [HLS AES-128 encryption](docs/api/API-VOD.md#转码) and signed playback URLs. Live streaming, commercial DRM, moderation and billing are outside the project's scope.
 
 - For cost estimates, time each rendition with representative source files. Include storage for originals and renditions, egress and staff time. The [benchmark](docs/ops/BENCHMARK.md) measures one worker slot at a time.
 - Before going live, use the [deployment checklist](docs/ops/VOD-DELIVERY.md) to test account isolation, key rotation, restore and rollback. See the [operations guide](docs/ops/OPERATIONS.md) for troubleshooting.

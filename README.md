@@ -5,7 +5,8 @@
 <h1 align="center">OpenVaaS</h1>
 
 <p align="center">
-  <strong>自托管视频VOD · MPS</strong>
+  <strong>云厂商视频点播（VOD）与媒体处理（MPS）服务的开源替代方案</strong><br>
+  自托管部署 · FFmpeg 转码 · HLS 播放鉴权
 </p>
 
 <p align="center">
@@ -19,16 +20,27 @@
 
 <p align="center">
   <a href="#快速开始">快速开始</a> ·
+  <a href="#api-和-sdk">API 和 SDK</a> ·
+  <a href="#部署">部署</a> ·
   <a href="docs/README.md">文档</a> ·
-  <a href="#agent-请先读这里">Agent 指南</a> ·
+  <a href="docs/api/AGENT-GUIDE.md">Agent 指南</a> ·
+  <a href="llms.txt">llms.txt</a> ·
   <a href="README.en.md">English</a>
 </p>
 
-[![OpenVOD 视频库，可按分类和处理状态筛选视频](docs/assets/vod-library.png)](docs/ops/CONSOLE.md#点播工作流)
+**OpenVaaS 是用 Go 和 FFmpeg 构建的自托管视频平台。** 你可以在自己的服务器或私有云上搭建视频库。视频只需上传一次，平台就能按模板生成多个清晰度版本。用户获得播放授权后，HLS 播放器可根据网速自动切换画质。已有视频库的团队也可以单独部署 OpenMPS，直接处理对象存储中的文件。
 
-- **[OpenVOD](docs/api/API-VOD.md)** 管理视频上传、分类、封面和播放授权。上传后，用 `VideoId` 查询转码进度和各档播放地址。
-- **[OpenMPS](docs/api/API-MPS.md)** 用 FFmpeg 转码、截图、加水印。也可以单独部署，直接处理已登记存储桶中的文件，无需重新上传。
-- **[Edge](docs/api/API-VOD.md#cdn-域名)** 校验播放签名，缓存 HLS 清单和分片。
+安装 FFmpeg 和 ffprobe 后，**一个可执行文件就能启动全部服务和管理控制台**。业务增长后，可以[分开部署各服务](docs/ops/DEPLOY.md)，按转码需求增加 Worker，按播放流量增加 Edge 节点。
+
+| 业务需求 | 从哪里接入 | 怎么用 |
+|---|---|---|
+| 从上传到播放，管理整个视频库 | [OpenVOD · 视频点播](docs/api/API-VOD.md) | 上传后用 `VideoId` 管理分类和封面、跟踪转码进度、获取签名播放地址。 |
+| 处理已有文件，无需重新上传 | [OpenMPS · 媒体处理](docs/api/API-MPS.md) | 登记 S3 兼容存储桶，用桶名和对象路径提交异步作业，完成转码、截图或添加水印。 |
+| 让播放器按权限访问视频，减少重复回源 | [Edge · 边缘分发](docs/api/API-VOD.md#播放) | 播放器直接使用 VOD 返回的地址。Edge 校验签名，缓存 HLS 播放列表和分片。 |
+
+**考虑从云厂商迁移？** 自托管让你决定视频存在哪里、在哪里处理、谁能观看。相应的基础设施和运维成本也由你承担。项目提供 Edge 节点软件，分发网络、域名和 TLS 由部署方负责。迁移前请对照[接口清单](docs/api/API-ACTIONS.md)和服务文档核对现有调用、参数和回调格式。
+
+[![OpenVOD 视频库，可按分类和处理状态筛选视频](docs/assets/vod-library.png)](docs/ops/CONSOLE.md#点播工作流)
 
 ## 快速开始
 
@@ -37,10 +49,10 @@
 把下面的提示词复制给 AI 助手，了解视频从上传到播放的完整流程，以及如何在本地运行演示。
 
 ```markdown
-OpenVaaS is a self-hosted video-on-demand platform written in Go.
-Read llms.txt and the integration guide linked from it.
-In my language, briefly explain how OpenVOD, OpenMPS and Edge work
-together from upload to playback. Then show me how to run the local demo.
+Read the OpenVaaS llms.txt and the integration guide linked from it.
+In my language, explain when to use OpenVOD with a VideoId and when
+to use OpenMPS directly with a bucket and object path. Then show me
+how to run the local demo from upload to signed playback through Edge.
 
 https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt
 ```
@@ -94,7 +106,7 @@ docker compose -f deploy/quickstart.yaml up --build
 
 ## API 和 SDK
 
-业务请求由后端用 AK/SK 签名。服务端根据密钥确定账号，普通请求省略 `TenantId` 和 `UserId`。后端检查用户权限后，只向浏览器发放短期上传凭证或[播放凭证](docs/api/API-VOD.md#播放)。
+平台按账号隔离资源。业务请求由后端用 AK/SK 签名。服务端根据密钥确定账号，普通请求省略 `TenantId` 和 `UserId`。后端检查用户权限后，只向浏览器发放短期上传凭证或[播放凭证](docs/api/API-VOD.md#播放)。
 
 仓库包含 [Go](sdk/go)、[Java](sdk/java)、[Python](sdk/python) 和 [TypeScript](sdk/typescript) 的[服务端 SDK](docs/api/SDK.md)。在本地运行 `make run` 后，可以用下面的命令查询视频概览，再上传自己的 `movie.mp4`。
 
@@ -130,11 +142,11 @@ ls "$specs"
 
 [![OpenVOD 通过签名 API 调用 OpenMPS。FFmpeg Worker 读写媒体存储，Edge 从存储回源并向播放器提供签名 HLS。](docs/assets/openvaas-architecture.png)](docs/assets/openvaas-architecture.png)
 
-OpenVOD 通过签名 API 向 OpenMPS 提交作业，并校验回调签名。即使回调丢失，OpenVOD 也会定期查询未完成的作业。两个服务各自维护业务表。OpenMPS 将作业状态写入数据库，可选的 Redis 队列只传递作业 ID。
+OpenVOD 通过签名 API 向 OpenMPS 提交异步作业，并校验回调签名。OpenMPS 会重试投递失败的通知，OpenVOD 也会定期查询未完成的作业。两个服务各自维护业务表。OpenMPS 将作业状态写入数据库，可选的 Redis 队列只传递作业 ID。
 
 转码积压时可以单独增加 FFmpeg Worker。建议先运行一个 VOD 实例。控制台会话保存在进程内，增加 VOD 副本前需要配置会话保持，并验证后台任务在多实例下的行为。详见[架构设计](docs/design/ARCHITECTURE.md)和[部署指南](docs/ops/DEPLOY.md)。
 
-项目提供 Edge 节点，分发网络、域名和 TLS 由部署方负责。直播、商业 DRM、内容审核和计费不在项目范围内。
+点播支持 [HLS AES-128 加密](docs/api/API-VOD.md#转码)和签名播放。直播、商业 DRM、内容审核和计费不在项目范围内。
 
 - 估算成本时，用实际片源测量各档转码耗时，计入原片和转码文件的存储量、出口流量及运维成本。[性能基线](docs/ops/BENCHMARK.md)记录了单个 Worker 槽位的测试条件和结果。
 - 上线前，按[交付清单](docs/ops/VOD-DELIVERY.md)验证账号隔离、密钥轮换、备份恢复和版本回退。日常排障见[运维手册](docs/ops/OPERATIONS.md)。
