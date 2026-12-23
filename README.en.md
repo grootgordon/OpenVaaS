@@ -1,10 +1,35 @@
-# OpenVaaS
+<p align="center">
+  <img src="web/console/static/openvaas.svg" width="72" alt="">
+</p>
 
-[llms.txt](llms.txt) ([raw](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt)) · [Agent guide](docs/api/AGENT-GUIDE.md) · [AGENTS.md](AGENTS.md) · [Docs](docs/README.md) · [简体中文](README.md)
+<h1 align="center">OpenVaaS</h1>
 
-OpenVaaS is a self-hosted video-on-demand server written in Go. OpenVOD keeps track of uploads and renditions, OpenMPS runs FFmpeg, and players fetch signed HLS playlists and segments from Edge.
+<p align="center">
+  <strong>Self-hosted video on demand with FFmpeg transcoding and signed HLS playback</strong>
+</p>
 
-If you already have files in object storage and just need transcoding or snapshots, you can [run OpenMPS on its own](docs/api/API-MPS.md). Register the bucket and submit jobs by object path. The files can stay where they are.
+<p align="center">
+  <a href="go.mod"><img alt="Go 1.26+" src="https://img.shields.io/badge/Go-1.26%2B-008eac?logo=go&amp;logoColor=white"></a>
+  <a href="docs/api/API-MPS.md"><img alt="FFmpeg 5+" src="https://img.shields.io/badge/FFmpeg-5%2B-168246?logo=ffmpeg&amp;logoColor=white"></a>
+  <a href="web/console/package.json"><img alt="React 19" src="https://img.shields.io/badge/React-19-087ea4?logo=react&amp;logoColor=61dafb"></a>
+  <a href="docs/ops/CONSOLE.md#前端开发"><img alt="Ant Design 6" src="https://img.shields.io/badge/Ant%20Design-6-1677ff?logo=antdesign&amp;logoColor=white"></a>
+  <a href="docs/openapi/vod.openapi.json"><img alt="OpenAPI 3.0.3" src="https://img.shields.io/badge/OpenAPI-3.0.3-54842f?logo=openapiinitiative&amp;logoColor=white"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-475569"></a>
+</p>
+
+<p align="center">
+  <a href="#quickstart">Quickstart</a> ·
+  <a href="docs/README.md">Docs</a> ·
+  <a href="docs/api/AGENT-GUIDE.md">Agents</a> ·
+  <a href="llms.txt">llms.txt</a> ·
+  <a href="README.md">中文</a>
+</p>
+
+[![OpenVOD video library with thumbnails, categories and processing status](docs/assets/vod-library.png)](docs/ops/CONSOLE.md#点播工作流)
+
+- **[OpenVOD](docs/api/API-VOD.md)** manages uploads, categories, covers and playback permissions. Use a `VideoId` to track each video and its renditions.
+- **[OpenMPS](docs/api/API-MPS.md)** runs FFmpeg jobs for transcoding, snapshots and watermarks. You can deploy it independently to process files in a registered bucket without uploading them again.
+- **[Edge](docs/api/API-VOD.md#cdn-域名)** verifies playback signatures and caches HLS playlists and segments.
 
 ## Quickstart
 
@@ -47,7 +72,6 @@ Stop the service with `docker compose -f deploy/quickstart.yaml down`. The named
 <details>
 <summary>Console screenshots</summary>
 
-[![Video library](docs/assets/vod-library.png)](docs/assets/vod-library.png)
 [![Player and renditions](docs/assets/vod-playback.png)](docs/assets/vod-playback.png)
 
 [VOD dashboard](docs/assets/vod-overview.png) · [MPS dashboard](docs/assets/mps-overview.png) · [Console guide](docs/ops/CONSOLE.md) (Chinese)
@@ -55,19 +79,6 @@ Stop the service with `docker compose -f deploy/quickstart.yaml down`. The named
 </details>
 
 ## API and SDKs
-
-Some actions share a name across services but take different inputs. For instance, `SubmitSnapshotJob` takes a `VideoId` in [VOD](docs/api/API-VOD.md#截图) and a bucket, object path and snapshot configuration in [MPS](docs/api/API-MPS.md#作业).
-
-The [action index](docs/api/API-ACTIONS.md) covers this checkout. For a running service, use the catalog and schemas it serves. These commands download the files to a temporary directory without credentials. Change the port to `8090` for MPS.
-
-```sh
-base=http://127.0.0.1:8080
-specs=$(mktemp -d)
-curl -fsS "$base/api/actions" -o "$specs/actions.json"
-curl -fsS "$base/api/openapi.json" -o "$specs/service.openapi.json"
-curl -fsS "$base/api/identity.openapi.json" -o "$specs/identity.openapi.json"
-ls "$specs"
-```
 
 Sign requests on your backend with an access key and secret. The signing key identifies the account, so ordinary calls omit `TenantId` and `UserId`. Check user permissions before issuing short-lived upload or [playback credentials](docs/api/API-VOD.md#播放).
 
@@ -83,6 +94,23 @@ PYTHONPATH=sdk/python python3 examples/vod/upload.py ./movie.mp4
 ```
 
 The [upload example](examples/vod/upload.py) prints the `VideoId`, waits for the transcode and lists the resolution of each rendition. If it times out, check `ListTranscodeTask` with that `VideoId` before uploading again. To upload and probe a file without transcoding, omit `TemplateGroupId` when calling `CreateUploadVideo`.
+
+### For agents
+
+The [integration guide](docs/api/AGENT-GUIDE.md) covers service selection, permissions and retries. [llms.txt](llms.txt) ([raw](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt)) links to the API contracts and examples. For repository changes, see [AGENTS.md](AGENTS.md).
+
+Some actions share a name across services but take different inputs. For instance, `SubmitSnapshotJob` takes a `VideoId` in [VOD](docs/api/API-VOD.md#截图) and a bucket, object path and snapshot configuration in [MPS](docs/api/API-MPS.md#作业).
+
+The [action index](docs/api/API-ACTIONS.md) covers this checkout. For a running service, use the catalog and schemas it serves. These commands download the files to a temporary directory without credentials. Change the port to `8090` for MPS.
+
+```sh
+base=http://127.0.0.1:8080
+specs=$(mktemp -d)
+curl -fsS "$base/api/actions" -o "$specs/actions.json"
+curl -fsS "$base/api/openapi.json" -o "$specs/service.openapi.json"
+curl -fsS "$base/api/identity.openapi.json" -o "$specs/identity.openapi.json"
+ls "$specs"
+```
 
 ## Deployment
 

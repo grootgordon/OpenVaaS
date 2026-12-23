@@ -1,10 +1,35 @@
-# OpenVaaS
+<p align="center">
+  <img src="web/console/static/openvaas.svg" width="72" alt="">
+</p>
 
-[llms.txt](llms.txt) ([raw](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt)) · [Agent 接入指南](docs/api/AGENT-GUIDE.md) · [AGENTS.md](AGENTS.md) · [文档](docs/README.md) · [English](README.en.md)
+<h1 align="center">OpenVaaS</h1>
 
-OpenVaaS 是用 Go 编写的自托管视频点播服务。OpenVOD 管理视频和播放授权，OpenMPS 用 FFmpeg 转码，Edge 校验播放签名并缓存 HLS 清单和分片。
+<p align="center">
+  <strong>自托管视频点播 · FFmpeg 转码 · HLS 鉴权</strong>
+</p>
 
-如果只需要给对象存储里的视频转码或截图，可以[单独运行 OpenMPS](docs/api/API-MPS.md)。登记存储桶后，按对象路径提交作业即可，无需重新上传。
+<p align="center">
+  <a href="go.mod"><img alt="Go 1.26+" src="https://img.shields.io/badge/Go-1.26%2B-008eac?logo=go&amp;logoColor=white"></a>
+  <a href="docs/api/API-MPS.md"><img alt="FFmpeg 5+" src="https://img.shields.io/badge/FFmpeg-5%2B-168246?logo=ffmpeg&amp;logoColor=white"></a>
+  <a href="web/console/package.json"><img alt="React 19" src="https://img.shields.io/badge/React-19-087ea4?logo=react&amp;logoColor=61dafb"></a>
+  <a href="docs/ops/CONSOLE.md#前端开发"><img alt="Ant Design 6" src="https://img.shields.io/badge/Ant%20Design-6-1677ff?logo=antdesign&amp;logoColor=white"></a>
+  <a href="docs/openapi/vod.openapi.json"><img alt="OpenAPI 3.0.3" src="https://img.shields.io/badge/OpenAPI-3.0.3-54842f?logo=openapiinitiative&amp;logoColor=white"></a>
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/License-MIT-475569"></a>
+</p>
+
+<p align="center">
+  <a href="#快速开始">快速开始</a> ·
+  <a href="docs/README.md">文档</a> ·
+  <a href="docs/api/AGENT-GUIDE.md">Agent 指南</a> ·
+  <a href="llms.txt">llms.txt</a> ·
+  <a href="README.en.md">English</a>
+</p>
+
+[![OpenVOD 视频库，可按分类和处理状态筛选视频](docs/assets/vod-library.png)](docs/ops/CONSOLE.md#点播工作流)
+
+- **[OpenVOD](docs/api/API-VOD.md)** 管理视频上传、分类、封面和播放授权。上传后，用 `VideoId` 查询转码进度和各档播放地址。
+- **[OpenMPS](docs/api/API-MPS.md)** 用 FFmpeg 转码、截图、加水印。也可以单独部署，直接处理已登记存储桶中的文件，无需重新上传。
+- **[Edge](docs/api/API-VOD.md#cdn-域名)** 校验播放签名，缓存 HLS 清单和分片。
 
 ## 快速开始
 
@@ -47,7 +72,6 @@ docker compose -f deploy/quickstart.yaml up --build
 <details>
 <summary>控制台截图</summary>
 
-[![视频管理](docs/assets/vod-library.png)](docs/assets/vod-library.png)
 [![播放预览与各档转码结果](docs/assets/vod-playback.png)](docs/assets/vod-playback.png)
 
 [点播概览](docs/assets/vod-overview.png) · [媒体处理概览](docs/assets/mps-overview.png) · [控制台使用说明](docs/ops/CONSOLE.md)
@@ -55,19 +79,6 @@ docker compose -f deploy/quickstart.yaml up --build
 </details>
 
 ## API 和 SDK
-
-同一个动作在两个服务上的参数可能不同。以 `SubmitSnapshotJob` 为例，[VOD](docs/api/API-VOD.md#截图) 用 `VideoId` 指定视频，[MPS](docs/api/API-MPS.md#作业) 则需要存储桶、对象路径和截图配置。
-
-[动作索引](docs/api/API-ACTIONS.md)列出了仓库当前版本的接口。接入已有实例时，以实例提供的动作列表和 OpenAPI 文件为准。下面的命令无需签名，查询 MPS 时将端口改为 `8090`。
-
-```sh
-base=http://127.0.0.1:8080
-specs=$(mktemp -d)
-curl -fsS "$base/api/actions" -o "$specs/actions.json"
-curl -fsS "$base/api/openapi.json" -o "$specs/service.openapi.json"
-curl -fsS "$base/api/identity.openapi.json" -o "$specs/identity.openapi.json"
-ls "$specs"
-```
 
 业务请求由后端用 AK/SK 签名。服务端根据密钥确定账号，普通请求省略 `TenantId` 和 `UserId`。后端检查用户权限后，只向浏览器发放短期上传凭证或[播放凭证](docs/api/API-VOD.md#播放)。
 
@@ -83,6 +94,23 @@ PYTHONPATH=sdk/python python3 examples/vod/upload.py ./movie.mp4
 ```
 
 [上传示例](examples/vod/upload.py)会打印 `VideoId`，等待转码完成，再列出各档视频的分辨率。若等待超时，先用这个 `VideoId` 调用 `ListTranscodeTask` 查看进度，避免重复上传。只做入库和媒体探测时，调用 `CreateUploadVideo` 可省略 `TemplateGroupId`。
+
+### Agent 接入
+
+[接入指南](docs/api/AGENT-GUIDE.md)介绍如何选择服务、配置权限和处理重试。[llms.txt](llms.txt)（[纯文本](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt)）汇总了接口契约和示例。修改仓库代码前请阅读 [AGENTS.md](AGENTS.md)。
+
+同一个动作在两个服务上的参数可能不同。以 `SubmitSnapshotJob` 为例，[VOD](docs/api/API-VOD.md#截图) 用 `VideoId` 指定视频，[MPS](docs/api/API-MPS.md#作业) 则需要存储桶、对象路径和截图配置。
+
+[动作索引](docs/api/API-ACTIONS.md)列出了仓库当前版本的接口。接入已有实例时，以实例提供的动作列表和 OpenAPI 文件为准。下面的命令无需签名，查询 MPS 时将端口改为 `8090`。
+
+```sh
+base=http://127.0.0.1:8080
+specs=$(mktemp -d)
+curl -fsS "$base/api/actions" -o "$specs/actions.json"
+curl -fsS "$base/api/openapi.json" -o "$specs/service.openapi.json"
+curl -fsS "$base/api/identity.openapi.json" -o "$specs/identity.openapi.json"
+ls "$specs"
+```
 
 ## 部署
 
