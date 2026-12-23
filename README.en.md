@@ -1,25 +1,25 @@
-<p align="center">
-  <img src="web/console/static/openvaas.svg" width="72" alt="OpenVaaS">
-</p>
+# <img src="web/console/static/openvaas.svg" width="36" alt=""> OpenVaaS
 
-<h1 align="center">OpenVaaS</h1>
-<p align="center">
-  <strong>Self-hosted video on demand, media processing and signed HLS delivery.</strong><br>
-  Go · FFmpeg · S3-compatible storage · MIT
-</p>
-<p align="center">
-  <a href="README.md">简体中文</a> · English · <a href="#quickstart">Quickstart</a> · <a href="docs/api/AGENT-GUIDE.md">Agent Guide</a> · <a href="docs/README.md">Documentation</a>
-</p>
+[简体中文](README.md) · [Quickstart](#quickstart) · [Integrate](#integrate) · [For agents](#for-agents) · [Evaluate](#evaluate-a-deployment) · [Docs](docs/README.md)
 
-Upload an MP4, track it by `VideoId`, and play it back at multiple resolutions. OpenVaaS includes a video library, a processing service that can run on its own, and an edge cache that checks signatures on playlists and segments.
+[![MIT License](https://img.shields.io/badge/license-MIT-2563eb.svg)](LICENSE)
+[![Go 1.26+](https://img.shields.io/badge/Go-1.26%2B-00add8.svg)](go.mod)
+[![OpenAPI 3.0.3](https://img.shields.io/badge/OpenAPI-3.0.3-16865c.svg)](docs/openapi/vod.openapi.json)
+[![Go, Java, Python, TypeScript SDKs](https://img.shields.io/badge/SDK-Go%20%7C%20Java%20%7C%20Python%20%7C%20TypeScript-475569.svg)](docs/api/SDK.md)
 
-If you are evaluating a self-hosted alternative to Alibaba Cloud VOD, Tencent Cloud VOD or Baidu AI Cloud video services, start with the local demo. Your application controls viewer access. Media stays in your storage, and FFmpeg runs on your machines. Plan for API, authentication and delivery changes when migrating.
+**OpenVaaS is a self-hosted video-on-demand platform written in Go.** Upload an MP4, manage it by `VideoId`, generate multiple renditions and give authorized viewers short-lived playback credentials. Media stays in your storage and FFmpeg runs on your machines.
 
-[![OpenVOD dashboard with recent uploads, processing status, storage and quotas](docs/assets/vod-overview.png)](docs/ops/CONSOLE.md)
+[![OpenVaaS architecture. OpenVOD manages uploads and submits signed jobs to OpenMPS. Workers also process standalone jobs against media storage. Players request signed HLS from Edge.](docs/assets/openvaas-architecture.png)](docs/assets/openvaas-architecture.png)
+
+- **Build a video library** with [OpenVOD](docs/api/API-VOD.md). Resume multipart uploads, import URLs, organize assets, create covers, transcode and authorize playback.
+- **Process existing files** with [OpenMPS](docs/api/API-MPS.md). Deploy it independently to transcode, take snapshots, watermark or run workflows against objects in registered buckets.
+- **Deliver video** with [OpenVaaS Edge](docs/api/API-VOD.md#cdn-域名). It checks signatures on HLS playlists and segments, supports byte ranges, and handles cache purges and prefetches.
 
 ## Quickstart
 
-Install Go 1.26+, Make and FFmpeg 5+ with `ffprobe`, `libx264` and AAC. The binary embeds the console and uses SQLite and local files by default.
+Install Go 1.26+, Make and FFmpeg 5+ with `ffprobe`, `libx264` and `aac`. The binary embeds the console. SQLite databases and media files live under `./data` by default.
+
+**Terminal 1** — Start the services and leave them running.
 
 ```sh
 git clone https://github.com/grootgordon/OpenVaaS.git
@@ -27,67 +27,107 @@ cd OpenVaaS
 make run
 ```
 
-1. Open the [VOD console](http://127.0.0.1:8080/console/). Use `openvaas-demo` and `openvaas-demo-secret` on the local demo only.
-2. Select **上传视频** (Upload video), choose a file and the `standard` template group. Select **开始上传** (Start upload).
-3. Open **视频管理** (Video library) and select your video. After transcoding, preview adaptive HLS or switch between HD, SD and LD. Inspect the processing jobs in the [MPS console](http://127.0.0.1:8090/console/).
+**Terminal 2** — Run the demo from the same repository root with Python 3 installed. Each run adds a six-second clip to the target account.
 
-With Python 3 installed, run `make demo` in another terminal to generate a six-second clip. The command checks the master playlist, a variant, a segment, an edge cache hit and HTTP 403 responses for unsigned requests. It leaves the clip in your library.
+```sh
+OPENVAAS_ENDPOINT=http://127.0.0.1:8080 make demo
+```
 
-For a single local container, run `docker compose -f deploy/quickstart.yaml up --build`. The demo publishes ports 8080, 8090 and 8082 on loopback. The console and most operations guides are currently in Chinese.
+Look for `task: success`, `cache HIT` and `unsigned HTTP 403`. The script checks the HLS master playlist, a variant and the first segment. It fetches the segment again to verify caching and removes signatures to verify access denial.
 
-> [!IMPORTANT]
-> Demo credentials are public. Before accepting real traffic, provision separate accounts and secrets, configure HTTPS and DNS, restrict network access, and test restore and rollback. See the [delivery checklist](docs/ops/VOD-DELIVERY.md).
+<details>
+<summary>Try the console with Docker Compose</summary>
 
-## Console
+From the repository root, start a single container in place of `make run`. It binds ports 8080, 8090 and 8082 on loopback and stores data in a named volume.
 
-| Video library | Player, renditions and metadata |
+```sh
+docker compose -f deploy/quickstart.yaml up --build
+```
+
+Upload your own MP4 as described below. Run `docker compose -f deploy/quickstart.yaml down` to remove the container and keep the volume.
+
+</details>
+
+> [!WARNING]
+> The local demo uses public credentials. The access key ID is `openvaas-demo` and the secret is `openvaas-demo-secret`. Keep the demo off the public internet. Follow the [delivery checklist](docs/ops/VOD-DELIVERY.md) to provision separate accounts and keys.
+
+### Console
+
+Open the [VOD console](http://127.0.0.1:8080/console/). Use the globe menu to select **English** and sign in with the demo credentials. Open **Videos** → **OpenVaaS demo** to try adaptive playback or a single rendition. To try your own MP4, select **Upload video** and the `standard` template group. Track processing in the [MPS console](http://127.0.0.1:8090/console/).
+
+| [Video library](docs/ops/CONSOLE.md#点播工作流) | [Playback preview](docs/api/API-VOD.md#播放) |
 |:---:|:---:|
-| [![Filter videos by title, category and status](docs/assets/vod-library.png)](docs/assets/vod-library.png) | [![Preview adaptive playback and individual renditions](docs/assets/vod-playback.png)](docs/assets/vod-playback.png) |
+| [![Filter videos by category and status](docs/assets/vod-library.png)](docs/assets/vod-library.png) | [![View covers, snapshots and individual renditions](docs/assets/vod-playback.png)](docs/assets/vod-playback.png) |
 
-- **OpenVOD** manages video, image and attachment uploads, resumable multipart transfers, URL imports, categories, cover images, transcode groups, domains, signed callbacks, delivery history, audit logs and usage.
-- **OpenMPS** handles probes, multi-rendition HLS and MP4, watermarks, snapshots, sprites, HLS AES-128, job pipelines and workflows. Use the [MPS console](docs/assets/mps-overview.png) independently for files already in object storage.
-- **OpenVaaS Edge** serves signed media, rewrites HLS playlists, handles byte ranges, caches origin responses and processes purge and prefetch requests.
+[VOD dashboard](docs/assets/vod-overview.png) · [MPS dashboard](docs/assets/mps-overview.png) · [Console guide](docs/ops/CONSOLE.md) (Chinese)
 
 ## Integrate
 
-Use a server-side SDK with an access key and secret. The signing key determines account scope. Ordinary requests need no tenant or user ID. Give browsers short-lived upload or playback credentials and keep signing secrets in your backend.
+Keep signing keys on your backend. The service derives the account from the signing key, so ordinary calls omit `TenantId` and `UserId`. Authorize viewers in your application and give browsers only short-lived upload or playback credentials.
+
+Query the local demo with the CLI, then supply your own `movie.mp4` to the [Python example](examples/vod/upload.py).
 
 ```sh
-# Local demo only
+export OPENVAAS_ENDPOINT=http://127.0.0.1:8080
+export OPENVAAS_VOD_ENDPOINT="$OPENVAAS_ENDPOINT"
 export OPENVAAS_ACCESS_KEY_ID=openvaas-demo
 export OPENVAAS_ACCESS_KEY_SECRET=openvaas-demo-secret
 ./bin/ovaas GetVodOverview
-./bin/ovaas ListVideos --PageSize 5
 PYTHONPATH=sdk/python python3 examples/vod/upload.py ./movie.mp4
 ```
 
-The [Python example](examples/vod/upload.py) selects the account's default template group, streams the upload, waits for processing and lists playable renditions. Set `OPENVAAS_VOD_ENDPOINT` and `OPENVAAS_MPS_ENDPOINT` for other deployments.
+The example finds the account's default template group, calls `CreateUploadVideo` for a `VideoId`, streams the file, polls `ListTranscodeTask` and lists renditions with `GetPlayInfo`. Omit `TemplateGroupId` to upload and probe only. See [resumable uploads](docs/api/API-VOD.md#上传) and [playback authorization](docs/api/API-VOD.md#playauth-与播放器).
 
-| API | Contract | Server SDKs |
+The [server SDK guide](docs/api/SDK.md) covers [Go](sdk/go), [Java](sdk/java), [Python](sdk/python) and [TypeScript](sdk/typescript), including error handling and callback verification. Run `make sdk-build` to build packages under `bin/sdk/`.
+
+### For agents
+
+Start with [llms.txt](llms.txt), the [Agent Guide](docs/api/AGENT-GUIDE.md) and the [action index](docs/api/API-ACTIONS.md). Read [AGENTS.md](AGENTS.md) before changing the repository.
+
+| Task | API and first query | Offline contract |
 |---|---|---|
-| Video on demand · 65 actions | [OpenAPI](docs/openapi/vod.openapi.json) · [Reference](docs/api/API-VOD-REFERENCE.md) | [Go](sdk/go) · [Java](sdk/java) · [Python](sdk/python) · [TypeScript](sdk/typescript) |
-| Media processing · 52 public actions | [OpenAPI](docs/openapi/mps.openapi.json) · [Reference](docs/api/API-MPS-REFERENCE.md) | All four languages |
-| Self-service access keys | [OpenAPI](docs/openapi/identity.openapi.json) · [Reference](docs/api/API-Identity-REFERENCE.md) | All four languages |
-| Administrator accounts and keys | [OpenAPI](docs/openapi/admin.openapi.json) · [Reference](docs/api/API-Admin-REFERENCE.md) | All four languages |
+| Manage videos by `VideoId` | [VOD](docs/api/API-VOD-REFERENCE.md) · `GetVodOverview` | [VOD OpenAPI](docs/openapi/vod.openapi.json) |
+| Process objects in a bucket | [MPS](docs/api/API-MPS-REFERENCE.md) · `ListBuckets` | [MPS OpenAPI](docs/openapi/mps.openapi.json) |
+| Manage your own keys | [Identity](docs/api/API-Identity-REFERENCE.md) · `ListAccessKeys` | [Identity OpenAPI](docs/openapi/identity.openapi.json) |
+| Administer accounts with explicit authority | [Admin](docs/api/API-Admin-REFERENCE.md) · `ListUsers` | [Admin OpenAPI](docs/openapi/admin.openapi.json) |
 
-Build local distributions with `make sdk-build`. The command checks the Go module archive, Java JAR, Python wheel and compiled npm package in a clean consumer directory and writes them to `bin/sdk/`.
+Choose between identically named actions by input. For example, `SubmitSnapshotJob` takes a `VideoId` in VOD and an input object plus snapshot configuration in MPS.
 
-**For coding agents** start with [llms.txt](llms.txt) and the [Agent Guide](docs/api/AGENT-GUIDE.md). Inspect the target service before choosing an action.
+Prefer the deployed catalog and contracts when they differ from this checkout. These discovery calls need no credentials and save the schemas in a temporary directory. Change the VOD port to `8090` for MPS.
 
 ```sh
-curl -fsS http://127.0.0.1:8080/healthz
-curl -fsS http://127.0.0.1:8080/api/actions
-curl -fsS http://127.0.0.1:8080/api/openapi.json -o /tmp/openvaas-vod.openapi.json
+base=http://127.0.0.1:8080
+specs=$(mktemp -d)
+curl -fsS "$base/healthz"
+curl -fsS "$base/api/actions"
+curl -fsS "$base/api/openapi.json" -o "$specs/service.openapi.json"
+curl -fsS "$base/api/identity.openapi.json" -o "$specs/identity.openapi.json"
 ```
 
-Business actions take V1-signed URL-encoded forms at `POST /` or `POST /{Action}`. Both use `/` as the canonical path for signing and require the signed `Action` field. See the [SDK guide](docs/api/SDK.md).
+Use a `readonly` key for exploration. SDKs send [V1-signed forms](docs/api/API-MPS.md#协议与签名) to `POST /` by default. After a write timeout, check resource state before retrying.
 
-## Deployment and development
+## Evaluate a deployment
 
-Deploy the VOD API, MPS control plane, workers and edge separately. VOD communicates with MPS via signed API calls, verifies callbacks and reconciles unfinished jobs. The database owns job state. Optional Redis queues carry only job IDs. See the [architecture](docs/design/ARCHITECTURE.md), [deployment guide](docs/ops/DEPLOY.md) and [S3 compatibility notes](docs/ops/S3-COMPAT.md).
+OpenVaaS fits course platforms, enterprise libraries and on-demand services that need control of media storage and viewer access. When moving from a managed service such as Alibaba Cloud VOD or Tencent Cloud VOD, budget for API, authentication and playback domain changes. Operators supply the distribution network. Global CDN coverage, live streaming, commercial DRM, moderation and billing require separate services.
 
-OpenVaaS provides a deployable edge server. Operators provide the distribution network, TLS and capacity planning. Live streaming, commercial DRM, moderation and billing are outside the current feature set.
+| Decision | Evidence to collect in a pilot |
+|---|---|
+| Can business units share an installation? | Use two accounts to test private bucket isolation, cross-account denial, read-only access, key rotation and suspension. See the [acceptance checks](docs/ops/VOD-DELIVERY.md#验收记录). |
+| What will it cost to run? | Measure compute per rendition, source and output storage, cache hit rate and egress with representative media. Include operations staffing. The [single-worker benchmark](docs/ops/BENCHMARK.md) applies to the documented setup. |
+| Can the team recover from failure? | Restore databases, objects, the master key and configuration together. Verify playback of old videos and new uploads. See the [rollback guide](docs/ops/VOD-DELIVERY.md#升级和回退). |
 
-Read [AGENTS.md](AGENTS.md) before contributing. Run `make gen` after contract changes, `make console` after console or embedded contract changes, and `make test`, `make vet` and `make docs-check` before committing. Use `make sdk-smoke` for SDK changes. Include sanitized request IDs when [reporting issues](https://github.com/grootgordon/OpenVaaS/issues).
+### Deployment and development
+
+Run one process locally or deploy services separately. OpenVOD submits jobs through the signed OpenMPS API, verifies callbacks and reconciles unfinished work. Each service owns its business tables. The database stores job state. Optional Redis queues carry only job IDs. FFmpeg workers scale independently.
+
+Start with one VOD instance. Test session affinity and concurrent background jobs before adding replicas. Verify HTTPS, load, alerts and rollback on the target network and domains before opening access.
+
+[Architecture](docs/design/ARCHITECTURE.md) · [Deployment](docs/ops/DEPLOY.md) · [S3 compatibility](docs/ops/S3-COMPAT.md) · [Operations](docs/ops/OPERATIONS.md) · [Outstanding checks](TODO.md)
+
+## Contributing
+
+Read the [development rules](AGENTS.md), [requirements](docs/requirements/README.md) and [architecture decisions](docs/adr/README.md). Run `make gen` after public contract changes and `make console` after console or embedded contract changes. Run `make test`, `make vet` and `make docs-check` before committing, plus `make sdk-smoke` for SDK changes.
+
+Include reproduction steps and a sanitized `RequestId` when [reporting issues](https://github.com/grootgordon/OpenVaaS/issues). Omit keys, upload credentials, signed URLs and private media.
 
 [Project license (MIT)](LICENSE) · [SDK packaging and licensing](docs/api/SDK.md#本地打包)
