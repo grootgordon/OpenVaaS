@@ -25,7 +25,8 @@ Use a server-side SDK to sign business requests. The signing key identifies the 
 
 ## Examples and operations
 
-- [English quickstart](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/README.md) and [中文快速开始](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/README.zh-CN.md) cover make run and make demo. The demo creates one sample video.
+- [English quickstart](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/README.md) and [中文快速开始](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/README.zh-CN.md) cover make run and make demo. The demo creates one sample video. From a source checkout, run `make openresty` first: the playback edge runs on OpenResty, which that target builds into ./bin/openresty.
+- [Edge design](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/docs/design/EDGE.md) describes the playback data plane: request path, cache keys, purges and the nginx rules it depends on.
 - [Python upload example](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/examples/vod/upload.py) uploads a local file and waits for playable renditions.
 - [SDK guide](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/docs/api/SDK.md) covers Go, Java, Python and TypeScript.
 - [Deployment checklist](https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/docs/ops/VOD-DELIVERY.md) covers account isolation, production configuration and rollback.

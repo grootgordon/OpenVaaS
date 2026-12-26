@@ -46,7 +46,7 @@
 
 ### 用 Docker Compose 运行（推荐）
 
-无需在本地安装 Go 或 FFmpeg，在仓库根目录直接启动：
+无需在本地安装 Go 或 FFmpeg。镜像内含 FFmpeg 和 OpenResty（承担播放分发的 nginx + Lua）。在仓库根目录直接启动：
 
 ```sh
 git clone https://github.com/grootgordon/OpenVaaS.git
@@ -79,9 +79,10 @@ OPENVAAS_ENDPOINT=http://127.0.0.1:8080 make demo
 <details>
 <summary>从源码本地运行（不用 Docker）</summary>
 
-需要 Go 1.26+、Make、FFmpeg 5+ 和 ffprobe。FFmpeg 需要支持 `libx264` 和 `aac` 编码。Edge 数据面还需要 OpenResty（`make openresty` 构建）。它和 Docker Compose 使用相同的本机端口（8080、8090、8082），两种方式任选一种。
+需要 Go 1.26+、Make、FFmpeg 5+ 和 ffprobe。FFmpeg 需要支持 `libx264` 和 `aac` 编码。Edge 数据面还需要 OpenResty。它和 Docker Compose 使用相同的本机端口（8080、8090、8082），两种方式任选一种。
 
 ```sh
+make openresty   # 只需一次：把 OpenResty 构建到 ./bin/openresty，约 5 分钟
 make run
 ```
 
@@ -113,7 +114,7 @@ https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt
 
 ## 从云厂商迁移
 
-自托管让你决定视频存在哪里、在哪里处理、谁能观看。相应的基础设施、出口流量和运维成本也由你承担。项目提供 Edge 节点软件，分发网络、域名和 TLS 由部署方负责。
+自托管让你决定视频存在哪里、在哪里处理、谁能观看。相应的基础设施、出口流量和运维成本也由你承担。项目提供 Edge 节点软件：它运行在 OpenResty 上，容器镜像已内置，源码运行时用 `make openresty` 构建。分发网络、域名和 TLS 由部署方负责。
 
 | 常见云端概念（阿里云 / 腾讯云 / AWS） | OpenVaaS 对应 |
 |---|---|
@@ -170,7 +171,7 @@ OpenVOD 通过签名 API 向 OpenMPS 提交异步作业，并校验回调签名�
 
 - **横向扩展**：转码积压时可以单独增加 FFmpeg Worker。Edge 节点按播放流量增加实例，每个节点的 `node_id` 必须唯一，刷新与用量按节点记录。建议先运行一个 VOD 实例。控制台会话保存在进程内，增加 VOD 副本前需要配置会话保持，并验证后台任务在多实例下的行为。详见[架构设计](docs/design/ARCHITECTURE.md)和[部署指南](docs/ops/DEPLOY.md)。
 - **安全播放**：支持 [HLS AES-128 加密](docs/api/API-VOD.md#转码)和签名播放 URL。
-- **成本与压测**：估算成本时，用实际片源测量各档转码耗时，计入原片和转码文件的存储量、出口流量及运维成本。[性能基线](docs/ops/BENCHMARK.md)记录了单个 Worker 槽位的测试条件和结果。
+- **成本与压测**：估算成本时，用实际片源测量各档转码耗时，计入原片和转码文件的存储量、出口流量及运维成本。[转码性能基线](docs/ops/BENCHMARK.md)记录了单个 Worker 槽位的测试条件和结果，[边缘性能基线](docs/ops/EDGE-BENCHMARK.md)记录了播放数据面的结果。
 - **上线前检查**：按[交付清单](docs/ops/VOD-DELIVERY.md)验证账号隔离、密钥轮换、备份恢复和版本回退。日常排障见[运维手册](docs/ops/OPERATIONS.md)。
 
 ## 参与开发

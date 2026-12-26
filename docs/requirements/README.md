@@ -14,5 +14,7 @@
 | R-08 | 上传后可以恢复处理 | 票据仅完成一次，刷新使旧令牌失效。已确认分片可按大小和摘要续传，迟到的写入不能覆盖新内容。自动处理响应丢失后复用原任务 ID。对账恢复探测和转码结果，终态回调重复时只结算一次。 | [续传](../../internal/vod/parts_test.go) · [票据与并发结算](../../internal/vod/delivery_test.go) · [故障恢复](../../internal/vod/ingest_test.go) |
 | R-09 | 业务方能排查失败与重试 | 拉取任务能恢复失效认领。按账号查看失败回调并重新投递，保留事件 ID。日志和历史列表不暴露原始凭证。 | [拉取与投递](../../internal/vod/operations_test.go) · [交付清单](../ops/VOD-DELIVERY.md) |
 | R-10 | 开发者和 Agent 能发现真实接口 | 在线动作目录与公开契约一致，签名根路径和动作路径共享认证、授权与防重放校验。 | [在线契约](../../internal/vod/discovery_test.go) · [Agent Guide](../api/AGENT-GUIDE.md) |
+| R-11 | 多个边缘节点共同提供播放 | 每个节点独立执行刷新与预热并确认，刷新到达全部节点；用量按节点记录、查询时汇总；一个节点不可用不影响其他节点。 | [节点投递与用量](../../internal/vod/edge_sync_test.go) · [边缘数据面](../../internal/edge/openresty_test.go) |
+| R-12 | 边缘播放在大流量下保持正确 | 带签名的播放列表与分片可缓存、可分段请求，改写后的播放列表仍带准确长度；源站故障时返回过期副本而非错误；未开启限流时请求不被拒绝；访问日志不记录查询串。 | [边缘集成测试](../../internal/edge/openresty_test.go) · [边缘设计](../design/EDGE.md) · [限流与日志](../../internal/edge/headers_log_openresty_test.go) |
 
 实现见[架构设计](../design/ARCHITECTURE.md)。[接入示例](../api/SDK.md)列出各服务当前覆盖范围。

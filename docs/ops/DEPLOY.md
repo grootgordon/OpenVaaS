@@ -25,6 +25,7 @@
 ## 2. 快速开始（一体化）
 
 ```bash
+make openresty                          # 首次运行前构建边缘数据面，约 5 分钟
 make build
 ./bin/openvaas serve --data ./data          # VOD :8080、MPS :8090、边缘 :8082
 ./scripts/demo.sh                            # 上传 → 转码 → 经边缘播放

@@ -30,6 +30,9 @@ build:
 	done
 
 test:
+	@if [ ! -x "$(OPENRESTY_BIN)" ]; then \
+		echo "note: no local OpenResty build, the edge integration tests are skipped (run 'make openresty')."; \
+	fi
 	$(GO) test ./... -count=1
 
 openresty:
@@ -58,9 +61,15 @@ fmt:
 	gofmt -w cmd internal pkg
 
 run: build
+	@if [ ! -x "$(OPENRESTY_BIN)" ]; then \
+		echo "note: the edge data plane needs OpenResty; run 'make openresty' (about 5 minutes) if the edge does not start."; \
+	fi
 	$(BIN)/openvaas serve --data ./data
 
 demo: build
+	@if [ ! -x "$(OPENRESTY_BIN)" ]; then \
+		echo "note: the edge data plane needs OpenResty; run 'make openresty' (about 5 minutes) if the edge does not start."; \
+	fi
 	./scripts/demo.sh
 
 # Regenerate every contract artifact: snapshot, OpenAPI, reference, SDKs.
