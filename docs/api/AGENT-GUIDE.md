@@ -16,7 +16,7 @@ OpenVaaS is an MIT-licensed, self-hosted video cloud. A typical integration turn
 
 ## Explore with no credentials
 
-Use the target deployment's actual base URL. For a fresh local checkout with Go, Make, FFmpeg and ffprobe, run `make run` in one terminal. The [quickstart](../../README.en.md#quickstart) covers the local demo credentials and Docker option.
+Use the target deployment's actual base URL. For a fresh local checkout with Go, Make, FFmpeg, ffprobe and OpenResty (`make openresty` builds the Edge data plane into the repository), run `make run` in one terminal. The [quickstart](../../README.md#quickstart) covers the local demo credentials and Docker option.
 
 ```sh
 VOD=http://127.0.0.1:8080

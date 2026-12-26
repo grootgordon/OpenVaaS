@@ -32,7 +32,7 @@
 
 **OpenVaaS is a self-hosted video platform built with Go and FFmpeg.** Run a complete video library on your own servers or private cloud. Upload a video once, transcode it into multiple resolutions, and deliver signed adaptive HLS streams to authorized viewers. If you already own a video library or object storage pipeline, deploy **OpenMPS** standalone to process existing files in S3-compatible buckets without re-uploading.
 
-With FFmpeg and ffprobe installed, **a single binary runs all three services and the embedded web console**. As traffic grows, [deploy each service separately](docs/ops/DEPLOY.md)—scaling FFmpeg workers for transcoding and Edge nodes for playback bandwidth.
+With FFmpeg, ffprobe, and OpenResty for the Edge data plane (`make openresty` builds it inside the repository), **a single binary runs all three services and the embedded web console**. As traffic grows, [deploy each service separately](docs/ops/DEPLOY.md)—scaling FFmpeg workers for transcoding and Edge nodes for playback bandwidth.
 
 | Goal | Start with | How it works |
 |---|---|---|
@@ -79,7 +79,7 @@ It generates a 6-second clip, uploads it, waits for transcoding, and fetches the
 <details>
 <summary>Run from source (without Docker)</summary>
 
-Requires Go 1.26+, Make, FFmpeg 5+, and ffprobe (with `libx264` and `aac` encoders). Compose and `make run` bind the same loopback ports (8080, 8090, 8082), so run one at a time.
+Requires Go 1.26+, Make, FFmpeg 5+, and ffprobe (with `libx264` and `aac` encoders), plus OpenResty for the Edge data plane (`make openresty`). Compose and `make run` bind the same loopback ports (8080, 8090, 8082), so run one at a time.
 
 ```sh
 make run
@@ -170,7 +170,7 @@ ls "$specs"
 
 OpenVOD submits asynchronous jobs through the signed OpenMPS API and verifies callback signatures. OpenMPS retries failed webhook deliveries, and OpenVOD periodically polls unfinished jobs. Each service owns its business tables. Job state lives in the database; the optional Redis queue carries only job IDs.
 
-- **Scaling**: Add FFmpeg workers independently when transcoding queues build up. Start with one VOD instance—console sessions are in memory, so configure session affinity and test concurrent background jobs before adding VOD replicas. See [Architecture](docs/design/ARCHITECTURE.md) and the [Deployment Guide](docs/ops/DEPLOY.md).
+- **Scaling**: Add FFmpeg workers independently when transcoding queues build up. Scale Edge nodes by adding instances with a unique `node_id`—purges and usage accounting are tracked per node. Start with one VOD instance—console sessions are in memory, so configure session affinity and test concurrent background jobs before adding VOD replicas. See [Architecture](docs/design/ARCHITECTURE.md) and the [Deployment Guide](docs/ops/DEPLOY.md).
 - **Security**: Supports [HLS AES-128 encryption](docs/api/API-VOD.md#转码) and signed playback URLs.
 - **Cost & sizing**: Benchmark each rendition with representative source files, factoring in storage for originals and renditions, egress, and ops overhead. See the [Benchmark Baseline](docs/ops/BENCHMARK.md) for single-slot test conditions and results.
 - **Production readiness**: Walk through the [Delivery Checklist](docs/ops/VOD-DELIVERY.md) (account isolation, key rotation, backup/restore, rollback) and [Operations Guide](docs/ops/OPERATIONS.md) before going live.

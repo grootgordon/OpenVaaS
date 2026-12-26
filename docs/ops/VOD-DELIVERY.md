@@ -18,11 +18,11 @@
 - [ ] 使用密钥管理系统注入独立的管理员 SK、VOD 调用 MPS 的服务 SK、MPS 回调密钥、Edge 内部令牌和存储凭证。替换示例库密码与 MinIO 默认账号。确认两套服务均关闭 `bootstrap.demo_tenant.enabled`（分服务模板 `OPENVAAS_DEMO_ENABLED=false`）。已有环境另行停用引导账号与旧密钥，关闭配置不会删除它们。
 - [ ] 每个业务有独立的 `user` 账号和私有桶。使用 `storage.per_tenant_bucket: true`，VOD、MPS、Edge 对同一存储名称的 endpoint、区域、路径模式和桶权限保持一致。浏览器与外部服务无法直接读取源桶。
 - [ ] 只给业务暴露需要的路由。VOD 使用 `OPENVOD_PUBLIC_ENDPOINT` 指向客户端可达的 HTTPS 地址。保留 `POST /`、授权使用的同名动作路径、`/upload/`、`/play` 和 `/api/playinfo`。控制台和接口发现入口按组织策略限制访问。保护 `/metrics` 和 `/internal/`，禁止外部直接访问内部回调或 Edge 同步路由。只接入点播的业务无需访问 MPS。
-- [ ] 播放域名解析到 Edge，先核实域名控制权并配置允许的 Host。TLS 终止在入口代理，转发原始 Host、路径、查询串和 Range。用实际 HTTPS 站点检查 CORS、Referer、`https` 等域名配置和播放地址协议。默认创建的域名不会自动签发 TLS 证书。
+- [ ] 播放域名解析到 Edge，先核实域名控制权并配置允许的 Host。TLS 终止在入口代理，转发原始 Host、路径、查询串和 Range。入口代理需列入 Edge 的 `server.trusted_proxies`，否则日志中的客户端地址是代理地址而非真实用户地址。用实际 HTTPS 站点检查 CORS、Referer、`https` 等域名配置和播放地址协议。默认创建的域名不会自动签发 TLS 证书。
 - [ ] 将 `upload.allow_private_urls` 和 Edge 的 `allow_private_origins` 设为 `false`。限制服务与 Worker 的出网目的地，特别是租户可配的回调、拉取、存储和自定义源站。内部回调地址单独放行。将处理不可信媒体的 Worker 作为低权限隔离进程运行，限制 CPU、内存、磁盘和网络。
 - [ ] 设置 `upload.max_size`、网关请求体限制和超时。按业务预算设置新账号的 `quota.storage_bytes`、`quota.transcode_seconds`，检查 `GetVodOverview` 中的实际值。零代表不限。转码提交时根据已知时长预估，完成后按结果记录，多任务并发时需另行做预算控制。
 - [ ] 检查 `audit.enabled`、日志保留周期、`rate_limit` 和上游限流。本地模式按进程维护限流和 Nonce。多实例在 `security.redis.addr` 配置共享 Redis，并验证故障时签名请求返回 503。控制台会话保存在进程内，需会话保持。按单 VOD 控制面起步，多实例前验证后台任务并发、存储和恢复。
-- [ ] 禁止代理写入完整查询串、请求体、上传令牌、回调密钥和签名 URL。保护 Edge 缓存目录及 `domains.json`，其中含服务所需的播放密钥。日志关联使用 `RequestId`、`VideoId` 和任务 ID。
+- [ ] 禁止代理写入完整查询串、请求体、上传令牌、回调密钥和签名 URL。Edge 的访问日志本身不含查询串。保护 Edge 运行目录（权限 0700，其中的 `domains.json` 存有明文的 URL 鉴权密钥）与缓存目录，按机密数据对待。日志关联使用 `RequestId`、`VideoId` 和任务 ID。
 
 ## 开通一个业务
 

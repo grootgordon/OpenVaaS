@@ -43,6 +43,23 @@ def ready(port):
         conn.close()
 
 
+def find_openresty():
+    """OpenResty executable for the edge data plane, or None.
+
+    The candidate all-in-one binary runs the edge with engine: openresty,
+    so the rehearsal host needs it. Searched like the manager: the
+    OPENVAAS_OPENRESTY environment variable, PATH, the standard install
+    locations and the repository build.
+    """
+    candidates = [os.environ.get("OPENVAAS_OPENRESTY"), shutil.which("openresty"),
+                  "/usr/local/openresty/bin/openresty", "/opt/openresty/bin/openresty",
+                  str(ROOT / "bin" / "openresty" / "bin" / "openresty")]
+    for cand in candidates:
+        if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+            return cand
+    return None
+
+
 @contextmanager
 def scratch_mysql(data):
     """One native process at a time, private Unix socket, no network listener."""
@@ -117,6 +134,9 @@ def serve_app(binary, data, ports):
     for service, port in zip(("vod", "mps", "edge"), ports):
         args.extend([f"--{service}-listen", f"127.0.0.1:{port}"])
     env = {k: v for k, v in os.environ.items() if not k.startswith(("OPENVAAS_", "OPENVOD_", "OPENMPS_"))}
+    resty = find_openresty()
+    if resty:
+        env["OPENVAAS_OPENRESTY"] = resty
     proc = subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         deadline = time.monotonic() + 45
@@ -156,6 +176,9 @@ def playback(client, video_id):
 
 
 def rehearse(args, work):
+    if find_openresty() is None:
+        raise SystemExit("OpenResty is required on the host for the candidate binary "
+                         "(the edge data plane): run make openresty or set OPENVAAS_OPENRESTY")
     ports = local_ports()
     url = f"http://127.0.0.1:{ports[0]}"
     original, migrated = work / "original", work / "migrated"

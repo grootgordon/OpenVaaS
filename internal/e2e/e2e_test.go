@@ -16,11 +16,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
 	"github.com/grootgordon/OpenVaaS/internal/edge"
+	"github.com/grootgordon/OpenVaaS/internal/edge/edgetest"
 	"github.com/grootgordon/OpenVaaS/internal/mps"
 	"github.com/grootgordon/OpenVaaS/internal/testenv"
 	"github.com/grootgordon/OpenVaaS/internal/vod"
@@ -53,7 +56,16 @@ func newEnv(t *testing.T) *env {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg not installed")
 	}
-	dir := t.TempDir()
+	// The edge runs the OpenResty data plane through the manager; a
+	// machine without it skips the test (like the ffmpeg check above).
+	openrestyBin := edgetest.FindOpenResty(t)
+	// The edge runtime directory holds unix sockets: keep it short (a
+	// t.TempDir() path is too long on macOS).
+	dir, err := os.MkdirTemp("/tmp", "ov-e2e-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
 	ctx, cancel := context.WithCancel(context.Background())
 	objects := testenv.StoreConfig(t, filepath.Join(dir, "objects"))
 
@@ -94,21 +106,34 @@ func newEnv(t *testing.T) *env {
 	vodSrv.StartBackground(ctx)
 
 	edgeCfg := edge.DefaultConfig(filepath.Join(dir, "edge"))
+	edgeCfg.Server.Listen = edgetest.FreePort(t)
+	edgeCfg.Server.Openresty = openrestyBin
+	edgeCfg.Server.Workers = 1
 	edgeCfg.Storage.Stores["local"] = objects
 	edgeCfg.ControlPlane.Endpoint = "http://" + ln.Addr().String()
 	edgeCfg.ControlPlane.SyncInterval = 200 * time.Millisecond
 	edgeCfg.ControlPlane.UsageInterval = time.Second
-	edgeSrv, err := edge.New(edgeCfg, logger())
+	edgeNode, err := edge.New(edgeCfg, logger())
 	if err != nil {
 		t.Fatalf("edge: %v", err)
 	}
-	edgeSrv.StartBackground(ctx)
-	edgeHTTP := httptest.NewServer(edgeSrv.Handler())
+	edgeBase := "http://" + edgeCfg.Server.Listen
+	runDone := make(chan error, 1)
+	go func() { runDone <- edgeNode.Run(ctx) }()
+	waitEdgeHealthy(t, edgeBase)
+	// Run starts the background loops itself; the runtime directory sits
+	// next to the cache directory and holds the nginx pid file.
+	runDir := filepath.Join(filepath.Dir(edgeCfg.Cache.Dir), "run")
 
 	t.Cleanup(func() {
 		cancel()
-		edgeHTTP.Close()
-		edgeSrv.Close()
+		edgeNode.Close()
+		select {
+		case <-runDone:
+		case <-time.After(30 * time.Second):
+			t.Errorf("edge Run did not return within 30s")
+		}
+		assertNoNginx(t, runDir)
 		shutCtx, c := context.WithTimeout(context.Background(), 5*time.Second)
 		defer c()
 		_ = vodHTTP.Shutdown(shutCtx)
@@ -118,9 +143,59 @@ func newEnv(t *testing.T) *env {
 	})
 	return &env{
 		client:   openapi.NewClient("http://"+ln.Addr().String(), demoAK, demoSK, vod.APIVersion),
-		edgeBase: edgeHTTP.URL,
+		edgeBase: edgeBase,
 		dir:      dir,
 	}
+}
+
+// waitEdgeHealthy polls the edge /healthz until the manager answers.
+func waitEdgeHealthy(t *testing.T, base string) {
+	t.Helper()
+	client := &http.Client{Timeout: 2 * time.Second}
+	deadline := time.Now().Add(30 * time.Second)
+	for {
+		resp, err := client.Get(base + "/healthz")
+		if err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("edge did not become healthy at %s: %v", base, err)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+// assertNoNginx fails the test while the data plane pid file still names
+// a living process (the cleanup of every edge start must leave none).
+func assertNoNginx(t *testing.T, runDir string) {
+	t.Helper()
+	pidFile := filepath.Join(runDir, "nginx.pid")
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		raw, err := os.ReadFile(pidFile)
+		if err != nil {
+			return // pid file gone: the data plane shut down
+		}
+		pid, perr := strconv.Atoi(strings.TrimSpace(string(raw)))
+		if perr == nil && !nginxAlive(pid) {
+			return // pid file lingers but the process is dead
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("nginx pid %s is still alive after Close", strings.TrimSpace(string(raw)))
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+}
+
+func nginxAlive(pid int) bool {
+	p, err := os.FindProcess(pid)
+	if err != nil {
+		return false
+	}
+	return p.Signal(syscall.Signal(0)) == nil
 }
 
 func (e *env) do(t *testing.T, action string, params map[string]any) map[string]any {

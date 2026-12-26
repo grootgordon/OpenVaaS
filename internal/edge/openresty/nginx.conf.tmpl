@@ -1,0 +1,431 @@
+# Rendered by the openvaas-edge manager from the embedded template.
+# Do not edit: the manager rewrites this file on every start.
+# Layout: one public server (the cache tier), an optional TLS public
+# server with the same locations, the origin tier and the admin server
+# on unix sockets inside the runtime directory. S3 credentials are not
+# in this file: they live in the sibling stores.lua (mode 0600).
+worker_processes {{.Workers}};
+worker_shutdown_timeout 15s;
+error_log {{.ErrorLog}} error;
+pid {{.PidPath}};
+
+events {
+    worker_connections {{.Connections}};
+}
+
+http {
+    lua_package_path "{{.LuaPath}};;";
+    default_type application/octet-stream;
+    server_tokens off;
+    gzip off;
+{{if .Resolver}}
+    # Upstream host names (self origins, S3 endpoints) are resolved
+    # through these name servers.
+    resolver {{.Resolver}} valid=30s;
+{{end}}
+    init_by_lua_block {
+        require("openvaas.edge.init").init({
+            default_ttl = {{.DefaultTTL}},
+            max_object_bytes = {{.MaxObjectBytes}},
+            resty_version = "{{.RestyVersion}}",
+            cache_dir = "{{.CacheDir}}",
+            stores_file = "{{.StoresFile}}",
+            allow_private_origins = {{if .AllowPrivateOrigins}}true{{else}}false{{end}},
+            resolvers = { {{range $i, $r := .ResolverList}}{{if $i}}, {{end}}"{{$r}}"{{end}} },
+        })
+    }
+    init_worker_by_lua_block { require("openvaas.edge.init").worker() }
+
+    lua_shared_dict ov_state 4m;
+    lua_shared_dict ov_sizes 32m;
+    lua_shared_dict ov_usage 32m;
+    lua_shared_dict ov_metrics 16m;
+    lua_shared_dict ov_runtime 64k;
+
+{{if or .Limits.RateOn .Limits.ConnOn}}
+    # Optional protection (server.limits, off by default): a per client
+    # IP token bucket for the request rate and a per client IP cap on
+    # concurrent connections. $binary_remote_addr is the client address
+    # after the trusted proxy rule: real_ip runs in the post read
+    # phase, the limits run in the preaccess phase, so the limits and
+    # the access log see the same client IP. The zones attach to the
+    # object locations only; /healthz and /metrics stay unlimited so
+    # monitoring keeps working while object traffic is throttled. A
+    # rejection is a 429 of @rate_limited, which carries Via and
+    # X-Request-Id like every other answer of the edge.
+    limit_req_status 429;
+    limit_conn_status 429;
+    limit_req_log_level warn;
+{{if .Limits.RateOn}}    limit_req_zone $binary_remote_addr zone=ov_req:10m rate={{.Limits.Rate}};
+{{end}}{{if .Limits.ConnOn}}    limit_conn_zone $binary_remote_addr zone=ov_conn:10m;
+{{end}}{{end}}
+
+    # The routing variables are declared with geo (changeable, empty by
+    # default) instead of set on purpose: the server rewrite phase runs
+    # for subrequests too, and a set directive there would reset the
+    # variable before the subrequest's rewrite_by_lua reads it. Lua
+    # writes survive, so a decision routes its origin here and the size
+    # probe inherits the routed URI through the capture's copy_all_vars.
+    # The preload target rides in the capture URI itself: the capture's
+    # vars option cannot assign a geo variable (nginx refuses with
+    # "failed to adjust the subrequest").
+    geo $ov_origin_uri { default ""; }
+    geo $ov_origin_host { default ""; }
+    geo $ov_origin_sni { default ""; }
+
+    proxy_cache_path {{.CacheDir}} levels=1:2 keys_zone=openvaas:{{.KeysZone}} max_size={{.MaxBytes}} inactive={{.Inactive}} use_temp_path=off min_free=100m;
+
+    # Query strings are never logged (they may carry signed URLs); the
+    # referer is reduced to scheme, host and path by log.lua, the
+    # client IP follows the trusted proxy rule (02-SPEC-DATAPLANE 12).
+    log_format openvaas_json escape=json '{"time":"$time_iso8601","request_id":"$request_id","domain":"$ov_log_domain","method":"$request_method","path":"$ov_log_path","query":"","status":$status,"bytes":$body_bytes_sent,"cache":"$ov_log_cache","duration_ms":$ov_log_duration,"client_ip":"$ov_client_ip","user_agent":"$http_user_agent","referer":"$ov_log_referer","range":"$ov_log_range"}';
+    access_log {{.AccessLog}} openvaas_json buffer=64k flush=1s;
+
+    client_max_body_size {{.ClientMaxBodySize}};
+    client_body_temp_path {{.TempDir}}/client_body_temp;
+    proxy_temp_path {{.TempDir}}/proxy_temp;
+    uwsgi_temp_path {{.TempDir}}/uwsgi_temp;
+    scgi_temp_path {{.TempDir}}/scgi_temp;
+
+    proxy_http_version 1.1;
+
+    upstream origin_tier {
+        server unix:{{.OriginSock}};
+        keepalive 32;
+    }
+
+{{define "corevars"}}
+        set $ov_cache_key "";
+        set $ov_ttl "";
+        set $ov_range "";
+        set $ov_bypass 0;
+        set $ov_bucket "";
+        set $ov_internal "";
+        set $ov_internal_path "";
+{{end}}
+
+{{define "logvars"}}
+        set $ov_log_referer "";
+        set $ov_log_domain "";
+        set $ov_log_path "";
+        set $ov_log_cache "";
+        set $ov_log_duration "";
+        set $ov_log_range "";
+        set $ov_client_ip $remote_addr;
+{{end}}
+
+{{define "limits"}}{{if .Limits.ConnOn}}        limit_conn ov_conn {{.Limits.ConnectionsPerIP}};
+{{end}}{{if .Limits.RateOn}}        limit_req zone=ov_req burst={{.Limits.Burst}} nodelay;
+        error_page 429 = @rate_limited;
+{{end}}{{end}}
+
+{{define "cacheblock"}}
+        proxy_cache openvaas;
+        proxy_cache_key $ov_cache_key;
+        proxy_cache_valid 200 206 304 30d;
+        proxy_cache_lock on;
+        proxy_cache_lock_timeout 30s;
+        proxy_cache_lock_age 30s;
+        proxy_cache_revalidate on;
+{{if .ServeStale}}        proxy_cache_use_stale error timeout http_500 http_502 http_503 http_504;
+{{end}}        proxy_cache_bypass $ov_bypass;
+        proxy_no_cache $ov_bypass;
+        proxy_ignore_headers Vary Set-Cookie;
+        proxy_hide_header Set-Cookie;
+        proxy_intercept_errors on;
+        error_page 404 = @not_found;
+        error_page 502 503 504 = @origin_failed;
+        proxy_max_temp_file_size 0;
+        # Conditional request hygiene (02-SPEC-DATAPLANE 6): the client
+        # validators never reach an origin, but nginx's revalidation of
+        # an expired entry still carries the cached validators (the
+        # $upstream_cache_* variables are empty outside a
+        # revalidation, which is what drops the client values).
+        proxy_set_header Accept-Encoding "";
+        proxy_set_header Connection "";
+        proxy_set_header If-None-Match $upstream_cache_etag;
+        proxy_set_header If-Modified-Since $upstream_cache_last_modified;
+        proxy_set_header If-Range "";
+        proxy_set_header X-OpenVaaS-TTL $ov_ttl;
+        proxy_set_header X-OpenVaaS-Bucket $ov_bucket;
+        proxy_set_header X-OpenVaaS-Origin-Host $ov_origin_host;
+        proxy_set_header X-OpenVaaS-Origin-SNI $ov_origin_sni;
+        proxy_set_header Range $ov_range;
+        proxy_pass http://origin_tier$ov_origin_uri;
+{{end}}
+
+    # The locations of a public server, rendered once and included by
+    # the plain and the TLS listener (03a-LUA-CONTRACT 6).
+{{define "serverbody"}}
+{{template "corevars" .}}
+{{template "logvars" .}}
+{{if .TrustedProxies}}        # X-Forwarded-For is believed only from these proxies; the
+        # logged client address is then the last untrusted hop.
+{{range .TrustedProxies}}        set_real_ip_from {{.}};
+{{end}}        real_ip_header X-Forwarded-For;
+        real_ip_recursive on;
+{{end}}        log_by_lua_block { require("openvaas.edge.log").run() }
+
+        # The old edge sent no Server header.
+        more_clear_headers Server;
+
+        # Health and metrics bypass domain routing (parity with the Go
+        # edge).
+        location = /healthz {
+            content_by_lua_block { require("openvaas.edge.health").health() }
+        }
+        location = /metrics {
+            content_by_lua_block { require("openvaas.edge.health").metrics() }
+        }
+
+        # Playlists of signed domains are buffered through /__fetch/,
+        # rewritten with the request's auth parameters and sent with a
+        # corrected Content-Length; unsigned domains exec straight into
+        # the caching location (decide.playlist, step A).
+        location ~* \.m3u8$ {
+            rewrite_by_lua_block { require("openvaas.edge.decide").playlist() }
+            content_by_lua_block { require("openvaas.edge.decide").playlist_content() }
+{{template "limits" .}}
+        }
+
+        # The size probe of an unknown key runs in the access phase, after
+        # the request limits (preaccess), so limits bound origin probes.
+        location / {
+            header_filter_by_lua_block { require("openvaas.edge.headers").run() }
+            rewrite_by_lua_block { require("openvaas.edge.decide").run() }
+{{template "limits" .}}
+            access_by_lua_block { require("openvaas.edge.decide").probe_step() }
+{{template "cacheblock" .}}
+        }
+
+        # Internal: the caching proxy used by the playlist capture. The
+        # object path arrives in $ov_internal_path or, for exec'd
+        # requests, in the rewritten URI. Captured subrequests skip the
+        # access phase and never carry a deferred probe; an exec'd main
+        # request (an unsigned playlist) completes its probe here.
+        location ^~ /__fetch/ {
+            internal;
+            header_filter_by_lua_block { require("openvaas.edge.headers").run() }
+            set $ov_internal "fetch";
+            rewrite ^/__fetch(/.*)$ $1 break;
+            rewrite_by_lua_block { require("openvaas.edge.decide").run() }
+            access_by_lua_block { require("openvaas.edge.decide").probe_step() }
+{{template "cacheblock" .}}
+        }
+
+        # Internal: size probe, never cached.
+        location ^~ /__head/ {
+            internal;
+            set $ov_internal "head";
+            rewrite ^/__head(/.*)$ $1 break;
+            rewrite_by_lua_block { require("openvaas.edge.decide").probe() }
+            proxy_cache off;
+            proxy_set_header Accept-Encoding "";
+            proxy_set_header Connection "";
+            proxy_set_header X-OpenVaaS-TTL "";
+            proxy_set_header X-OpenVaaS-Bucket $ov_bucket;
+            proxy_set_header X-OpenVaaS-Origin-Host $ov_origin_host;
+            proxy_set_header X-OpenVaaS-Origin-SNI $ov_origin_sni;
+            proxy_set_header Range "";
+            proxy_set_header If-None-Match "";
+            proxy_set_header User-Agent "openvaas-edge";
+            proxy_pass http://origin_tier$ov_origin_uri;
+        }
+
+        # Internal: preload, same cache, no client checks. The admin
+        # server passes the target as /__warm/<domain><path>; the
+        # rewrite below hands the rest to decide.warm (see there).
+        location ^~ /__warm/ {
+            internal;
+            header_filter_by_lua_block { require("openvaas.edge.headers").run() }
+            set $ov_internal "warm";
+            rewrite ^/__warm(/.*)$ $1 break;
+            rewrite_by_lua_block { require("openvaas.edge.decide").warm() }
+{{template "cacheblock" .}}
+        }
+
+        # Plain text error bodies of the data plane decision. A freshly
+        # started OpenResty listens before the manager has pushed the state:
+        # it answers 503 until then, never 404.
+        location @not_ready    { internal; content_by_lua_block { require("openvaas.edge.decide").fail(503, "edge is starting") } }
+        location @no_domain    { internal; content_by_lua_block { require("openvaas.edge.decide").fail(404, "domain not found") } }
+        location @not_found    { internal; content_by_lua_block { require("openvaas.edge.decide").fail(404, "object not found") } }
+        location @disabled     { internal; content_by_lua_block { require("openvaas.edge.decide").fail(403, "domain disabled") } }
+        location @referer      { internal; content_by_lua_block { require("openvaas.edge.decide").fail(403, "referer not allowed") } }
+        location @auth_failed  { internal; content_by_lua_block { require("openvaas.edge.decide").fail(403, "url auth failed") } }
+        # Reached through error_page from the limit directives of the
+        # object locations: the request never contacted an origin.
+        location @rate_limited { internal; content_by_lua_block { require("openvaas.edge.decide").fail(429, "request limit exceeded") } }
+        location @origin_failed { internal; content_by_lua_block { require("openvaas.edge.decide").fail(502, "origin fetch failed") } }
+{{end}}
+
+    server {
+        listen {{.Listen}};
+{{template "serverbody" .}}
+    }
+
+{{if .TLSListen}}
+    # TLS listener: exactly the same locations and variables as the
+    # plain listener (review fix J7).
+    server {
+        listen {{.TLSListen}} ssl;
+        http2 on;
+        ssl_certificate {{.TLSCert}};
+        ssl_certificate_key {{.TLSKey}};
+        ssl_protocols TLSv1.2 TLSv1.3;
+{{template "serverbody" .}}
+    }
+{{end}}
+
+    # Admin server: the Go manager only (unix socket, 0600).
+    server {
+        listen unix:{{.AdminSock}};
+        access_log off;
+{{template "corevars" .}}
+
+        location / {
+            content_by_lua_block { require("openvaas.edge.admin").handle() }
+        }
+
+        # Preloads are subrequests of the admin server: subrequests can
+        # not cross server boundaries, so the warm location is rendered
+        # here as well.
+        location ^~ /__warm/ {
+            internal;
+            header_filter_by_lua_block { require("openvaas.edge.headers").run() }
+            set $ov_internal "warm";
+            rewrite ^/__warm(/.*)$ $1 break;
+            rewrite_by_lua_block { require("openvaas.edge.decide").warm() }
+{{template "cacheblock" .}}
+        }
+    }
+
+    # Origin tier: one location per configured store (stores are static
+    # configuration) and one for self origins, reached from the cache
+    # tier over a unix socket. Common rules (02-SPEC-DATAPLANE 9): no
+    # request headers are forwarded, upstream 404 and 416 pass through,
+    # every other status (redirects included) becomes 502, and a tenant
+    # must not be able to steer the edge with X-Accel-* headers.
+    server {
+        listen unix:{{.OriginSock}};
+        access_log off;
+        server_tokens off;
+
+        set $ov_s3_uri "";
+        set $ov_s3_host "";
+        set $ov_s3_auth "";
+        set $ov_s3_date "";
+        set $ov_s3_sha "";
+        set $ov_self_uri "";
+
+        proxy_pass_request_headers off;
+        proxy_intercept_errors on;
+        proxy_connect_timeout 5s;
+        proxy_send_timeout 60s;
+        proxy_read_timeout 60s;
+        proxy_redirect off;
+        proxy_set_header Connection "";
+        # A tenant must not be able to steer the edge internally:
+        # X-Accel-Redirect in particular would be followed by the proxy
+        # module even when hidden from the response, so its processing
+        # is switched off outright.
+        proxy_ignore_headers X-Accel-Redirect X-Accel-Buffering X-Accel-Limit-Rate X-Accel-Charset;
+        proxy_hide_header X-Accel-Expires;
+        proxy_hide_header X-Accel-Redirect;
+        proxy_hide_header X-Accel-Buffering;
+        proxy_hide_header X-Accel-Limit-Rate;
+        proxy_hide_header X-Accel-Charset;
+{{if .SSLTrustedCert}}        # TLS to upstreams is verified against the discovered bundle.
+        proxy_ssl_trusted_certificate {{.SSLTrustedCert}};
+        proxy_ssl_verify on;
+{{end}}        proxy_ssl_server_name on;
+
+        error_page 301 302 303 305 307 308 400 401 402 403 405 406 407 408 409 410 411 412 413 414 415 417 418 421 422 423 424 426 428 429 431 451 500 501 502 503 504 505 = @upstream_error;
+        location @upstream_error {
+            internal;
+            content_by_lua_block {
+                ngx.status = 502
+                ngx.exit(ngx.HTTP_BAD_GATEWAY)
+            }
+        }
+
+        # Content types of storage.ContentTypeFor (pkg/storage).
+        types {
+            application/vnd.apple.mpegurl          m3u8;
+            video/mp2t                             ts;
+            video/mp4                              m4s mp4 m4v m4a;
+            video/x-flv                            flv;
+            audio/mpeg                             mp3;
+            audio/aac                              aac;
+            video/webm                             webm;
+            video/x-matroska                       mkv;
+            image/jpeg                             jpg jpeg;
+            image/png                              png;
+            image/webp                             webp;
+            image/gif                              gif;
+            text/vtt                               vtt;
+            application/x-subrip                   srt;
+            application/json                       json;
+            application/octet-stream               key;
+        }
+
+        location / {
+            return 404;
+        }
+{{range .Stores}}{{if eq .Kind "fs"}}
+        # Filesystem store: <root>/<bucket>/<key>, the layout of
+        # pkg/storage/fs.go. The bucket rides in the URI and is
+        # constrained to the ValidateBucket rule (review fix J6).
+        location ~ "^/_origin/fs/{{.NameRE}}/(?<ov_fsbucket>[a-z0-9][a-z0-9.-]{1,61}[a-z0-9])/(?<ov_fskey>.+)$" {
+            root {{.Root}};
+            try_files /$ov_fsbucket/$ov_fskey =404;
+            # The TTL rides on cacheable answers only (200, 206, 304 are
+            # the add_header defaults). Without that limit an intercepted
+            # 404 would be stamped as well, and nginx would then serve
+            # the cached error without contacting the origin for the TTL.
+            add_header X-Accel-Expires $http_x_openvaas_ttl;
+        }
+{{else if eq .Kind "s3"}}
+        # S3 compatible store: the request is signed here, where the key
+        # is known. Credentials come from stores.lua.
+        location ~ ^/_origin/s3/{{.NameRE}}/(?<ov_key>.+)$ {
+            rewrite_by_lua_block { require("openvaas.edge.s3origin").sign("{{.Name}}") }
+            proxy_pass $ov_s3_uri;
+            proxy_set_header Accept-Encoding "";
+            proxy_set_header Connection "";
+            proxy_set_header Host $ov_s3_host;
+            proxy_set_header Authorization $ov_s3_auth;
+            proxy_set_header x-amz-date $ov_s3_date;
+            proxy_set_header x-amz-content-sha256 $ov_s3_sha;
+            proxy_set_header Range $http_range;
+            proxy_set_header If-None-Match $http_if_none_match;
+            proxy_set_header User-Agent "openvaas-edge";
+            proxy_ssl_name $ov_s3_host;
+            add_header X-Accel-Expires $http_x_openvaas_ttl;
+            # Every origin answer announces byte ranges exactly once (see
+            # the self origin location); stores that send none or "none"
+            # are normalized here.
+            proxy_hide_header Accept-Ranges;
+            add_header Accept-Ranges bytes always;
+        }
+{{end}}{{end}}
+        # Self origin: the complete upstream URI arrives query escaped
+        # (twice: nginx decodes once on the way in); Host and the TLS
+        # server name stay the origin host so a DNS change after the
+        # address guard cannot redirect the connection.
+        location ~ ^/_origin/self/(?<ov_target>.+)$ {
+            rewrite_by_lua_block {
+                ngx.var.ov_self_uri = ngx.unescape_uri(ngx.var.ov_target)
+            }
+            proxy_pass $ov_self_uri;
+            proxy_set_header Accept-Encoding "";
+            proxy_set_header Connection "";
+            proxy_set_header Host $http_x_openvaas_origin_host;
+            proxy_set_header Range $http_range;
+            proxy_set_header If-None-Match $http_if_none_match;
+            proxy_set_header User-Agent "openvaas-edge";
+            proxy_ssl_name $http_x_openvaas_origin_sni;
+            add_header X-Accel-Expires $http_x_openvaas_ttl;
+        }
+    }
+}

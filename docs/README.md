@@ -1,6 +1,6 @@
 # OpenVaaS 文档中心
 
-从[快速开始](../README.md#快速开始)运行服务。开发联调优先使用[本机 MinIO 和 MySQL 二进制](ops/DEPLOY.md#本地联调)，部署参考[容器拓扑](ops/DEPLOY.md#3-容器拓扑)。
+从[快速开始](../README.zh-CN.md#快速开始)运行服务。开发联调优先使用[本机 MinIO 和 MySQL 二进制](ops/DEPLOY.md#本地联调)，部署参考[容器拓扑](ops/DEPLOY.md#3-容器拓扑)。
 
 ## 按问题查阅
 
@@ -9,10 +9,10 @@
 | 用 Agent 接入服务？ | [Agent Guide](api/AGENT-GUIDE.md) · [llms.txt](../llms.txt) · [Python 上传示例](../examples/vod/upload.py) |
 | 如何交付点播业务？ | [上线检查、业务验收与回退](ops/VOD-DELIVERY.md) |
 | 产品承诺什么，如何验收？ | [需求与验收](requirements/README.md) |
-| 当前系统如何实现？ | [架构与关键流程](design/ARCHITECTURE.md) |
+| 当前系统如何实现？ | [架构与关键流程](design/ARCHITECTURE.md) · [边缘数据面](design/EDGE.md) |
 | 当初为什么这样决定？ | [架构决策记录（ADR）](adr/README.md) |
 | 如何调用接口？ | [MPS](api/API-MPS.md) · [VOD](api/API-VOD.md) · [多语言 SDK](api/SDK.md) · [动作索引](api/API-ACTIONS.md) |
-| 如何运行和排障？ | [部署](ops/DEPLOY.md) · [控制台](ops/CONSOLE.md) · [运维](ops/OPERATIONS.md) · [存储兼容性](ops/S3-COMPAT.md) · [性能基线](ops/BENCHMARK.md) |
+| 如何运行和排障？ | [部署](ops/DEPLOY.md) · [控制台](ops/CONSOLE.md) · [运维](ops/OPERATIONS.md) · [存储兼容性](ops/S3-COMPAT.md) · [转码性能基线](ops/BENCHMARK.md) · [边缘性能基线](ops/EDGE-BENCHMARK.md) |
 | 还有哪些工作？ | [TODO](../TODO.md) |
 
 ## 接口契约

@@ -233,7 +233,7 @@ func newTestEdge(t *testing.T, o *testOptions) *testEdge {
 	cfg.ControlPlane.Endpoint = ctl.srv.URL
 	cfg.ControlPlane.InternalToken = testToken
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
-	s, err := New(cfg, logger)
+	s, err := newEmbeddedServer(cfg, logger)
 	if err != nil {
 		t.Fatal(err)
 	}

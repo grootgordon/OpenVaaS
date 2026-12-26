@@ -1,5 +1,11 @@
 # openvaas-edge configuration.
 # ${VAR} and ${VAR:-default} are expanded from the environment.
+# Data plane engine: openresty (nginx + LuaJIT supervised by this process)
+# or embedded (the previous Go data plane, kept for one release as a
+# rollback path; see docs/adr/0037-openresty-edge.md).
+engine: openresty
+# Identifies this node to VOD; empty = host name.
+node_id: ""
 # For tenant-supplied origins only. Keep disabled on shared installations.
 allow_private_origins: false
 server:
@@ -7,12 +13,26 @@ server:
   tls_listen: ""          # optional, e.g. ":8443"
   tls_cert: ""
   tls_key: ""
+  openresty: ""           # executable; empty = search PATH and standard locations
+  workers: 0              # nginx worker_processes; 0 = auto
+  connections: 65535
+  trusted_proxies: []     # CIDRs whose X-Forwarded-For is believed
+  resolver: ""            # DNS name servers for upstream origins; empty = /etc/resolv.conf
+  ca_file: ""             # CA bundle for upstream TLS; empty = well known system locations
+  limits:                 # optional protection, off by default
+    requests_per_second: 0
+    burst: 0
+    connections_per_ip: 0
 cache:
   dir: ./data/edge/cache
   max_bytes: 2147483648   # disk cache budget, LRU eviction
   max_object_bytes: 1073741824  # larger objects are streamed through, not cached
   default_ttl: 86400
-  fill_timeout: 30m       # time budget of one origin fetch that fills the cache
+  keys_zone: 32m          # shared memory size of the cache index
+  inactive: 168h          # LRU removal of entries not accessed
+  serve_stale: true       # expired copy when the origin fails
+  size_interval: 60s      # how often the manager measures the cache dir and pushes the size to the data plane
+  fill_timeout: 30m       # time budget of one origin fetch that fills the cache (embedded only)
 storage:
   default: local
   stores:

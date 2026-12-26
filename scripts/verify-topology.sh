@@ -11,7 +11,8 @@
 # and compose itself (that needs a host with Docker or Podman).
 #
 # Requirements: mysqld and mysql in PATH (or MYSQLD_BIN), redis-server,
-# minio, ffmpeg, go, python3.
+# minio, ffmpeg, go, python3, and OpenResty for the edge data plane
+# (engine: openresty; make openresty or OPENVAAS_OPENRESTY).
 set -eu
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -83,6 +84,26 @@ fail() {
     done
     exit 1
 }
+
+# The edge data plane needs OpenResty on the host (engine: openresty).
+# Find it like the manager does and export it, so the edge process does
+# not depend on the working directory.
+if [ -z "${OPENVAAS_OPENRESTY:-}" ] || [ ! -x "${OPENVAAS_OPENRESTY:-}" ]; then
+    OPENVAAS_OPENRESTY="$(command -v openresty 2>/dev/null || true)"
+    if [ -z "$OPENVAAS_OPENRESTY" ]; then
+        for c in /usr/local/openresty/bin/openresty /opt/openresty/bin/openresty \
+            "$ROOT/bin/openresty/bin/openresty"; do
+            if [ -x "$c" ]; then
+                OPENVAAS_OPENRESTY="$c"
+                break
+            fi
+        done
+    fi
+fi
+if [ -z "$OPENVAAS_OPENRESTY" ] || [ ! -x "$OPENVAAS_OPENRESTY" ]; then
+    fail "OpenResty is required on the host for the edge (engine: openresty): run make openresty or set OPENVAAS_OPENRESTY"
+fi
+export OPENVAAS_OPENRESTY
 
 # Probe every local port before provisioning the scratch accounts.
 python3 - "$MPS_PORT" "$VOD_PORT" "$EDGE_PORT" "$WORKER_PORT" "$WORKER_B_PORT" "$MYSQL_PORT" "$REDIS_PORT" "$MINIO_PORT" <<'PY'

@@ -49,11 +49,18 @@ type usageRequest struct {
 	Usage []UsageRecord `json:"Usage"`
 }
 
+// errNotModifiedDom means the control plane answered 304: the caller
+// already holds the current domain configuration.
+var errNotModifiedDom = errors.New("edge: domain configuration unchanged")
+
 // controlClient talks to the VOD control plane internal API.
 type controlClient struct {
 	endpoint string
 	token    string
-	http     *http.Client
+	// node identifies this edge node to the control plane (the
+	// X-OpenVaaS-Node header). Empty keeps the single node behavior.
+	node string
+	http *http.Client
 }
 
 func newControlClient(endpoint, token string) *controlClient {
@@ -91,11 +98,17 @@ func (c *controlClient) post(ctx context.Context, path string, in any) error {
 
 func (c *controlClient) do(req *http.Request, out any) error {
 	req.Header.Set("X-Internal-Token", c.token)
+	if c.node != "" {
+		req.Header.Set("X-OpenVaaS-Node", c.node)
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotModified {
+		return errNotModifiedDom
+	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	if err != nil {
 		return err
@@ -112,30 +125,68 @@ func (c *controlClient) do(req *http.Request, out any) error {
 	return nil
 }
 
-// edgeState is the small state file kept next to the cache.
+// edgeState is the small state file kept next to the cache. Generations
+// holds the purge generation per domain and path node; empty paths mean
+// the whole domain. It is written by both engines.
 type edgeState struct {
-	LastTaskId int64 `json:"last_task_id"`
+	LastTaskId  int64                        `json:"last_task_id"`
+	Generations map[string]map[string]uint64 `json:"generations,omitempty"`
+}
+
+// readStateFile loads a persisted state file; a missing or damaged file
+// yields the zero state.
+func readStateFile(path string) edgeState {
+	var st edgeState
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return st
+	}
+	if err := json.Unmarshal(raw, &st); err != nil {
+		return edgeState{}
+	}
+	return st
+}
+
+// writeStateFile persists a state file atomically with 0600.
+func writeStateFile(path string, st edgeState) error {
+	raw, err := json.Marshal(st)
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, raw, 0o600)
+}
+
+// readDomainsFile loads a persisted domains.json; a missing or damaged
+// file yields an empty response.
+func readDomainsFile(path string) domainsResponse {
+	var resp domainsResponse
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return resp
+	}
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return domainsResponse{}
+	}
+	return resp
+}
+
+// writeDomainsFile persists a domains.json atomically with 0600.
+func writeDomainsFile(path string, resp domainsResponse) error {
+	raw, err := json.Marshal(resp)
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(path, raw, 0o600)
 }
 
 func (s *Server) loadState() {
-	raw, err := os.ReadFile(s.statePath)
-	if err != nil {
-		return
-	}
-	var st edgeState
-	if err := json.Unmarshal(raw, &st); err != nil {
-		return
-	}
+	st := readStateFile(s.statePath)
 	s.lastTaskID.Store(st.LastTaskId)
 }
 
 func (s *Server) saveState() {
 	st := edgeState{LastTaskId: s.lastTaskID.Load()}
-	raw, err := json.Marshal(st)
-	if err != nil {
-		return
-	}
-	if err := writeFileAtomic(s.statePath, raw, 0o600); err != nil {
+	if err := writeStateFile(s.statePath, st); err != nil {
 		s.logger.Warn("edge: persist task state failed", "error", err)
 	}
 }
@@ -145,11 +196,7 @@ func (s *Server) domainsFile() string { return filepath.Join(s.cfg.Cache.Dir, "d
 // persistDomains stores the last known good configuration so the edge
 // can serve after a restart while the control plane is unreachable.
 func (s *Server) persistDomains(resp domainsResponse) {
-	raw, err := json.Marshal(resp)
-	if err != nil {
-		return
-	}
-	if err := writeFileAtomic(s.domainsFile(), raw, 0o600); err != nil {
+	if err := writeDomainsFile(s.domainsFile(), resp); err != nil {
 		s.logger.Warn("edge: persist domains failed", "error", err)
 	}
 }
@@ -182,15 +229,20 @@ func (s *Server) syncDomains(ctx context.Context) error {
 	return nil
 }
 
-// syncTasks pulls, executes and acknowledges maintenance tasks.
-func (s *Server) syncTasks(ctx context.Context) error {
+// fetchTasks pages through the pending tasks of the control plane. For
+// every page it executes the new tasks, calls beforeAck (so effects can
+// be persisted and pushed before the acknowledgement; an error aborts
+// the page without acking, so the cursor stays and the tasks are
+// executed again on the next sync), posts the acknowledgement and
+// finally calls commit with the highest task id of the page (the cursor
+// only advances after a successful ack).
+func fetchTasks(ctx context.Context, cp *controlClient, since int64, exec func(context.Context, Task), beforeAck func() error, commit func(maxID int64)) error {
 	for page := 0; page < maxTaskPages; page++ {
-		since := s.lastTaskID.Load()
 		q := url.Values{}
 		q.Set("since", fmt.Sprint(since))
 		q.Set("limit", fmt.Sprint(taskPageSize))
 		var resp tasksResponse
-		if err := s.cp.get(ctx, tasksPath, q, &resp); err != nil {
+		if err := cp.get(ctx, tasksPath, q, &resp); err != nil {
 			return err
 		}
 		if len(resp.Tasks) == 0 {
@@ -202,7 +254,7 @@ func (s *Server) syncTasks(ctx context.Context) error {
 			if t.Id <= since {
 				continue // already executed
 			}
-			s.executeTask(ctx, t)
+			exec(ctx, t)
 			ids = append(ids, t.Id)
 			if t.Id > maxID {
 				maxID = t.Id
@@ -211,16 +263,45 @@ func (s *Server) syncTasks(ctx context.Context) error {
 		if len(ids) == 0 {
 			return nil
 		}
-		if err := s.cp.post(ctx, tasksAckPath, ackRequest{Ids: ids}); err != nil {
+		if beforeAck != nil {
+			if err := beforeAck(); err != nil {
+				return err
+			}
+		}
+		if err := cp.post(ctx, tasksAckPath, ackRequest{Ids: ids}); err != nil {
 			return err
 		}
-		s.lastTaskID.Store(maxID)
-		s.saveState()
+		if commit != nil {
+			commit(maxID)
+		}
+		since = maxID
 		if len(resp.Tasks) < taskPageSize {
 			return nil
 		}
 	}
 	return nil
+}
+
+// syncTasks pulls, executes and acknowledges maintenance tasks.
+func (s *Server) syncTasks(ctx context.Context) error {
+	return fetchTasks(ctx, s.cp, s.lastTaskID.Load(), s.executeTask, nil, func(maxID int64) {
+		s.lastTaskID.Store(maxID)
+		s.saveState()
+	})
+}
+
+// taskTargets selects the domains a task applies to: every domain for
+// the "*" target, otherwise the one named domain. The caller applies the
+// enabled and tenant filters.
+func taskTargets(table *domainTable, t Task) ([]*domain, bool) {
+	all := t.DomainName == "*"
+	if all {
+		return table.list, true
+	}
+	if d := table.byName[strings.ToLower(t.DomainName)]; d != nil {
+		return []*domain{d}, false
+	}
+	return nil, false
 }
 
 // executeTask runs one task. Failures are logged and the task is still
@@ -230,14 +311,7 @@ func (s *Server) executeTask(ctx context.Context, t Task) {
 		s.logger.Warn("edge: task without object path", "id", t.Id, "type", t.Type)
 		return
 	}
-	table := s.domains.Load()
-	all := t.DomainName == "*"
-	var targets []*domain
-	if all {
-		targets = table.list
-	} else if d := table.byName[strings.ToLower(t.DomainName)]; d != nil {
-		targets = []*domain{d}
-	}
+	targets, all := taskTargets(s.domains.Load(), t)
 	for _, d := range targets {
 		if !d.enabled() || (t.TenantID != 0 && d.TenantId != t.TenantID) {
 			continue

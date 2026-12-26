@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/grootgordon/OpenVaaS/internal/edge"
 	"github.com/grootgordon/OpenVaaS/internal/mps"
@@ -143,7 +144,44 @@ func TestEdgeContainerConfig(t *testing.T) {
 
 	var ec edge.Config
 	loadStrict(t, "edge.yaml", &ec)
-	if ec.Storage.Stores["s3"].Endpoint != "minio:9000" {
+	// The image ships OpenResty, so the container runs the openresty
+	// engine; embedded stays available as a rollback path.
+	if ec.Engine != edge.EngineOpenresty {
+		t.Errorf("edge engine = %q, want openresty", ec.Engine)
+	}
+	if ec.NodeID != "" {
+		t.Errorf("edge node_id = %q, want the OPENVAAS_EDGE_NODE_ID default (empty = host name)", ec.NodeID)
+	}
+	if ec.Server.Listen != ":8080" || ec.Server.Openresty != "" || ec.Server.Workers != 0 || ec.Server.Connections != 65535 {
+		t.Errorf("edge server = %+v", ec.Server)
+	}
+	if ec.Server.Limits.RequestsPerSecond != 0 || ec.Server.Limits.Burst != 0 || ec.Server.Limits.ConnectionsPerIP != 0 {
+		t.Errorf("edge limits must be off by default = %+v", ec.Server.Limits)
+	}
+	if ec.Cache.Dir != "/var/lib/openvaas/cache" || ec.Cache.MaxBytes != 2147483648 ||
+		ec.Cache.MaxObjectBytes != 1073741824 || ec.Cache.DefaultTTL != 86400 ||
+		ec.Cache.KeysZone != "32m" || ec.Cache.Inactive != 168*time.Hour {
+		t.Errorf("edge cache = %+v", ec.Cache)
+	}
+	if ec.Cache.ServeStale == nil || !*ec.Cache.ServeStale {
+		t.Error("edge cache.serve_stale must default to true in the container file")
+	}
+	if ec.Storage.Default != "s3" || ec.Storage.Stores["s3"].Endpoint != "minio:9000" {
 		t.Errorf("edge storage = %+v", ec.Storage)
+	}
+	if ec.ControlPlane.Endpoint != "http://vod:8080" || ec.ControlPlane.InternalToken != "internal" {
+		t.Errorf("edge control plane = %+v", ec.ControlPlane)
+	}
+	if ec.Log.AccessLog != "" {
+		t.Errorf("edge access log = %q, want stdout", ec.Log.AccessLog)
+	}
+
+	// The node identity comes from the container environment; compose
+	// passes OPENVAAS_EDGE_NODE_ID through with an empty default.
+	t.Setenv("OPENVAAS_EDGE_NODE_ID", "edge-1")
+	var named edge.Config
+	loadStrict(t, "edge.yaml", &named)
+	if named.NodeID != "edge-1" {
+		t.Errorf("edge node_id = %q, want edge-1 from OPENVAAS_EDGE_NODE_ID", named.NodeID)
 	}
 }

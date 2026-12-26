@@ -19,7 +19,7 @@
 | `mps` | `openmps` | OpenAPI、分发器、回收器、通知、工作流推进 | API 可多副本；后台循环只在一个进程（`roles`） |
 | `mps-worker` | `openmps-worker` | 转码 worker，自带 `/metrics`、`/healthz` | 无状态，水平扩 |
 | `vod` | `openvod` | VOD 控制面 | 先部署单实例，多实例前验证后台任务并发与控制台会话保持 |
-| `edge` | `openvaas-edge` | CDN 边缘节点 | 按需 |
+| `edge` | `openvaas-edge`（管理进程 + OpenResty 子进程） | CDN 边缘节点 | 按需；每个节点的 `node_id` 必须唯一 |
 | `mysql` / `redis` / `minio` | 基础设施 | 数据库、队列、对象存储 | 1（生产用外部托管服务） |
 
 ## 2. 快速开始（一体化）
@@ -30,6 +30,8 @@ make build
 ./scripts/demo.sh                            # 上传 → 转码 → 经边缘播放
 make sdk-smoke                               # 四个 SDK 的冒烟
 ```
+
+边缘数据面运行在 OpenResty（nginx + LuaJIT）上。首次运行前执行 `make openresty`：从源码构建约 5 分钟，产物在 `./bin/openresty`，不在仓库外安装。找不到 OpenResty 时边缘启动失败并提示构建命令，需要 OpenResty 的集成测试跳过。`make run`、`make demo` 和 `make test` 在该构建存在时自动把它传给边缘进程。
 
 一体化模式默认只监听回环地址，使用 SQLite、本地文件系统、进程内 Nonce 与限流、数据库轮询分发（`dispatch.mode=db`）。VOD 与 MPS 控制台分别位于 `http://127.0.0.1:8080/console/` 和 `http://127.0.0.1:8090/console/`。新建账号使用 `play-<uid>.localhost:8082`。
 
@@ -43,6 +45,7 @@ make sdk-smoke                               # 四个 SDK 的冒烟
 
 | 命令 | 本机依赖与覆盖范围 |
 |---|---|
+| `make openresty` | C 编译器、GNU make、Perl，以及 PCRE2 和 OpenSSL 开发头文件（macOS 用 Homebrew 的 `openssl@3` 和 `pcre2`）。构建边缘数据面用的 OpenResty 到 `./bin/openresty`。 |
 | `make test-minio` | `minio` 或 `MINIO_BIN` 指定的路径。启动临时对象存储并跑回归。 |
 | `make test-mysql` | `mysqld` 或 `MYSQLD_BIN` 指定的路径，以及 `mysql` 客户端。也可用 `OPENVAAS_TEST_MYSQL_DSN` 连接有建库和删库权限的专用测试实例。 |
 | `make test-redis` | `redis-server`。验证队列分发、对账、故障恢复与跨副本签名防重放。 |
@@ -108,6 +111,8 @@ docker compose -f deploy/docker-compose.yaml up --build --scale mps-worker=3
 首次初始化内置 MySQL 时，可用 `OPENVAAS_MYSQL_USER` 和 `OPENVAAS_MYSQL_PASSWORD` 创建仅授权 `openvaas` 库的应用账号。`OPENVAAS_MYSQL_DSN` 填写相同账号和口令，单独设置 `OPENVAAS_MYSQL_ROOT_PASSWORD`。已有卷须先在数据库中配置账号。外部数据库使用部署方颁发的独立凭证。
 
 分服务模板的 API 和 Edge 默认发布到 `127.0.0.1`。若入口代理位于其他主机，可通过 `OPENVAAS_BIND_HOST` 绑定受保护的内网接口，并在防火墙单独限制 MPS 和内部路由。Edge 容器仅接收存储配置和内部令牌。专用 Worker 无需管理员 SK、服务 SK 或回调密钥。
+
+Edge 镜像内含 OpenResty，宿主机无需单独构建。节点标识 `node_id` 默认取容器主机名，用量与任务确认按节点记录，部署多个 Edge 副本时必须保证每个节点的 `node_id` 唯一（必要时在 `deploy/config/edge.yaml` 中显式设置）。
 
 两套服务默认均禁用演示账号。隔离测试时，显式设置 `OPENVAAS_DEMO_ENABLED=true`、`OPENVAAS_DEMO_AK` 和非空 `OPENVAAS_DEMO_SK` 后重新创建服务。关闭开关保留现有账号和密钥，须另行停用。启动时配置的密钥仅对同一归属更新密文，停用状态会保留。删除引导密钥前须先移除对应引导配置，避免重启后重新创建。
 
@@ -204,6 +209,32 @@ Redis 地址和密码要注入控制面和**每一个** worker；配置文件里
 | `quota.storage_bytes`、`quota.transcode_seconds` | 新账号的存储和月转码限额，0 表示不限。旧账号保留原值。 |
 | `cdn.cname_suffix`、`playback_port` | 默认播放域名后缀及对外端口。对外 HTTPS 入口需同步核对域名 `https` 配置。 |
 
+Edge（`edge.yaml`）的关键字段，以 `internal/edge` 的 `Config` 为准：
+
+| 字段 | 默认 | 行为 |
+|---|---|---|
+| `engine` | `openresty` | `openresty`：Go 管理进程监督 nginx 数据面；`embedded`：上一代 Go 数据面，保留一个发布周期用于回退 |
+| `node_id` | 主机名 | 上报 VOD 的节点标识，1–64 个字符的 `[A-Za-z0-9._-]`；任务确认与用量按节点记录，多节点必须唯一 |
+| `allow_private_origins` | `false` | 允许租户自定义源站访问私网地址；共享部署保持关闭 |
+| `server.listen` | `:8082` | 公共监听地址 |
+| `server.tls_listen` / `tls_cert` / `tls_key` | 空 | 可选 TLS 监听，需同时配置证书与私钥 |
+| `server.openresty` | 空 | OpenResty 可执行文件；空时按环境变量 `OPENVAAS_OPENRESTY`、`PATH`、常见安装位置、`./bin/openresty` 顺序查找 |
+| `server.workers` / `server.connections` | 自动 / 65535 | nginx worker 进程数与每个 worker 的连接数 |
+| `server.trusted_proxies` | 空 | 信任其 `X-Forwarded-For` 的代理 CIDR；日志中的客户端地址取转发链上最后一个不受信任的一跳，直连方不在名单内时忽略该头 |
+| `server.resolver` | 空（`/etc/resolv.conf`） | 数据面解析源站域名使用的 DNS 服务器，多个用空格分隔 |
+| `server.ca_file` | 空（常见系统位置） | 校验上游 TLS（S3 端点、自定义源站）使用的 CA 证书包 |
+| `server.limits.requests_per_second` / `burst` / `connections_per_ip` | 0（关闭） | 每客户端 IP 的请求速率与突发（两者须同时设置）、并发连接上限 |
+| `cache.dir` | `./data/edge/cache` | 磁盘缓存目录；同级的 `run` 目录存放运行时文件与状态 |
+| `cache.max_bytes` / `max_object_bytes` | 2 GiB / 1 GiB | 缓存总量上限（LRU 淘汰）；超过上限的对象直接回源不缓存，`max_object_bytes` 为 0 时取默认值 1 GiB |
+| `cache.default_ttl` | 86400 | 域名缓存规则未命中时的默认 TTL（秒） |
+| `cache.keys_zone` / `cache.inactive` | `32m` / `168h` | 缓存索引的共享内存大小；条目多久未访问后淘汰 |
+| `cache.serve_stale` | `true` | 源站故障时返回过期副本（`X-Cache: STALE`） |
+| `cache.size_interval` | `60s` | 管理进程测量缓存目录并把字节数推送给数据面的间隔 |
+| `cache.fill_timeout` | `30m` | 单次回源填充的时间预算；仅 `engine: embedded` 读取 |
+| `storage.*` | — | 存储实例（`fs` / `s3`），与 VOD、MPS 使用同一套配置 |
+| `control_plane.*` | 本地 VOD / `10s` / `60s` | 同步端点、内部令牌、域名与任务轮询、用量上报周期 |
+| `log.access_log` | 空（stdout） | 访问日志文件；JSON 行，不含查询串 |
+
 ### 4.7 安全
 
 | 项 | 说明 |
@@ -218,6 +249,7 @@ Redis 地址和密码要注入控制面和**每一个** worker；配置文件里
   空闲后置 `Drained` 并退出；第二个信号立即中止在跑的作业（改回排队）。滚动升级逐个排空即可。
 - **控制面**：后台循环单实例，升级时短暂不可用（队列里的 ID 还在，worker 继续取；对账兜底）。
   API 多副本时逐个重启。
+- **Edge**：首次启动新版前先安装 OpenResty（`make openresty` 或发行版包）。`domains.json`、`state.json` 和 `usage.json` 会从旧缓存目录复制到新的运行目录，域名配置、任务游标与用量计数保留；旧缓存目录里的 `.obj` / `.meta` 缓存文件不再使用，可手动删除。回退时把 `engine` 改回 `embedded` 即可恢复上一代 Go 数据面。
 - **数据库**升级前备份身份库、业务库、对象、配置和主密钥。部分版本会增加唯一约束或调整列类型。先在隔离副本上运行迁移，按[回退指南](VOD-DELIVERY.md#升级和回退)验证恢复流程。
 
 ## 6. 验收清单
@@ -246,5 +278,6 @@ make test-containers
 ## 7. 已知限制
 
 - 已用 Docker Compose v2.39.4 解析两份配置。宿主进程通过 [`scripts/verify-topology.sh`](../../scripts/verify-topology.sh) 加载 `deploy/config/*.yaml`，在真实 MySQL、Redis 和 MinIO 上验证双账号隔离、密钥轮换、账号停用与恢复、上传、转码、回调和 Edge 播放。镜像、容器网络、持久卷与运行时健康检查仍需在部署机完成[容器验收](#容器验收)。
-- 已在原生 MySQL 5.7.20 和 8.0.30 上运行完整的 `make test-mysql`。MySQL 5.7 依赖 DYNAMIC 行格式，5.6 不受支持。上线前请在目标版本、配置和存量数据副本上复核迁移。
+- 含 OpenResty 的 Edge 镜像未在本机构建，两份 Compose 配置的校验（`python3 scripts/verify-containers.py --check`）也未在本机运行（本机没有 Docker Compose v2）。新镜像的构建、配置校验与拓扑验证需在部署机完成[容器验收](#容器验收)。
+- 已在原生 MySQL 5.7.20 和 8.0.30 上运行完整的 `make test-mysql`；多节点迁移 `0007` 只在 SQLite 上验证过，尚未在 MySQL 上运行。MySQL 5.7 依赖 DYNAMIC 行格式，5.6 不受支持。上线前请在目标版本、配置和存量数据副本上复核迁移。
 - worker 重启或崩溃后，作业从零重跑（没有断点续转）。

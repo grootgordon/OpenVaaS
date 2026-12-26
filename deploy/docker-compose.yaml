@@ -245,6 +245,8 @@ services:
     environment:
       <<: *storage-env
       OPENVAAS_INTERNAL_TOKEN: "${OPENVAAS_INTERNAL_TOKEN:?set OPENVAAS_INTERNAL_TOKEN}"
+      # Unique per edge replica (empty default = container host name).
+      OPENVAAS_EDGE_NODE_ID: "${OPENVAAS_EDGE_NODE_ID:-}"
     volumes:
       - ./config/edge.yaml:/etc/openvaas/edge.yaml:ro
       - edge-cache:/var/lib/openvaas

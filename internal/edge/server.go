@@ -82,10 +82,10 @@ type Server struct {
 	bgWG     sync.WaitGroup
 }
 
-// New builds an edge node: object stores, disk cache index, persisted
-// state and the HTTP handler. It never fails because the control plane
-// is down.
-func New(cfg Config, logger *slog.Logger) (*Server, error) {
+// newEmbeddedServer builds the embedded (Go data plane) edge node:
+// object stores, disk cache index, persisted state and the HTTP handler.
+// It never fails because the control plane is down.
+func newEmbeddedServer(cfg Config, logger *slog.Logger) (*Server, error) {
 	cfg.applyDefaults()
 	if err := cfg.validate(); err != nil {
 		return nil, err
