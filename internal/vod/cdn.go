@@ -3,9 +3,12 @@ package vod
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"hash/fnv"
 	"net/url"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -383,40 +386,145 @@ func truthy(v any) bool {
 	return false
 }
 
-// EdgeDomains builds the complete domain configuration for edge nodes.
-func (s *Service) EdgeDomains(ctx context.Context) ([]EdgeDomain, int64, error) {
+// errEdgeNotModified tells the caller that the version it already holds
+// matches the current configuration, so the body is skipped.
+var errEdgeNotModified = errors.New("edge configuration unchanged")
+
+// edgeConfigVersion derives a stable fingerprint of every input of
+// EdgeDomains: the domain rows, their configuration functions, the tenant
+// settings and the owner accounts. Row counts guard against writes that
+// share one millisecond timestamp; the account tuples make a disabled,
+// deleted or role-changed account invalidate every cached copy (identity
+// bumps the account row's updated_at when its status changes). The value is
+// an FNV-1a hash, so unchanged data yields the same version across polls and
+// restarts, and a poll that carries this version back is answered 304
+// instead of resending the whole configuration.
+func edgeConfigVersion(domains []Domain, settings []TenantSettings, configs []DomainConfig, accounts map[int64]*identity.Tenant, deleted map[int64]bool) int64 {
+	h := fnv.New64a()
+	maxUpdated := func(times []int64) int64 {
+		var m int64
+		for _, t := range times {
+			if t > m {
+				m = t
+			}
+		}
+		return m
+	}
+	domainUpdated := make([]int64, len(domains))
+	for i, d := range domains {
+		domainUpdated[i] = d.UpdatedAt.UnixMilli()
+	}
+	settingUpdated := make([]int64, len(settings))
+	for i, t := range settings {
+		settingUpdated[i] = t.UpdatedAt.UnixMilli()
+	}
+	configUpdated := make([]int64, len(configs))
+	for i, c := range configs {
+		configUpdated[i] = c.UpdatedAt.UnixMilli()
+	}
+	fmt.Fprintf(h, "domains=%d/max=%d;", len(domains), maxUpdated(domainUpdated))
+	fmt.Fprintf(h, "settings=%d/max=%d;", len(settings), maxUpdated(settingUpdated))
+	fmt.Fprintf(h, "configs=%d/max=%d;", len(configs), maxUpdated(configUpdated))
+	ids := make([]int64, 0, len(accounts)+len(deleted))
+	for id := range accounts {
+		ids = append(ids, id)
+	}
+	for id := range deleted {
+		if _, ok := accounts[id]; !ok {
+			ids = append(ids, id)
+		}
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	for _, id := range ids {
+		if deleted[id] {
+			fmt.Fprintf(h, "account=%d/deleted;", id)
+			continue
+		}
+		a := accounts[id]
+		fmt.Fprintf(h, "account=%d/status=%s/role=%s/updated=%d;", id, a.Status, a.Role, a.UpdatedAt.UnixMilli())
+	}
+	// JSON clients parse the version as a float64, so it must fit the 53 bit
+	// mantissa to survive the round trip bit for bit.
+	v := int64(h.Sum64() & (1<<53 - 1))
+	if v == 0 {
+		v = 1 // 0 means "no version" in the wire contract
+	}
+	return v
+}
+
+// EdgeDomains builds the complete domain configuration for edge nodes, and
+// the fingerprint of the inputs it built it from. The queries are a fixed
+// number plus one account lookup per distinct owner tenant: the one node era
+// re-read the account, settings and configs of every domain on every poll of
+// every node. When clientVersion matches the fingerprint and the caller
+// identified itself as a node (allowNotModified), errEdgeNotModified is
+// returned instead of the body.
+func (s *Service) EdgeDomains(ctx context.Context, clientVersion int64, allowNotModified bool) ([]EdgeDomain, int64, error) {
 	domains, err := s.store.ListAllDomains(ctx)
 	if err != nil {
 		return nil, 0, err
 	}
+	settings, err := s.store.ListAllSettings(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	configs, err := s.store.ListAllDomainConfigs(ctx)
+	if err != nil {
+		return nil, 0, err
+	}
+	settingsByTenant := make(map[int64]*TenantSettings, len(settings))
+	for i := range settings {
+		settingsByTenant[settings[i].TenantID] = &settings[i]
+	}
+	configsByDomain := make(map[string][]DomainConfig, len(domains))
+	for _, c := range configs {
+		configsByDomain[c.DomainName] = append(configsByDomain[c.DomainName], c)
+	}
+	// One account lookup per distinct owner tenant, in domain order, so the
+	// first error matches the per domain implementation this replaces.
+	accounts := map[int64]*identity.Tenant{}
+	deleted := map[int64]bool{}
+	for _, d := range domains {
+		if deleted[d.TenantID] {
+			continue
+		}
+		if _, seen := accounts[d.TenantID]; !seen {
+			account, err := s.ident.GetTenant(ctx, d.TenantID)
+			if openapi.IsCode(err, "EntityNotExists.User") {
+				deleted[d.TenantID] = true
+				continue
+			}
+			if err != nil {
+				return nil, 0, err
+			}
+			accounts[d.TenantID] = account
+		}
+		if _, ok := settingsByTenant[d.TenantID]; !ok {
+			return nil, 0, notFound("EntityNotExists.User", "user settings do not exist")
+		}
+	}
+	version := edgeConfigVersion(domains, settings, configs, accounts, deleted)
+	if allowNotModified && clientVersion != 0 && clientVersion == version {
+		return nil, version, errEdgeNotModified
+	}
 	out := make([]EdgeDomain, 0, len(domains))
 	for i := range domains {
 		d := &domains[i]
+		if deleted[d.TenantID] {
+			continue
+		}
 		ed := EdgeDomain{
 			DomainName: d.DomainName, TenantID: d.TenantID, Status: d.Status, OriginType: d.SourceType,
 			OriginAddress: d.OriginAddress, CacheExpired: []edgeCacheRule{}, ResponseHeaders: map[string]string{},
 			URLAuth: edgeURLAuth{Type: AuthTypeA},
 		}
-		account, err := s.ident.GetTenant(ctx, d.TenantID)
-		if openapi.IsCode(err, "EntityNotExists.User") {
-			continue
-		}
-		if err != nil {
-			return nil, 0, err
-		}
+		account := accounts[d.TenantID]
 		if account.Status != identity.StatusActive || account.Role != identity.RoleUser {
 			ed.Status = "Disabled"
 		}
-		st, err := s.store.GetSettings(ctx, d.TenantID)
-		if err != nil {
-			return nil, 0, err
-		}
+		st := settingsByTenant[d.TenantID]
 		ed.Bucket, ed.Store = st.Bucket, st.Store
-		configs, err := s.store.ListDomainConfigs(ctx, d.TenantID, d.DomainName)
-		if err != nil {
-			return nil, 0, err
-		}
-		for _, c := range configs {
+		for _, c := range configsByDomain[d.DomainName] {
 			switch c.FunctionName {
 			case FnCacheExpired:
 				var rules []edgeCacheRule
@@ -458,19 +566,24 @@ func (s *Service) EdgeDomains(ctx context.Context) ([]EdgeDomain, int64, error) 
 		}
 		out = append(out, ed)
 	}
-	return out, time.Now().UnixMilli(), nil
+	return out, version, nil
 }
 
-// EdgeTasks returns maintenance tasks for edge nodes with id > since.
-func (s *Service) EdgeTasks(ctx context.Context, since int64, limit int) ([]EdgeTask, int64, error) {
+// EdgeTasks returns maintenance tasks for edge nodes with id > since. A node
+// id scopes the pending set to the tasks that node has not acknowledged;
+// without one the legacy global acked flag decides.
+func (s *Service) EdgeTasks(ctx context.Context, since int64, limit int, node string) ([]EdgeTask, int64, error) {
 	if limit <= 0 || limit > 500 {
 		limit = 100
 	}
-	return s.store.ListPendingEdgeTasks(ctx, since, limit)
+	return s.store.ListPendingEdgeTasks(ctx, since, limit, node)
 }
 
-func (s *Service) AckEdgeTasks(ctx context.Context, ids []int64) error {
-	return s.store.AckEdgeTasks(ctx, ids)
+// AckEdgeTasks records task acknowledgements. An empty node keeps the legacy
+// global flag; a node id records a per node acknowledgement and still marks
+// the refresh task Success on the first acknowledgement.
+func (s *Service) AckEdgeTasks(ctx context.Context, ids []int64, node string) error {
+	return s.store.AckEdgeTasks(ctx, ids, node)
 }
 
 // ReportEdgeUsage stores hourly counters reported by an edge node.

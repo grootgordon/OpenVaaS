@@ -254,7 +254,7 @@ func TestAccountBoundaries(t *testing.T) {
 		t.Fatalf("foreign maintenance task: %v", err)
 	}
 	e.do(t, second, "RefreshVodObjectCaches", map[string]any{"ObjectPath": "/video/test/index.m3u8"})
-	tasks, _, err := e.srv.svc.EdgeTasks(ctx, 0, 100)
+	tasks, _, err := e.srv.svc.EdgeTasks(ctx, 0, 100, "")
 	if err != nil || len(tasks) != 1 || tasks[0].TenantID != id || tasks[0].DomainName != "play-1002.openvod.local" {
 		t.Fatalf("path-only task: %+v %v", tasks, err)
 	}
@@ -295,7 +295,7 @@ func TestAccountBoundaries(t *testing.T) {
 	if rows, err := e.srv.store.ListDomainUsage(ctx, id, host, time.Unix(0, 0), time.Now()); err != nil || len(rows) != 0 {
 		t.Fatalf("previous usage %v %v", rows, err)
 	}
-	if tasks, _, err := e.srv.svc.EdgeTasks(ctx, 0, 100); err != nil || len(tasks) != 1 {
+	if tasks, _, err := e.srv.svc.EdgeTasks(ctx, 0, 100, ""); err != nil || len(tasks) != 1 {
 		t.Fatalf("stale maintenance task: %+v %v", tasks, err)
 	}
 	play, err = e.srv.svc.playDomain(ctx, id, host)
@@ -304,7 +304,7 @@ func TestAccountBoundaries(t *testing.T) {
 	}
 	e.do(t, second, "CreateUploadVideo", map[string]any{"FileName": "second.mp4"})
 	e.do(t, e.root, "UpdateUser", map[string]any{"UserId": id, "Status": "Disabled"})
-	domains, _, err := e.srv.svc.EdgeDomains(ctx)
+	domains, _, err := e.srv.svc.EdgeDomains(ctx, 0, false)
 	if err != nil {
 		t.Fatal(err)
 	}
