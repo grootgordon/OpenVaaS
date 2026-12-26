@@ -1,6 +1,7 @@
-# Builds every OpenVaaS binary in one stage and ships them in a small runtime
-# image. The image contains FFmpeg because the MPS worker needs it; the VOD
-# and edge services do not use it.
+# Builds every OpenVaaS binary in one stage and ships them in an OpenResty
+# runtime image: the edge data plane runs as an OpenResty child process, so
+# the image carries it and the host needs no extra dependency. FFmpeg is
+# included because the MPS worker needs it; the VOD service does not use it.
 #
 #   docker build -f deploy/Dockerfile -t openvaas:latest .
 
@@ -11,7 +12,7 @@ RUN go mod download
 COPY . .
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/ ./cmd/...
 
-FROM alpine:3.22
+FROM openresty/openresty:1.31.9.1-alpine
 RUN apk add --no-cache ffmpeg ca-certificates tzdata \
  && adduser -D -u 10001 -h /var/lib/openvaas openvaas \
  && mkdir -p /var/lib/openvaas/identity /etc/openvaas \

@@ -383,12 +383,66 @@ func (s *Server) handleMPSCallback(w http.ResponseWriter, r *http.Request) {
 
 // ---------------------------------------------------------------- internal: edge sync
 
+// edgeNodeHeader names the calling edge node on the internal sync routes. It
+// is optional: requests without it keep the single node behavior of the
+// earlier API.
+const edgeNodeHeader = "X-OpenVaaS-Node"
+
+// validEdgeNode reports whether id is a legal node identity: at most 64
+// characters from [A-Za-z0-9._-]. The same rule applies to the header and to
+// a NodeId inside a usage record, so an unusable value never reaches a per
+// node table.
+func validEdgeNode(id string) bool {
+	if id == "" || len(id) > 64 {
+		return false
+	}
+	for i := 0; i < len(id); i++ {
+		c := id[i]
+		switch {
+		case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9', c == '.', c == '_', c == '-':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// edgeNodeID returns the validated node id of the request, or "" when the
+// request carries no node header.
+func edgeNodeID(r *http.Request) (string, error) {
+	node := r.Header.Get(edgeNodeHeader)
+	if node == "" {
+		return "", nil
+	}
+	if !validEdgeNode(node) {
+		return "", openapi.InvalidParameter("%s must be 1-64 characters from [A-Za-z0-9._-]", edgeNodeHeader)
+	}
+	return node, nil
+}
+
 func (s *Server) handleEdgeDomains(w http.ResponseWriter, r *http.Request) {
 	if err := s.requireInternalToken(r); err != nil {
 		writeError(w, r, err)
 		return
 	}
-	domains, version, err := s.svc.EdgeDomains(r.Context())
+	node, err := edgeNodeID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
+	// An unparsable version is ignored rather than rejected: that caller
+	// simply gets the full body.
+	clientVersion := int64(0)
+	if v, err := strconv.ParseInt(r.URL.Query().Get("version"), 10, 64); err == nil {
+		clientVersion = v
+	}
+	domains, version, err := s.svc.EdgeDomains(r.Context(), clientVersion, node != "")
+	if errors.Is(err, errEdgeNotModified) {
+		// The node already holds this configuration: an empty 304 saves the
+		// body and the parse on every poll.
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -401,9 +455,14 @@ func (s *Server) handleEdgeTasks(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	node, err := edgeNodeID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-	tasks, maxID, err := s.svc.EdgeTasks(r.Context(), since, limit)
+	tasks, maxID, err := s.svc.EdgeTasks(r.Context(), since, limit, node)
 	if err != nil {
 		writeError(w, r, err)
 		return
@@ -419,6 +478,11 @@ func (s *Server) handleEdgeAck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	node, err := edgeNodeID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var in struct {
 		Ids []int64 `json:"Ids"`
 	}
@@ -426,7 +490,7 @@ func (s *Server) handleEdgeAck(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, openapi.InvalidParameter("invalid JSON body: %v", err))
 		return
 	}
-	if err := s.svc.AckEdgeTasks(r.Context(), in.Ids); err != nil {
+	if err := s.svc.AckEdgeTasks(r.Context(), in.Ids, node); err != nil {
 		writeError(w, r, err)
 		return
 	}
@@ -438,12 +502,25 @@ func (s *Server) handleEdgeUsage(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, err)
 		return
 	}
+	node, err := edgeNodeID(r)
+	if err != nil {
+		writeError(w, r, err)
+		return
+	}
 	var in struct {
 		Usage []DomainUsage `json:"Usage"`
 	}
 	if err := json.NewDecoder(io.LimitReader(r.Body, 4<<20)).Decode(&in); err != nil {
 		writeError(w, r, openapi.InvalidParameter("invalid JSON body: %v", err))
 		return
+	}
+	for i := range in.Usage {
+		if in.Usage[i].NodeID == "" {
+			in.Usage[i].NodeID = node // the header identifies records that omit NodeId
+		} else if !validEdgeNode(in.Usage[i].NodeID) {
+			writeError(w, r, openapi.InvalidParameter("usage NodeId must be 1-64 characters from [A-Za-z0-9._-]"))
+			return
+		}
 	}
 	if err := s.svc.ReportEdgeUsage(r.Context(), in.Usage); err != nil {
 		writeError(w, r, err)

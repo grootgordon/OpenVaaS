@@ -10,6 +10,7 @@
 - [0034 · 点播上传与异步处理一致性](0034-vod-ingest.md)
 - [0035 · 可发现的公开接口与兼容路由](0035-api-discovery.md)
 - [0036 · 保留已分配的账号 ID](0036-account-lifetime.md)
+- [0037 · 边缘数据面切换到 OpenResty](0037-openresty-edge.md)
 
 ## 新建与替代
 

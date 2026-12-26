@@ -45,7 +45,7 @@ func TestDocsStructure(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
-	paths := []string{"README.md", "README.en.md", "AGENTS.md", "TODO.md", "llms.txt"}
+	paths := []string{"README.md", "README.zh-CN.md", "AGENTS.md", "TODO.md", "llms.txt"}
 	err = filepath.WalkDir("docs", func(filename string, entry os.DirEntry, err error) error {
 		if err != nil {
 			return err

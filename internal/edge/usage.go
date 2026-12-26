@@ -10,7 +10,9 @@ import (
 	"time"
 )
 
-// UsageRecord is one per-domain per-hour counter bucket.
+// UsageRecord is one per-domain per-hour counter bucket. NodeID
+// identifies the edge node that served the traffic; it is set by the
+// openresty manager and omitted by the single node embedded engine.
 type UsageRecord struct {
 	TenantID     int64  `json:"TenantId,omitempty"`
 	DomainName   string `json:"DomainName"`
@@ -18,6 +20,28 @@ type UsageRecord struct {
 	TrafficBytes int64  `json:"TrafficBytes"`
 	Requests     int64  `json:"Requests"`
 	HitBytes     int64  `json:"HitBytes"`
+	NodeID       string `json:"NodeId,omitempty"`
+}
+
+// addDelta adds a batch of requests to a bucket. The openresty data
+// plane reports cumulative counters; the manager subtracts the previous
+// poll and hands the difference over here.
+func (u *usageTracker) addDelta(tenantID int64, domain string, hour int64, requests, traffic, hit int64) {
+	if domain == "" || requests == 0 {
+		return
+	}
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	key := usageKey(tenantID, domain, hour)
+	b, ok := u.buckets[key]
+	if !ok {
+		b = &usageBucket{rec: UsageRecord{TenantID: tenantID, DomainName: domain, HourTs: hour}}
+		u.buckets[key] = b
+	}
+	b.rec.Requests += requests
+	b.rec.TrafficBytes += traffic
+	b.rec.HitBytes += hit
+	b.dirty = true
 }
 
 type usageBucket struct {

@@ -97,6 +97,26 @@ func (s *Store) GetSettings(ctx context.Context, tenantID int64) (*TenantSetting
 	return s.scanSettings(s.db.QueryRowContext(ctx, `SELECT `+settingsCols+` FROM vod_tenant_settings WHERE tenant_id = ?`, tenantID))
 }
 
+// ListAllSettings loads every tenant settings row in one query. The edge
+// configuration build needs the settings of every owner tenant on every poll
+// of every node; one query replaces one query per domain.
+func (s *Store) ListAllSettings(ctx context.Context) ([]TenantSettings, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+settingsCols+` FROM vod_tenant_settings ORDER BY tenant_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TenantSettings
+	for rows.Next() {
+		t, err := s.scanSettings(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *t)
+	}
+	return out, rows.Err()
+}
+
 func (s *Store) ListTenantIDs(ctx context.Context) ([]int64, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT tenant_id FROM vod_tenant_settings ORDER BY tenant_id`)
 	if err != nil {
@@ -1644,6 +1664,9 @@ func (s *Store) DeleteDomain(ctx context.Context, tenantID int64, name string) e
 		for _, query := range []string{
 			`DELETE FROM vod_domain_configs WHERE domain_name=?`,
 			`DELETE FROM vod_domain_usage WHERE domain_name=?`,
+			// The per node acknowledgements of the domain's tasks go first,
+			// while the tasks themselves are still there to select from.
+			`DELETE FROM vod_edge_task_acks WHERE edge_task_id IN (SELECT id FROM vod_edge_tasks WHERE domain_name=?)`,
 			`DELETE FROM vod_edge_tasks WHERE domain_name=?`,
 			`UPDATE vod_refresh_tasks SET status='Failed' WHERE domain_name=? AND status='Pending'`,
 		} {
@@ -1709,21 +1732,50 @@ func (s *Store) ListDomainConfigs(ctx context.Context, tenantID int64, domainNam
 	defer rows.Close()
 	var out []DomainConfig
 	for rows.Next() {
-		var c DomainConfig
-		var updated int64
-		if err := rows.Scan(&c.DomainName, &c.FunctionName, &c.Config, &updated); err != nil {
+		c, err := s.scanDomainConfig(rows)
+		if err != nil {
 			return nil, err
 		}
-		if c.FunctionName == FnURLAuth {
-			c.Config, err = s.box.Decrypt(c.Config)
-			if err != nil {
-				return nil, err
-			}
-		}
-		c.UpdatedAt = db.Time(updated)
-		out = append(out, c)
+		out = append(out, *c)
 	}
 	return out, rows.Err()
+}
+
+// ListAllDomainConfigs loads every configuration function in one query,
+// ordered per domain the way ListDomainConfigs returns them for a single
+// domain. The edge configuration build previously read them per domain.
+func (s *Store) ListAllDomainConfigs(ctx context.Context) ([]DomainConfig, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT domain_name,function_name,config,updated_at FROM vod_domain_configs
+		ORDER BY domain_name,function_name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DomainConfig
+	for rows.Next() {
+		c, err := s.scanDomainConfig(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *c)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) scanDomainConfig(row rowScanner) (*DomainConfig, error) {
+	var c DomainConfig
+	var updated int64
+	if err := row.Scan(&c.DomainName, &c.FunctionName, &c.Config, &updated); err != nil {
+		return nil, err
+	}
+	if c.FunctionName == FnURLAuth {
+		var err error
+		if c.Config, err = s.box.Decrypt(c.Config); err != nil {
+			return nil, err
+		}
+	}
+	c.UpdatedAt = db.Time(updated)
+	return &c, nil
 }
 
 // ---------------------------------------------------------------- refresh / preload / edge tasks
@@ -1778,11 +1830,27 @@ func (s *Store) ListRefreshTasks(ctx context.Context, tenantID int64, taskTypes 
 	return out, total, rows.Err()
 }
 
-func (s *Store) ListPendingEdgeTasks(ctx context.Context, since int64, limit int) ([]EdgeTask, int64, error) {
+// ListPendingEdgeTasks returns maintenance tasks with id > since. An empty
+// node keeps the single node behavior: the global acked flag decides. With a
+// node id the pending set is whatever that node has not acknowledged itself,
+// whatever other nodes did — the first poll of an unknown node acknowledges
+// the whole existing backlog for it first, so a new node starts empty and a
+// node that was down receives only what it missed afterwards.
+func (s *Store) ListPendingEdgeTasks(ctx context.Context, since int64, limit int, node string) ([]EdgeTask, int64, error) {
+	filter := `e.acked=0`
+	args := []any{since}
+	if node != "" {
+		if err := s.registerEdgeNode(ctx, node); err != nil {
+			return nil, 0, err
+		}
+		filter = `NOT EXISTS(SELECT 1 FROM vod_edge_task_acks a WHERE a.edge_task_id=e.id AND a.node_id=?)`
+		args = append(args, node)
+	}
+	args = append(args, limit)
 	rows, err := s.db.QueryContext(ctx, `SELECT e.id,e.refresh_task_id,e.task_type,e.domain_name,e.object_path,r.tenant_id FROM vod_edge_tasks e
         JOIN vod_refresh_tasks r ON r.task_id=e.refresh_task_id
         JOIN vod_domains d ON d.domain_name=e.domain_name AND d.tenant_id=r.tenant_id
-        WHERE e.id > ? AND e.acked=0 ORDER BY e.id LIMIT ?`, since, limit)
+        WHERE e.id > ? AND `+filter+` ORDER BY e.id LIMIT ?`, args...)
 	if err != nil {
 		return nil, 0, err
 	}
@@ -1802,9 +1870,41 @@ func (s *Store) ListPendingEdgeTasks(ctx context.Context, since int64, limit int
 	return out, maxID, rows.Err()
 }
 
-func (s *Store) AckEdgeTasks(ctx context.Context, ids []int64) error {
+// registerEdgeNode marks node as known and, on its very first poll,
+// acknowledges every existing task for it without delivering it. Row
+// edge_task_id = 0 is the marker that keeps the node known: no real task can
+// collide with it (task ids start at 1), and without it the node would look
+// new again once every task it had acknowledged was deleted with its domain
+// — wiping its backlog a second time.
+func (s *Store) registerEdgeNode(ctx context.Context, node string) error {
+	var known int
+	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(1) FROM vod_edge_task_acks WHERE node_id = ?`, node).Scan(&known); err != nil {
+		return err
+	}
+	if known > 0 {
+		return nil
+	}
+	now := db.Now()
+	insert := `INSERT OR IGNORE INTO vod_edge_task_acks(edge_task_id,node_id,acked_at)`
+	if db.DriverOf(s.db) == db.DriverMySQL {
+		insert = `INSERT IGNORE INTO vod_edge_task_acks(edge_task_id,node_id,acked_at)`
+	}
+	return db.InTx(ctx, s.db, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, insert+` VALUES(0, ?, ?)`, node, now); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, insert+` SELECT id, ?, ? FROM vod_edge_tasks`, node, now)
+		return err
+	})
+}
+
+func (s *Store) AckEdgeTasks(ctx context.Context, ids []int64, node string) error {
 	for _, id := range ids {
-		if _, err := s.db.ExecContext(ctx, `UPDATE vod_edge_tasks SET acked = 1 WHERE id = ?`, id); err != nil {
+		if node == "" {
+			if _, err := s.db.ExecContext(ctx, `UPDATE vod_edge_tasks SET acked = 1 WHERE id = ?`, id); err != nil {
+				return err
+			}
+		} else if err := s.insertEdgeTaskAck(ctx, id, node); err != nil {
 			return err
 		}
 		if _, err := s.db.ExecContext(ctx, `UPDATE vod_refresh_tasks SET status = 'Success', updated_at = ?
@@ -1815,27 +1915,44 @@ func (s *Store) AckEdgeTasks(ctx context.Context, ids []int64) error {
 	return nil
 }
 
-// ---------------------------------------------------------------- usage
-
-// SetDomainUsage stores absolute hourly counters reported by an edge node.
-func (s *Store) SetDomainUsage(ctx context.Context, u DomainUsage) error {
-	// Reports from older edges do not carry an account ID. New edges
-	// always include it so delayed counters cannot follow a reassigned host.
-	query := `INSERT INTO vod_domain_usage(domain_name,hour_ts,traffic_bytes,hit_bytes,requests)
-        SELECT domain_name,?,?,?,? FROM vod_domains WHERE domain_name=? AND (?=0 OR tenant_id=?) `
+// insertEdgeTaskAck records one node's acknowledgement. A node never touches
+// the global acked flag — other nodes must still see the task — and an
+// unknown id records nothing: tasks may have been deleted with their domain.
+func (s *Store) insertEdgeTaskAck(ctx context.Context, id int64, node string) error {
+	insert := `INSERT OR IGNORE INTO vod_edge_task_acks(edge_task_id,node_id,acked_at) SELECT id, ?, ? FROM vod_edge_tasks WHERE id = ?`
 	if db.DriverOf(s.db) == db.DriverMySQL {
-		query += `ON DUPLICATE KEY UPDATE traffic_bytes=VALUES(traffic_bytes),hit_bytes=VALUES(hit_bytes),requests=VALUES(requests)`
-	} else {
-		query += `ON CONFLICT(domain_name,hour_ts) DO UPDATE SET traffic_bytes=excluded.traffic_bytes,hit_bytes=excluded.hit_bytes,requests=excluded.requests`
+		insert = `INSERT IGNORE INTO vod_edge_task_acks(edge_task_id,node_id,acked_at) SELECT id, ?, ? FROM vod_edge_tasks WHERE id = ?`
 	}
-	_, err := s.db.ExecContext(ctx, query, u.HourTs, u.TrafficBytes, u.HitBytes, u.Requests, u.DomainName, u.TenantID, u.TenantID)
+	_, err := s.db.ExecContext(ctx, insert, node, db.Now(), id)
 	return err
 }
 
+// ---------------------------------------------------------------- usage
+
+// SetDomainUsage stores absolute hourly counters reported by an edge node,
+// keyed per node: each reporter overwrites only its own row, and readers sum
+// the rows of an hour. Reports from older edges carry no node id and share
+// the legacy row of the hour. Reports never carry an account ID that could
+// follow a reassigned host: the domain guards the tenant on write.
+func (s *Store) SetDomainUsage(ctx context.Context, u DomainUsage) error {
+	query := `INSERT INTO vod_domain_usage(domain_name,hour_ts,node_id,traffic_bytes,hit_bytes,requests)
+        SELECT domain_name,?,?,?,?,? FROM vod_domains WHERE domain_name=? AND (?=0 OR tenant_id=?) `
+	if db.DriverOf(s.db) == db.DriverMySQL {
+		query += `ON DUPLICATE KEY UPDATE traffic_bytes=VALUES(traffic_bytes),hit_bytes=VALUES(hit_bytes),requests=VALUES(requests)`
+	} else {
+		query += `ON CONFLICT(domain_name,hour_ts,node_id) DO UPDATE SET traffic_bytes=excluded.traffic_bytes,hit_bytes=excluded.hit_bytes,requests=excluded.requests`
+	}
+	_, err := s.db.ExecContext(ctx, query, u.HourTs, u.NodeID, u.TrafficBytes, u.HitBytes, u.Requests, u.DomainName, u.TenantID, u.TenantID)
+	return err
+}
+
+// ListDomainUsage returns one hourly sample per hour, summing the rows the
+// individual nodes wrote: the storage is per node, the API contract is one
+// sample per hour.
 func (s *Store) ListDomainUsage(ctx context.Context, tenantID int64, domainName string, start, end time.Time) ([]DomainUsage, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT domain_name, hour_ts, traffic_bytes, hit_bytes, requests FROM vod_domain_usage
+	rows, err := s.db.QueryContext(ctx, `SELECT hour_ts, SUM(traffic_bytes), SUM(hit_bytes), SUM(requests) FROM vod_domain_usage
 		WHERE domain_name=? AND hour_ts >= ? AND hour_ts <= ?
-        AND EXISTS(SELECT 1 FROM vod_domains WHERE domain_name=? AND tenant_id=?) ORDER BY hour_ts`,
+        AND EXISTS(SELECT 1 FROM vod_domains WHERE domain_name=? AND tenant_id=?) GROUP BY hour_ts ORDER BY hour_ts`,
 		domainName, start.Unix(), end.Unix(), domainName, tenantID)
 	if err != nil {
 		return nil, err
@@ -1844,7 +1961,8 @@ func (s *Store) ListDomainUsage(ctx context.Context, tenantID int64, domainName 
 	var out []DomainUsage
 	for rows.Next() {
 		var u DomainUsage
-		if err := rows.Scan(&u.DomainName, &u.HourTs, &u.TrafficBytes, &u.HitBytes, &u.Requests); err != nil {
+		u.DomainName = domainName
+		if err := rows.Scan(&u.HourTs, &u.TrafficBytes, &u.HitBytes, &u.Requests); err != nil {
 			return nil, err
 		}
 		out = append(out, u)

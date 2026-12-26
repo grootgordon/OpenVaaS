@@ -32,7 +32,7 @@
 
 **OpenVaaS is a self-hosted video platform built with Go and FFmpeg.** Run a complete video library on your own servers or private cloud. Upload a video once, transcode it into multiple resolutions, and deliver signed adaptive HLS streams to authorized viewers. If you already own a video library or object storage pipeline, deploy **OpenMPS** standalone to process existing files in S3-compatible buckets without re-uploading.
 
-With FFmpeg and ffprobe installed, **a single binary runs all three services and the embedded web console**. As traffic grows, [deploy each service separately](docs/ops/DEPLOY.md)—scaling FFmpeg workers for transcoding and Edge nodes for playback bandwidth.
+With FFmpeg, ffprobe, and OpenResty for the Edge data plane (`make openresty` builds it inside the repository), **a single binary runs all three services and the embedded web console**. As traffic grows, [deploy each service separately](docs/ops/DEPLOY.md)—scaling FFmpeg workers for transcoding and Edge nodes for playback bandwidth.
 
 | Goal | Start with | How it works |
 |---|---|---|
@@ -46,7 +46,7 @@ With FFmpeg and ffprobe installed, **a single binary runs all three services and
 
 ### Run with Docker Compose (recommended)
 
-No local Go or FFmpeg setup required. Run from the repository root:
+No local Go or FFmpeg setup required. The image carries FFmpeg and OpenResty, the nginx with Lua that serves playback. Run from the repository root:
 
 ```sh
 git clone https://github.com/grootgordon/OpenVaaS.git
@@ -79,9 +79,10 @@ It generates a 6-second clip, uploads it, waits for transcoding, and fetches the
 <details>
 <summary>Run from source (without Docker)</summary>
 
-Requires Go 1.26+, Make, FFmpeg 5+, and ffprobe (with `libx264` and `aac` encoders). Compose and `make run` bind the same loopback ports (8080, 8090, 8082), so run one at a time.
+Requires Go 1.26+, Make, FFmpeg 5+, and ffprobe (with `libx264` and `aac` encoders), plus OpenResty for the Edge data plane. Compose and `make run` bind the same loopback ports (8080, 8090, 8082), so run one at a time.
 
 ```sh
+make openresty   # once: builds OpenResty into ./bin/openresty (about 5 minutes)
 make run
 ```
 
@@ -113,7 +114,7 @@ https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt
 
 ## Migrating from Cloud VOD / MPS
 
-Self-hosting gives you control over where videos live, where transcoding runs, and who can watch them—in exchange for owning infrastructure, storage egress, and operations. OpenVaaS provides the Edge node software; you bring the delivery network, domains, and TLS.
+Self-hosting gives you control over where videos live, where transcoding runs, and who can watch them—in exchange for owning infrastructure, storage egress, and operations. OpenVaaS provides the Edge node software: it runs on OpenResty, which the container image carries and `make openresty` builds for a source checkout. You bring the delivery network, domains, and TLS.
 
 | Cloud concept (AWS / Alibaba Cloud / Tencent Cloud) | OpenVaaS equivalent |
 |---|---|
@@ -170,9 +171,9 @@ ls "$specs"
 
 OpenVOD submits asynchronous jobs through the signed OpenMPS API and verifies callback signatures. OpenMPS retries failed webhook deliveries, and OpenVOD periodically polls unfinished jobs. Each service owns its business tables. Job state lives in the database; the optional Redis queue carries only job IDs.
 
-- **Scaling**: Add FFmpeg workers independently when transcoding queues build up. Start with one VOD instance—console sessions are in memory, so configure session affinity and test concurrent background jobs before adding VOD replicas. See [Architecture](docs/design/ARCHITECTURE.md) and the [Deployment Guide](docs/ops/DEPLOY.md).
+- **Scaling**: Add FFmpeg workers independently when transcoding queues build up. Scale Edge nodes by adding instances with a unique `node_id`—purges and usage accounting are tracked per node. Start with one VOD instance—console sessions are in memory, so configure session affinity and test concurrent background jobs before adding VOD replicas. See [Architecture](docs/design/ARCHITECTURE.md) and the [Deployment Guide](docs/ops/DEPLOY.md).
 - **Security**: Supports [HLS AES-128 encryption](docs/api/API-VOD.md#转码) and signed playback URLs.
-- **Cost & sizing**: Benchmark each rendition with representative source files, factoring in storage for originals and renditions, egress, and ops overhead. See the [Benchmark Baseline](docs/ops/BENCHMARK.md) for single-slot test conditions and results.
+- **Cost & sizing**: Benchmark each rendition with representative source files, factoring in storage for originals and renditions, egress, and ops overhead. See the [Transcode Baseline](docs/ops/BENCHMARK.md) for single-slot test conditions and the [Edge Baseline](docs/ops/EDGE-BENCHMARK.md) for the playback data plane.
 - **Production readiness**: Walk through the [Delivery Checklist](docs/ops/VOD-DELIVERY.md) (account isolation, key rotation, backup/restore, rollback) and [Operations Guide](docs/ops/OPERATIONS.md) before going live.
 
 ## Contributing

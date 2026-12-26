@@ -320,9 +320,11 @@ type EdgeTask struct {
 	ObjectPath    string `json:"ObjectPath"`
 }
 
-// DomainUsage is hourly traffic reported by edge nodes.
+// DomainUsage is hourly traffic reported by edge nodes. NodeID names the
+// reporting node; reports without one (older nodes) share the legacy bucket.
 type DomainUsage struct {
 	TenantID     int64  `json:"TenantId,omitempty"`
+	NodeID       string `json:"NodeId,omitempty"`
 	DomainName   string `json:"DomainName"`
 	HourTs       int64  `json:"HourTs"`
 	TrafficBytes int64  `json:"TrafficBytes"`

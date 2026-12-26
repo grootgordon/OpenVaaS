@@ -332,8 +332,8 @@ X-VOD-Signature: hex(HMAC-SHA1(AuthKey, timestamp + "|" + body))     # 阿里云
 `argValue` 为 `off` 或空串表示关闭该功能。新域名的默认配置：缓存规则（ts 30 天、m3u8 1 小时、mp4 7 天、图片 30 天、默认 1 天）、
 `url_auth` a 类型 3600 秒、`cors` 开。
 
-刷新与预热任务会下发给边缘节点执行，全部节点确认后任务状态变为 `success`。
-用量按小时聚合：`DomainUsageDataList: [{TimeStamp, Flow, Count, HitBytes, HitRate}]`。
+刷新与预热任务会下发给边缘节点执行：每个节点各自拉取、执行并确认，第一个节点确认后任务状态变为 `success`，其余节点随后完成。
+用量按小时聚合（多节点时先按节点存储，读取时汇总）：`DomainUsageDataList: [{TimeStamp, Flow, Count, HitBytes, HitRate}]`。
 
 ---
 

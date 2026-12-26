@@ -254,7 +254,7 @@ func TestBootWithoutControlPlane(t *testing.T) {
 	cfg := DefaultConfig(dir)
 	cfg.ControlPlane.Endpoint = "http://127.0.0.1:1" // nothing listens there
 	cfg.ControlPlane.SyncInterval = 10 * time.Millisecond
-	s, err := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	s, err := newEmbeddedServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatalf("New must succeed without a control plane: %v", err)
 	}
@@ -381,11 +381,23 @@ func TestConfigFile(t *testing.T) {
 	if err := config.Load(filepath.Join("..", "..", "config", "edge.yaml"), &cfg); err != nil {
 		t.Fatal(err)
 	}
+	eq(t, cfg.Engine, "openresty")
 	eq(t, cfg.Server.Listen, ":8082")
+	eq(t, cfg.Server.Openresty, "")
+	eq(t, cfg.Server.Workers, 0)
+	eq(t, cfg.Server.Connections, 65535)
+	eq(t, cfg.Server.Limits.RequestsPerSecond, float64(0))
+	eq(t, cfg.Server.Limits.Burst, 0)
+	eq(t, cfg.Server.Limits.ConnectionsPerIP, 0)
 	eq(t, cfg.Cache.Dir, "./data/edge/cache")
 	eq(t, cfg.Cache.MaxBytes, int64(2147483648))
 	eq(t, cfg.Cache.MaxObjectBytes, int64(1073741824))
 	eq(t, cfg.Cache.DefaultTTL, int64(86400))
+	eq(t, cfg.Cache.KeysZone, "32m")
+	eq(t, cfg.Cache.Inactive, 168*time.Hour)
+	if cfg.Cache.ServeStale == nil || !*cfg.Cache.ServeStale {
+		t.Error("cache.serve_stale must default to true in the shipped file")
+	}
 	eq(t, cfg.Storage.Default, "local")
 	eq(t, cfg.Storage.Stores["local"].Type, "fs")
 	eq(t, cfg.Storage.Stores["local"].Root, "./data/objects")
@@ -395,11 +407,24 @@ func TestConfigFile(t *testing.T) {
 	eq(t, cfg.ControlPlane.UsageInterval, 60*time.Second)
 	eq(t, cfg.Log.AccessLog, "")
 	// The directories of the shipped file are relative; point them at a
-	// temporary directory before building a server from it.
+	// temporary directory before building a server from it. The shipped
+	// engine is openresty and needs its binary: prove the embedded
+	// fallback everywhere, and the shipped engine wherever an OpenResty
+	// binary is findable (the Makefile exports it when bin/openresty
+	// exists).
 	cfg.Cache.Dir = t.TempDir()
 	cfg.Storage.Stores["local"] = storage.StoreConfig{Type: "fs", Root: t.TempDir()}
-	if _, err := New(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+	cfg.Engine = EngineEmbedded
+	if _, err := newEmbeddedServer(cfg, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatalf("the shipped configuration must be usable: %v", err)
+	}
+	if bin, err := lookupOpenResty(cfg); err == nil {
+		ocfg := cfg
+		ocfg.Engine = EngineOpenresty
+		ocfg.Server.Openresty = bin
+		if _, err := New(ocfg, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+			t.Fatalf("the shipped configuration must start the openresty engine: %v", err)
+		}
 	}
 }
 

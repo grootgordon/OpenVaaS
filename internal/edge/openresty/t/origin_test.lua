@@ -1,0 +1,157 @@
+-- Unit tests for the pure parts of openvaas.edge.origin: the origin
+-- address parser (port of parseOriginAddress) and the public address
+-- rule (port of pkg/httpx/outbound.go publicAddress and the reserved
+-- networks list).
+package.path = "../lua/?.lua;./?.lua;" .. package.path
+
+local origin = require "openvaas.edge.origin"
+local t = require "helper"
+
+t.run("parse", function()
+    local u = origin.parse("http://example.com:8080/base/")
+    t.eq(u.scheme, "http", "explicit scheme")
+    t.eq(u.host, "example.com", "host")
+    t.eq(u.port, 8080, "explicit port")
+    t.eq(u.path, "/base", "trailing slashes removed")
+    t.eq(u.hostport, "example.com:8080", "hostport carries the port")
+
+    u = origin.parse("example.com")
+    t.eq(u.scheme, "http", "missing scheme defaults to http")
+    t.eq(u.port, nil, "default port")
+    t.eq(u.path, "", "no path")
+
+    u = origin.parse("https://Example.com:8443/a/b?ignored")
+    t.eq(u, nil, "query is rejected")
+
+    u = origin.parse("https://example.com/a#frag")
+    t.eq(u, nil, "fragment is rejected")
+
+    u = origin.parse("ftp://example.com")
+    t.eq(u, nil, "non http scheme rejected")
+
+    u = origin.parse("http://user@example.com")
+    t.eq(u, nil, "user information rejected")
+
+    u = origin.parse("http://example.com:abc")
+    t.eq(u, nil, "non numeric port rejected")
+
+    u = origin.parse("")
+    t.eq(u, nil, "empty is bad")
+
+    u = origin.parse("http://[::1]:8080/x/")
+    t.eq(u.host, "::1", "bracketed ipv6 host")
+    t.eq(u.port, 8080, "ipv6 port")
+    t.eq(u.path, "/x", "ipv6 path")
+    t.eq(u.hostport, "[::1]:8080", "ipv6 hostport is bracketed")
+
+    u = origin.parse("http://[::1]")
+    t.eq(u.host, "::1", "ipv6 without a port")
+
+    u = origin.parse("http://[::1")
+    t.eq(u, nil, "unclosed brackets rejected")
+
+    u = origin.parse("  http://example.com  ")
+    t.eq(u.host, "example.com", "surrounding space trimmed")
+end)
+
+t.run("ip_bytes", function()
+    local b, kind = origin.ip_bytes("8.8.8.8")
+    t.eq(kind, "4", "ipv4 kind")
+    t.eq(#b, 4, "ipv4 length")
+    t.eq(b[1], 8, "first byte")
+
+    b, kind = origin.ip_bytes("::1")
+    t.eq(kind, "6", "ipv6 kind")
+    t.eq(#b, 16, "ipv6 length")
+    t.eq(b[16], 1, "loopback last byte")
+
+    b = origin.ip_bytes("2001:db8:0:0:0:0:2:1")
+    t.eq(#b, 16, "plain hex groups")
+    t.eq(b[1], 0x20, "first byte of 2001")
+    t.eq(b[16], 1, "last byte")
+
+    b = origin.ip_bytes("2001:db8::2:1")
+    t.eq(#b, 16, "compressed groups")
+    t.eq(b[1], 0x20, "first byte compressed")
+    t.eq(b[14], 2, "group before last")
+
+    b, kind = origin.ip_bytes("::ffff:8.8.8.8")
+    t.eq(kind, "6", "v4 mapped kind")
+    t.eq(b[11], 0xff, "mapped byte 11")
+    t.eq(b[12], 0xff, "mapped byte 12")
+    t.eq(b[13], 8, "mapped v4 first byte")
+
+    t.eq(origin.ip_bytes("1.2.3.256"), nil, "ipv4 byte over 255")
+    t.eq(origin.ip_bytes("1.2.3"), nil, "ipv4 too short")
+    t.eq(origin.ip_bytes("1.2.3.4:80"), nil, "port is not part of the ip")
+    t.eq(origin.ip_bytes("2001:db8:::1"), nil, "double compression marker")
+    t.eq(origin.ip_bytes("fe80::1%eth0"), nil, "zone fails closed")
+    t.eq(origin.ip_bytes("::ffff:1.2.3.4:80"), nil, "v4 mapped with a port is invalid")
+    t.eq(origin.ip_bytes(""), nil, "empty")
+end)
+
+t.run("public v4", function()
+    t.eq(origin.public("8.8.8.8"), true, "public anycast")
+    t.eq(origin.public("1.1.1.1"), true, "public")
+    t.eq(origin.public("9.9.9.9"), true, "public")
+    t.eq(origin.public("172.32.0.1"), true, "outside 172.16/12")
+    t.eq(origin.public("192.168.1.1"), false, "RFC 1918 192.168/16")
+    t.eq(origin.public("10.0.0.1"), false, "RFC 1918 10/8")
+    t.eq(origin.public("172.16.0.1"), false, "RFC 1918 low")
+    t.eq(origin.public("172.31.255.255"), false, "RFC 1918 high")
+    t.eq(origin.public("127.0.0.1"), false, "loopback")
+    t.eq(origin.public("127.8.8.8"), false, "loopback range")
+    t.eq(origin.public("169.254.169.254"), false, "link local")
+    t.eq(origin.public("224.0.0.1"), false, "multicast")
+    t.eq(origin.public("239.1.2.3"), false, "multicast high")
+    t.eq(origin.public("240.0.0.1"), false, "reserved 240/4")
+    t.eq(origin.public("255.255.255.255"), false, "broadcast")
+    t.eq(origin.public("0.0.0.0"), false, "unspecified")
+    t.eq(origin.public("0.1.2.3"), false, "this network 0/8")
+    t.eq(origin.public("100.64.0.1"), false, "CGNAT low")
+    t.eq(origin.public("100.127.255.254"), false, "CGNAT high")
+    t.eq(origin.public("100.128.0.1"), true, "above CGNAT")
+    t.eq(origin.public("192.0.0.9"), false, "192.0.0.0/24")
+    t.eq(origin.public("192.0.2.9"), false, "TEST-NET-1")
+    t.eq(origin.public("198.18.0.1"), false, "benchmark 198.18/15 low")
+    t.eq(origin.public("198.19.255.255"), false, "benchmark high")
+    t.eq(origin.public("198.20.0.1"), true, "above benchmark")
+    t.eq(origin.public("198.51.100.7"), false, "TEST-NET-2")
+    t.eq(origin.public("203.0.113.9"), false, "TEST-NET-3")
+end)
+
+t.run("public v6", function()
+    t.eq(origin.public("2606:4700::1111"), true, "public")
+    t.eq(origin.public("2620:0:ccc::2"), true, "public")
+    t.eq(origin.public("::1"), false, "loopback")
+    t.eq(origin.public("::"), false, "unspecified")
+    t.eq(origin.public("fe80::1"), false, "link local")
+    t.eq(origin.public("febf::1"), false, "link local high")
+    t.eq(origin.public("fec0::1"), true, "site local deprecated is global unicast for Go parity")
+    t.eq(origin.public("fc00::1"), false, "unique local low")
+    t.eq(origin.public("fd00::1"), false, "unique local high")
+    t.eq(origin.public("ff02::1"), false, "multicast")
+    t.eq(origin.public("2002::16"), false, "6to4")
+    t.eq(origin.public("2001:db8::16"), false, "documentation")
+    t.eq(origin.public("64:ff9b::7f00:1"), false, "NAT64 prefix")
+    t.eq(origin.public("64:ff9b:1::1"), false, "NAT64 explicit prefix")
+    t.eq(origin.public("100::1"), false, "discard only")
+    t.eq(origin.public("::ffff:127.0.0.1"), false, "mapped loopback")
+    t.eq(origin.public("::ffff:10.0.0.1"), false, "mapped RFC 1918")
+    t.eq(origin.public("::ffff:8.8.8.8"), true, "mapped public")
+    t.eq(origin.public("not-an-ip"), false, "garbage fails closed")
+    t.eq(origin.public("192.168.1.1 "), false, "trailing space fails closed")
+end)
+
+t.run("literal resolution", function()
+    local got, why = origin.resolve_checked("8.8.8.8", {})
+    t.eq(got, "8.8.8.8", "public literal passes without a resolver")
+    t.eq(why, nil, "no reason")
+    got, why = origin.resolve_checked("127.0.0.1", {})
+    t.eq(got, nil, "private literal fails without a resolver")
+    t.eq(why, "private or reserved address", "reason")
+    got = origin.resolve_checked("example.invalid", {})
+    t.eq(got, nil, "no resolver configured: names fail closed")
+end)
+
+t.finish("origin_test.lua")
