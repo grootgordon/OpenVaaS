@@ -1,7 +1,6 @@
-// Command openvaas runs the whole platform (MPS with an embedded worker, VOD
-// and the CDN edge) in a single process on one machine. It is the quickest
-// way to get a working video cloud: one binary, one data directory, no
-// external dependencies besides FFmpeg.
+// Command openvaas runs MPS with an embedded worker, VOD and the edge
+// manager in one Go process. The worker uses FFmpeg and ffprobe. By
+// default, the manager starts and supervises OpenResty for playback.
 //
 //	openvaas serve --data ./data
 //

@@ -119,7 +119,13 @@ root 不限。限流器不可用时放行并计 `openvaas_mps_ratelimit_errors_t
 
 ### 2.10 Edge 数据面与多节点
 
-**日志位置**：访问日志是 JSON 行，默认写进程标准输出（容器里即容器日志），可用 `log.access_log` 指定文件；行内没有查询串，`Referer` 只保留 scheme、host 和 path。nginx 错误日志在缓存目录同级的 `run/error.log`。Go 管理进程自身的日志走标准错误，输出与访问日志分开。
+**启动检查**
+
+默认配置下，Go 管理进程启动 OpenResty 并推送初始状态。Edge 的 `GET /healthz` 在状态就绪前返回 HTTP 503 和 `starting`，就绪后返回 HTTP 200 和 `ok`。若持续未就绪，检查管理进程日志和 `run/error.log`。
+
+如果日志出现 `too long path in the unix domain socket`，说明 `run/admin.sock` 或 `run/origin.sock` 的绝对路径超过系统限制。`run` 与 `cache.dir` 同级，新部署可选用较短的缓存目录或一体化 `--data` 路径。macOS 默认临时目录较长，运行本地验证脚本时可临时指定 `TMPDIR=/tmp`，例如 `TMPDIR=/tmp make sdk-smoke`。
+
+**日志位置**：访问日志是 JSON 行，默认写进程标准输出（容器里即容器日志），可用 `log.access_log` 指定文件；行内没有查询串，`Referer` 只保留 scheme、host 和 path。nginx 错误日志在缓存目录同级的 `run/error.log`。独立部署的 `openvaas-edge` 将管理日志写入标准错误。一体化部署的 `openvaas serve` 将管理日志写入标准输出。
 
 **`X-Cache` 取值**：
 

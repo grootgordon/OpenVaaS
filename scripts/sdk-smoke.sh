@@ -4,10 +4,11 @@
 # queries it, and receives the signed completion callback, which it
 # verifies with its own callback verification function.
 #
-#   scripts/sdk-smoke.sh            # all available SDKs
+#   TMPDIR=/tmp scripts/sdk-smoke.sh  # keep OpenResty socket paths short on macOS
 #   scripts/sdk-smoke.sh go python  # only the named ones
 #
-# Requirements: go, ffmpeg. Optional: python3, node 22.6+ (TypeScript is run
+# Requirements: Go, FFmpeg, ffprobe, curl and OpenResty (make openresty).
+# Optional: python3, node 22.6+ (TypeScript is run
 # with type stripping), javac 11+ (the Java SDK is compiled with javac, no
 # build tool needed).
 set -eu

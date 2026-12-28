@@ -1,6 +1,5 @@
-// Package e2e wires the whole platform (MPS with a worker, VOD and the CDN
-// edge) together in one process and drives a video from upload to playback
-// through the edge node.
+// Package e2e runs MPS with a worker, VOD and the edge manager in the test
+// process and drives a video from upload to playback through OpenResty.
 package e2e
 
 import (

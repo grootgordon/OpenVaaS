@@ -30,9 +30,9 @@
   <a href="README.md">English</a>
 </p>
 
-**OpenVaaS 是用 Go 和 FFmpeg 构建的自托管视频平台。** 你可以在自己的服务器或私有云上搭建视频库。视频只需上传一次，平台就能按模板生成多个清晰度版本。用户获得播放授权后，HLS 播放器可根据网速自动切换画质。已有视频库的团队也可以单独部署 **OpenMPS**，直接处理对象存储中的存量文件，无需重新上传。
+**OpenVaaS 是用 Go、FFmpeg 和 OpenResty 构建的自托管视频平台。** 你可以在自己的服务器或私有云上搭建视频库。视频只需上传一次，平台就能按模板生成多个清晰度版本。用户获得播放授权后，HLS 播放器可根据网速自动切换画质。已有视频库的团队也可以单独部署 **OpenMPS**，直接处理对象存储中的存量文件，无需重新上传。
 
-安装 FFmpeg 和 ffprobe，并为 Edge 数据面构建 OpenResty（`make openresty`，产物留在仓库内）后，**一个可执行文件就能启动全部服务和管理控制台**。业务增长后，可以[分开部署各服务](docs/ops/DEPLOY.md)，按转码需求增加 Worker，按播放流量增加 Edge 节点。
+**一条命令即可启动三个服务和内嵌控制台。** 在一体化模式下，Go 进程运行 OpenVOD、OpenMPS 和 [Edge 管理模块](docs/design/EDGE.md)。管理模块负责启动和监管 OpenResty 子进程，播放请求由 OpenResty 处理。业务增长后，可以[分开部署各服务](docs/ops/DEPLOY.md)，按转码需求增加 Worker，按播放流量增加 Edge 节点。
 
 | 业务需求 | 从哪里接入 | 怎么用 |
 |---|---|---|
@@ -46,7 +46,7 @@
 
 ### 用 Docker Compose 运行（推荐）
 
-无需在本地安装 Go 或 FFmpeg。镜像内含 FFmpeg 和 OpenResty（承担播放分发的 nginx + Lua）。在仓库根目录直接启动：
+镜像内含 FFmpeg 和 OpenResty。本机安装 Docker 和 Compose 后，运行以下命令。
 
 ```sh
 git clone https://github.com/grootgordon/OpenVaaS.git
@@ -68,7 +68,7 @@ docker compose -f deploy/quickstart.yaml up --build
 
 ### 用演示脚本验证完整链路
 
-没有现成的 MP4，可以另开一个终端，在仓库根目录运行[演示脚本](scripts/demo.sh)（需要 Python 3）：
+没有现成的 MP4，可以另开一个终端，在仓库根目录运行[演示脚本](scripts/demo.sh)。即使服务运行在容器里，`make demo` 仍需在本机安装 Make、Go 1.26+、FFmpeg 和 Python 3。
 
 ```sh
 OPENVAAS_ENDPOINT=http://127.0.0.1:8080 make demo
@@ -79,14 +79,14 @@ OPENVAAS_ENDPOINT=http://127.0.0.1:8080 make demo
 <details>
 <summary>从源码本地运行（不用 Docker）</summary>
 
-需要 Go 1.26+、Make、FFmpeg 5+ 和 ffprobe。FFmpeg 需要支持 `libx264` 和 `aac` 编码。Edge 数据面还需要 OpenResty。它和 Docker Compose 使用相同的本机端口（8080、8090、8082），两种方式任选一种。
+需要 Go 1.26+、Make、FFmpeg 5+ 和 ffprobe。FFmpeg 需要支持 `libx264` 和 `aac` 编码。构建 OpenResty 所需的工具和依赖见[本地联调](docs/ops/DEPLOY.md#本地联调)。源码运行和 Docker Compose 使用相同的本机端口（8080、8090、8082），两种方式任选一种。
 
 ```sh
 make openresty   # 只需一次：把 OpenResty 构建到 ./bin/openresty，约 5 分钟
 make run
 ```
 
-`make run` 在同一个进程里启动 VOD、MPS 和 Edge。控制台已嵌入可执行文件，SQLite 数据库和媒体文件保存在 `./data`。
+`make run` 会自动启动 OpenResty。SQLite 数据库和媒体文件保存在 `./data`。
 
 </details>
 
@@ -114,7 +114,7 @@ https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt
 
 ## 从云厂商迁移
 
-自托管让你决定视频存在哪里、在哪里处理、谁能观看。相应的基础设施、出口流量和运维成本也由你承担。项目提供 Edge 节点软件：它运行在 OpenResty 上，容器镜像已内置，源码运行时用 `make openresty` 构建。分发网络、域名和 TLS 由部署方负责。
+自托管让你决定视频存在哪里、在哪里处理、谁能观看。相应的基础设施、出口流量和运维成本也由你承担。项目提供 [Edge 节点软件](docs/design/EDGE.md)。分发网络、域名和 TLS 由部署方负责。
 
 | 常见云端概念（阿里云 / 腾讯云 / AWS） | OpenVaaS 对应 |
 |---|---|
@@ -122,7 +122,7 @@ https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt
 | 转码模板组 / MediaConvert Preset | `TemplateGroupId`（如 `standard`） |
 | 异步媒体处理作业（转码 / 截图 / 水印） | `OpenMPS`（`Submit*Job` + 桶名与对象路径） |
 | 回调通知 / EventBridge / MNS | 签名回调 + 失败重试 + 主动轮询 |
-| 私有播放鉴权 + CDN 缓存 | `Edge` 签名校验 + HLS AES-128 |
+| 私有播放鉴权 + CDN 缓存 | `Edge` 校验签名，缓存 HLS 播放列表和分片 |
 
 迁移前请对照[接口清单](docs/api/API-ACTIONS.md)和服务文档核对现有调用、参数和回调格式。
 
