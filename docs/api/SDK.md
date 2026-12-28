@@ -154,7 +154,8 @@ const keys = await identity.listAccessKeys({})
 ```sh
 make gen
 make console
-make sdk-smoke
+make openresty  # 本机尚无 OpenResty 时执行一次
+TMPDIR=/tmp make sdk-smoke  # 缩短 Edge 的 Unix 套接字路径
 ```
 
-`make sdk-smoke` 在本机启动临时服务，使用隔离的演示凭证。需要 Go、FFmpeg、curl。安装 Python 3、Node.js 22.6+ 和 JDK 11+ 后应看到 `4/4`。测试覆盖实际文件上传、视频查询、两端密钥接口、只读拒绝、MPS 作业和签名回调。CI 或发版时应检查运行数量和跳过项。
+`make sdk-smoke` 在本机启动包含 Edge 的临时一体化服务，使用隔离的演示凭证。需要 Go、FFmpeg、ffprobe、curl 和 [OpenResty](../ops/DEPLOY.md#本地联调)。安装 Python 3、Node.js 22.6+ 和 JDK 11+ 后应看到 `4/4`。测试覆盖实际文件上传、视频查询、两端密钥接口、只读拒绝、MPS 作业和签名回调。CI 或发版时应检查运行数量和跳过项。

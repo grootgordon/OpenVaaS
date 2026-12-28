@@ -2,8 +2,8 @@
 #
 #   make build     build every binary into ./bin
 #   make openresty build OpenResty for the edge data plane into ./bin/openresty
-#   make test      run all tests (needs ffmpeg for the integration tests)
-#   make run       start the whole platform in one process (quickstart)
+#   make test      run tests (full integration coverage needs FFmpeg and OpenResty)
+#   make run       start the platform with a supervised OpenResty child (quickstart)
 #   make demo      run the end-to-end demo against a running platform
 
 GO ?= go

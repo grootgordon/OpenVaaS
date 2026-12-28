@@ -36,7 +36,7 @@
 
 前端使用 React、TypeScript、Ant Design 6 和 Vite。[内嵌资源](../../web/console/static)随 Go 二进制交付，播放器使用随包提供的 hls.js 或浏览器原生 HLS。运行服务无需安装 Node.js。
 
-在仓库根目录启动 `make run`。另一个终端使用 Node.js 24 运行以下命令。
+在仓库根目录运行 `make run` 启动后端。首次从源码运行前先执行 `make openresty`，构建依赖见[本地联调](DEPLOY.md#本地联调)。另一个终端使用 Node.js 24 运行以下命令。
 
 ```sh
 cd web/console

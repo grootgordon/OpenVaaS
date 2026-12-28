@@ -6,7 +6,7 @@
 
 | 阶段 | 运行方式 | 通过条件 |
 |---|---|---|
-| 开发者体验 | `make run`，另一终端 `make demo` | 生成样片、转码、播放主清单与分片、第二次缓存命中、无签名 403 |
+| 开发者体验 | 首次从源码运行先执行 `make openresty`，再执行 `make run`，另一终端执行 `make demo` | 生成样片、转码、播放主清单与分片、第二次缓存命中、无签名 403 |
 | 集团内部试点 | 按[部署指南](DEPLOY.md)拆分 VOD、MPS、Worker 和 Edge，接入专用身份库、私有对象存储、业务域名 | 两个独立业务账号完成隔离、上传、回调、停用和恢复演练 |
 | 外部业务 | 在试点基础上验证公网 HTTPS、网络隔离、配额、风控、容量、容灾和支持流程 | 目标环境的镜像、域名、链路、告警、压力和回滚均有实测结果，并由运维和业务方共同确认 |
 
@@ -54,7 +54,7 @@
 1. 停止新写入并排空在途上传、转码、截图和回调。备份身份库、MPS、VOD、对象存储、主密钥和配置，记录旧版本镜像及恢复方法。在隔离副本上先演练迁移。分别使用老身份库的实例须先核对并合并账号和密钥归属。
 2. 核查 `vod_tenant_settings` 中同一 `(store, bucket)` 是否属于多个账号。新唯一索引会拒绝这种数据。先完成分桶和对象核对，避免直接修改桶名丢失引用。历史使用共享桶的部署须单独安排迁移。
 3. 身份迁移 `0003` 为现存账号回填永久 ID 记录，之后删除的 ID 不再分配。历史已删除的 ID 无法仅从当前身份库还原。开通新账号前，根据历史账号台账、备份和各服务导出的归属清单核对并在身份库 `tenant_ids` 中保留已使用的 ID，避免旧资源被重新归属。
-4. VOD 迁移 `0002` 至 `0006` 增加审计、桶归属、拉取认领、上传后处理记录及分片清单。先启动一个实例执行迁移，核对日志与结构后再恢复流量。已完成的旧上传不会自动补建探测任务。检查旧播放域名、原模板和回调配置，保留必要的 DNS 记录。
+4. VOD 迁移 `0002` 至 `0006` 增加审计、桶归属、拉取认领、上传后处理记录及分片清单。`0007` 增加按节点记录的 Edge 任务确认和用量统计。按[部署指南](DEPLOY.md#5-升级与排空)准备 OpenResty，确保每个 Edge 节点的 `node_id` 唯一。先启动一个实例执行迁移，核对日志与结构后再恢复流量。已完成的旧上传不会自动补建探测任务。检查旧播放域名、原模板和回调配置，保留必要的 DNS 记录。
 5. 升级失败先停止新写入并保存现场。使用配套的旧版本和同一恢复点的数据库、配置、密钥及对象快照恢复，隔离升级后写入的对象与任务。重验登录、旧视频播放和新增样片后再切换流量。MySQL 的 DDL 可能部分提交，不能假设旧程序可直接覆盖新库运行。
 
 ### 跨版本演练
@@ -62,9 +62,10 @@
 在仓库根目录准备受信任的上一个版本一体化程序，并构建候选版本。使用支持 `serve` 和本机演示凭证的版本。演练只使用临时目录、回环端口和示例视频。默认使用 SQLite。也可以加 `--mysql` 启动独立的本机 MySQL，通过私有 Unix 套接字连接，禁用 MySQL 网络监听。此路径需要 `mysql` 客户端和 `mysqld`，可用 `MYSQLD_BIN`、`MYSQLD_BASEDIR` 指定安装位置。两种模式均不读取现网账号和业务数据。
 
 ```sh
+make openresty  # 本机尚无 OpenResty 时执行一次
 make build
-PYTHONPATH=sdk/python python3 scripts/verify-upgrade.py /path/to/previous/openvaas ./bin/openvaas
-PYTHONPATH=sdk/python python3 scripts/verify-upgrade.py --mysql /path/to/previous/openvaas ./bin/openvaas
+TMPDIR=/tmp PYTHONPATH=sdk/python python3 scripts/verify-upgrade.py /path/to/previous/openvaas ./bin/openvaas
+TMPDIR=/tmp PYTHONPATH=sdk/python python3 scripts/verify-upgrade.py --mysql /path/to/previous/openvaas ./bin/openvaas
 ```
 
 [演练脚本](../../scripts/verify-upgrade.py)先用旧版开通业务、上传一个视频并保留一个未完成的分片上传。服务和数据库干净停机后复制数据目录。新版只操作副本，检查旧密钥、签名播放、跨版本分片、账号分配和重启后的停用状态。最后由旧程序打开原始备份，检查 HLS、缓存和待上传记录。部署环境还应使用实际 MySQL 版本、对象存储和密钥管理方式演练恢复。

@@ -1,16 +1,16 @@
 # OpenVaaS 部署文档
 
 > 点播上线前完成[业务交付、升级和回退检查](VOD-DELIVERY.md)。日常处置见 [OPERATIONS.md](OPERATIONS.md)，SDK 用法见 [SDK.md](../api/SDK.md)。
-> 配置项的完整定义以 `internal/mps/server.go` 的 `Config`、`internal/vod/config.go` 为准；
+> 配置项的完整定义以 `internal/mps/server.go`、`internal/vod/config.go` 和 `internal/edge/config.go` 中的 `Config` 为准；
 > 容器配置样例见 `deploy/config/*.yaml`。
 
 ## 1. 部署形态
 
 | 形态 | 适用 | 依赖 | 启动 |
 |---|---|---|---|
-| 一体化进程 | 开发、演示、单机小规模 | FFmpeg | `openvaas serve --data ./data` |
+| 一体化部署 | 开发、演示、单机小规模 | FFmpeg、ffprobe、OpenResty | `openvaas serve --data ./data` |
 | 容器拓扑（compose） | 部署环境 | Docker / Podman | `docker compose -f deploy/docker-compose.yaml up --build` |
-| 分进程自建 | 生产 | MySQL、Redis、S3 兼容存储、FFmpeg | 见 3.3 |
+| 分进程自建 | 生产 | MySQL、Redis、S3 兼容存储、FFmpeg、ffprobe、OpenResty（Edge 节点） | 见 3.3 |
 
 容器拓扑里的角色：
 
@@ -25,14 +25,16 @@
 ## 2. 快速开始（一体化）
 
 ```bash
-make openresty                          # 首次运行前构建边缘数据面，约 5 分钟
-make build
-./bin/openvaas serve --data ./data          # VOD :8080、MPS :8090、边缘 :8082
-./scripts/demo.sh                            # 上传 → 转码 → 经边缘播放
-make sdk-smoke                               # 四个 SDK 的冒烟
+# 终端一
+make openresty  # 首次从源码运行前构建，约 5 分钟
+make run        # VOD :8080、MPS :8090、Edge :8082
+
+# 终端二
+make demo                  # 上传 → 转码 → 经边缘播放
+TMPDIR=/tmp make sdk-smoke # 四个 SDK 的冒烟
 ```
 
-边缘数据面运行在 OpenResty（nginx + LuaJIT）上。首次运行前执行 `make openresty`：从源码构建约 5 分钟，产物在 `./bin/openresty`，不在仓库外安装。找不到 OpenResty 时边缘启动失败并提示构建命令，需要 OpenResty 的集成测试跳过。`make run`、`make demo` 和 `make test` 在该构建存在时自动把它传给边缘进程。
+`make run` 构建并执行 `./bin/openvaas serve --data ./data`。Go 主进程运行 VOD、MPS 和 Edge 管理模块，后者负责启动和监管 OpenResty（nginx + LuaJIT）子进程。`make demo` 连接已启动的服务，`make sdk-smoke` 另起临时实例，指定较短的 `TMPDIR` 可避免 [Unix 套接字路径过长](OPERATIONS.md#210-edge-数据面与多节点)。找不到 OpenResty 时，默认配置下的一体化服务启动失败，依赖 OpenResty 的集成测试会跳过。
 
 一体化模式默认只监听回环地址，使用 SQLite、本地文件系统、进程内 Nonce 与限流、数据库轮询分发（`dispatch.mode=db`）。VOD 与 MPS 控制台分别位于 `http://127.0.0.1:8080/console/` 和 `http://127.0.0.1:8090/console/`。新建账号使用 `play-<uid>.localhost:8082`。
 
@@ -46,13 +48,13 @@ make sdk-smoke                               # 四个 SDK 的冒烟
 
 | 命令 | 本机依赖与覆盖范围 |
 |---|---|
-| `make openresty` | C 编译器、GNU make、Perl，以及 PCRE2 和 OpenSSL 开发头文件（macOS 用 Homebrew 的 `openssl@3` 和 `pcre2`）。构建边缘数据面用的 OpenResty 到 `./bin/openresty`。 |
+| `make openresty` | C 编译器、GNU make、Perl，以及 PCRE2、OpenSSL 和 zlib 开发头文件（macOS 用 Homebrew 的 `openssl@3` 和 `pcre2`）。构建边缘数据面用的 OpenResty 到 `./bin/openresty`。 |
 | `make test-minio` | `minio` 或 `MINIO_BIN` 指定的路径。启动临时对象存储并跑回归。 |
 | `make test-mysql` | `mysqld` 或 `MYSQLD_BIN` 指定的路径，以及 `mysql` 客户端。也可用 `OPENVAAS_TEST_MYSQL_DSN` 连接有建库和删库权限的专用测试实例。 |
 | `make test-redis` | `redis-server`。验证队列分发、对账、故障恢复与跨副本签名防重放。 |
-| [`./scripts/verify-topology.sh`](../../scripts/verify-topology.sh) | 使用 Python 3 和仓库 SDK 开通两个账号，运行上述依赖和应用进程，验证隔离、停用、上传、转码、回调、封面和边缘播放。只验证宿主机进程。 |
+| [`./scripts/verify-topology.sh`](../../scripts/verify-topology.sh) | 需要本机 OpenResty。临时目录较长时用 `TMPDIR=/tmp ./scripts/verify-topology.sh`。使用 Python 3 和仓库 SDK 开通两个账号，运行上述依赖和应用进程，验证隔离、停用、上传、转码、回调、封面和边缘播放。只验证宿主机进程。 |
 
-**持续联调**使用独立的本地目录，保留数据库、对象和配置。先启动本机 MySQL，为开发账号准备专用库。设置 `OPENVAAS_MYSQL_DSN` 指向该库，并在两个终端中设置相同的 `OPENVAAS_S3_ACCESS_KEY` 和 `OPENVAAS_S3_SECRET_KEY`。
+**持续联调**使用独立的本地目录，保留数据库、对象和配置。如本机尚无 OpenResty，先运行 `make openresty`。启动本机 MySQL，为开发账号准备专用库。设置 `OPENVAAS_MYSQL_DSN` 指向该库，并在两个终端中设置相同的 `OPENVAAS_S3_ACCESS_KEY` 和 `OPENVAAS_S3_SECRET_KEY`。
 
 ```sh
 # 终端一
@@ -127,6 +129,8 @@ Edge 镜像内含 OpenResty，宿主机无需单独构建。节点标识 `node_i
 | `OPENVAAS_DISPATCH_MODE` | `db` | `queue`：分发器把作业 ID 放进 Redis 队列，worker 按 ID 认领；限流与 Nonce 同时改用 Redis |
 
 ### 3.3 分进程自建（生产）
+
+在 Edge 主机上安装 OpenResty。若安装在自定义路径，可用 `edge.yaml` 的 `server.openresty` 指定可执行文件。`openvaas-edge` 自行启动和监管 OpenResty，无需另起 nginx 服务。独立部署 OpenMPS 无需 OpenResty。
 
 ```bash
 # 控制面（单实例：后台循环都在这里）
@@ -250,7 +254,7 @@ Edge（`edge.yaml`）的关键字段，以 `internal/edge` 的 `Config` 为准�
   空闲后置 `Drained` 并退出；第二个信号立即中止在跑的作业（改回排队）。滚动升级逐个排空即可。
 - **控制面**：后台循环单实例，升级时短暂不可用（队列里的 ID 还在，worker 继续取；对账兜底）。
   API 多副本时逐个重启。
-- **Edge**：首次启动新版前先安装 OpenResty（`make openresty` 或发行版包）。`domains.json`、`state.json` 和 `usage.json` 会从旧缓存目录复制到新的运行目录，域名配置、任务游标与用量计数保留；旧缓存目录里的 `.obj` / `.meta` 缓存文件不再使用，可手动删除。回退时把 `engine` 改回 `embedded` 即可恢复上一代 Go 数据面。
+- **Edge**：宿主机直接运行 Edge 时，首次启动新版前先安装 OpenResty（`make openresty` 或发行版包）。容器镜像已内置。`domains.json`、`state.json` 和 `usage.json` 会从旧缓存目录复制到新的运行目录，域名配置、任务游标与用量计数保留；旧缓存目录里的 `.obj` / `.meta` 缓存文件不再使用，可手动删除。回退时把 `engine` 改回 `embedded` 即可恢复上一代 Go 数据面。
 - **数据库**升级前备份身份库、业务库、对象、配置和主密钥。部分版本会增加唯一约束或调整列类型。先在隔离副本上运行迁移，按[回退指南](VOD-DELIVERY.md#升级和回退)验证恢复流程。
 
 ## 6. 验收清单

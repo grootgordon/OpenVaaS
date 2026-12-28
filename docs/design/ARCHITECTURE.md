@@ -28,7 +28,7 @@
                           ▼                  ▼                   ▼
                  ┌─────────────────┐  ┌──────────────┐  ┌──────────────────┐
                  │     openvod     │  │ 上传网关      │  │  openvaas-edge   │
-                 │  媒资/编排/播放   │  │ (vod 内置)    │  │ Go管理+openresty │
+                 │  媒资/编排/播放   │  │ (vod 内置)    │  │ Go管理+OpenResty │
                  │  CDN 控制面/租户  │  └──────┬───────┘  └────────┬─────────┘
                  └───────┬─────────┘         │                   │ 回源
           签名 API       │                   │                   │
@@ -58,7 +58,7 @@
 
 - MPS 不知道 VOD 的存在。它眼里只有「租户、桶、对象、模板、作业」。
 - VOD 通过 **MPS 的 OpenAPI**（服务账号 + `TenantId` 委派）提交作业，通过 **签名 Webhook + 定时对账** 拿结果，不依赖进程内调用。
-- Edge 只认「域名 → 租户桶」和域名配置，配置从 VOD 控制面拉取并落盘；VOD 挂了 Edge 继续用本地配置和缓存服务。Edge 进程内部分为 Go 管理进程与 OpenResty 数据面：管理进程持有配置轮询、任务和用量循环，nginx 子进程承担请求热路径；管理进程不可达时数据面用内存中的状态镜像和缓存继续服务，见 [ADR 0037](../adr/0037-openresty-edge.md)。
+- Edge 的 Go 管理进程从 VOD 控制面拉取并保存域名配置，执行刷新和预热任务，定期上报用量。管理进程默认启动并监管 OpenResty 子进程，由 OpenResty 处理播放请求。VOD 不可达时，Edge 继续使用本地配置和缓存服务。见 [ADR 0037](../adr/0037-openresty-edge.md)。
 - MPS 和 VOD 联用时共享身份库，业务表由各自服务维护。两套业务表可以位于同一个 MySQL 实例。各组件使用同一套对象存储抽象。见 [ADR 0031](../adr/0031-mps-vod-boundary.md)。
 
 ---
@@ -67,17 +67,17 @@
 
 | 层次 | 选型 | 理由 |
 |---|---|---|
-| 语言 | **Go 1.26+** | 云原生基础设施事实标准；单二进制、并发与进程控制好、招聘容易 |
-| HTTP | 标准库 `net/http`（1.22 增强路由） | RPC 路由本来就薄，不引框架 |
+| VOD、MPS 和 Edge 管理进程 | **Go 1.26+** | 支持并发任务调度和子进程管理 |
+| API 服务 | 标准库 `net/http`（1.22 增强路由） | RPC 路由本来就薄，不引框架 |
 | 媒体处理 | **FFmpeg / ffprobe 5.x+**（libx264 / x265 / aac） | 业界事实标准，命令行可组合、易隔离和观测 |
-| 边缘分发 | **OpenResty**（nginx + LuaJIT），Go 管理进程渲染配置并监督 | 缓存热路径留在 nginx C 实现（sendfile、共享内存索引、并发回源合并、原生条件与 Range 请求），Lua 只做每次请求一次的路由与鉴权决策 |
+| 边缘分发 | **OpenResty**（nginx + LuaJIT），Go 管理进程渲染配置并监督 | 缓存热路径留在 nginx C 实现（sendfile、共享内存索引、并发回源合并、原生条件与 Range 请求），Lua 负责路由、鉴权、缓存键计算和播放列表改写 |
 | 对象存储 | 自研 `ObjectStore` 接口 + **本地 FS** / **S3**（minio-go） | 零依赖上手；生产接 MinIO / Ceph / 阿里云 OSS / AWS S3 |
 | 数据库 | SQLite（本地快速启动）与 MySQL（联调、部署） | 两套迁移结构同步，应用层维护关联，禁止外键 |
 | 配置 | YAML + 环境变量展开 | 运维习惯 |
 | 日志 / 指标 | `log/slog` 结构化 JSON；自研 Prometheus 文本暴露 | 标准库，不引依赖 |
 | 前端 | MPS 和 VOD 共用 Ant Design、React、TypeScript、Vite 控制台和会话网关 | 静态资源嵌入 Go 二进制，运行时无需 Node.js |
 | 部署 | 多阶段 Dockerfile + docker-compose（快速上手配置 / 外部 S3 配置） | 本地/测试一键；生产可上 K8s |
-| 测试 | `go test`；集成测试跑真实 FFmpeg；S3 用进程内 gofakes3 | 不依赖外部服务即可回归 |
+| 测试 | `go test`；集成测试运行真实 FFmpeg 和 OpenResty，S3 用进程内 gofakes3 | 缺少 OpenResty 时跳过依赖它的测试 |
 
 **为什么是 Go**：转码服务本质是「进程编排 + IO 密集 + 长任务」，goroutine、context 取消、exec 进程控制非常合适。
 
@@ -114,7 +114,7 @@
 
 ### 4.4 openvaas-edge（平台共用的边缘节点）
 
-进程分两层，见 [ADR 0037](../adr/0037-openresty-edge.md)。**Go 管理进程**负责配置解析、控制面轮询（域名、任务、用量）、状态落盘（域名配置、任务游标与刷新代数、用量计数）、渲染 `nginx.conf`，并把 OpenResty 作为子进程启动、监督和重启。**OpenResty 数据面**承担请求热路径：nginx `proxy_cache` 提供磁盘缓存、并发回源合并、LRU 淘汰、条件与 Range 请求；Lua 在 rewrite 阶段按 `Host` 路由域名 → 租户桶，执行 URL 鉴权（A / B / C）、Referer 黑白名单、TTL 规则与缓存键计算，在输出过滤阶段补响应头。开启 URL 鉴权时，HLS 播放列表经缓冲子请求改写子 URI 并校验 `auth_path` 作用域。刷新 / 预热任务由管理进程执行：刷新递增缓存键代数，预热经 admin 套接字发起。访问日志为 JSON 行（不含查询串），按小时用量上报 VOD。请求阶段、缓存键、代数刷新、admin 接口与 nginx 配置规则的机制细节见[边缘数据面](EDGE.md)。
+Edge 默认由两个部分组成，见 [ADR 0037](../adr/0037-openresty-edge.md)。**Go 管理进程**负责配置解析、控制面轮询（域名、任务、用量）、状态落盘（域名配置、任务游标与刷新代数、用量计数）、渲染 `nginx.conf`，并把 OpenResty 作为子进程启动、监督和重启。**OpenResty 数据面**承担请求热路径：nginx `proxy_cache` 提供磁盘缓存、并发回源合并、LRU 淘汰、条件与 Range 请求；Lua 在 rewrite 阶段按 `Host` 路由域名 → 租户桶，执行 URL 鉴权（A / B / C）、Referer 黑白名单、TTL 规则与缓存键计算，在输出过滤阶段补响应头。开启 URL 鉴权时，HLS 播放列表经缓冲子请求改写子 URI 并校验 `auth_path` 作用域。刷新 / 预热任务由管理进程执行：刷新递增缓存键代数，预热经 admin 套接字发起。访问日志为 JSON 行（不含查询串），按小时用量上报 VOD。请求阶段、缓存键、代数刷新、admin 接口与 nginx 配置规则的机制细节见[边缘数据面](EDGE.md)。
 
 ### 4.5 共享基础包 `pkg/`
 
@@ -162,6 +162,7 @@ vod_images / vod_attached_files
 vod_upload_sessions / vod_url_upload_jobs / vod_ingest_jobs
 vod_transcode_template_groups / vod_watermarks
 vod_domains ──< vod_domain_configs / vod_edge_tasks / vod_domain_usage
+vod_edge_tasks ──< vod_edge_task_acks
 vod_refresh_tasks
 vod_callbacks / vod_usage_daily / vod_operation_logs
 ```
@@ -281,7 +282,7 @@ MPS 和 VOD 的 API 进程通过 `GET /api/actions` 提供当前动作和权限�
 - **回调 + 对账**：VOD 依赖 MPS Webhook，同时每 30 秒轮询超过 20 秒未完成的任务做兜底；回调处理幂等。
 - **回调重试**：指数退避，落库可观测，超过上限放弃。
 - **租户开通幂等**：桶、MPS 流水线、默认域名、默认模板组每一步都可重复执行；MPS 不可用时开通会推迟到下次请求。
-- **Edge 高可用**：域名配置（`domains.json`）、任务游标与刷新代数（`state.json`）、用量计数（`usage.json`）落盘；控制面不可达时继续用本地配置和缓存服务。OpenResty 意外退出时，管理进程按 1s、2s、4s……（上限 30s）退避重启并重推状态，连续十次失败才结束进程；管理进程停止期间数据面用内存状态镜像和缓存继续应答，源站故障时按 `cache.serve_stale` 返回过期副本。数据面未确认的状态推送（域名配置、刷新代数）标记为待推送，在下一次同步时重试。
+- **Edge 高可用**：域名配置（`domains.json`）、任务游标与刷新代数（`state.json`）、用量计数（`usage.json`）落盘；控制面不可达时继续用本地配置和缓存服务。OpenResty 意外退出时，管理进程按 1s、2s、4s……（上限 30s）退避重启并重推状态，连续十次失败才结束进程；源站故障时按 `cache.serve_stale` 返回过期副本。管理进程短暂阻塞时，OpenResty 仍可使用内存中的状态和缓存应答。Linux 上管理进程退出会触发内核向 OpenResty 子进程发送 `SIGTERM`。数据面未确认的状态推送（域名配置、刷新代数）标记为待推送，在下一次同步时重试。
   刷新 / 预热任务先执行再确认，游标只在确认成功后推进，所以重复执行是安全的。
 
 ---

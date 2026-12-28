@@ -30,9 +30,9 @@
   <a href="README.zh-CN.md">简体中文</a>
 </p>
 
-**OpenVaaS is a self-hosted video platform built with Go and FFmpeg.** Run a complete video library on your own servers or private cloud. Upload a video once, transcode it into multiple resolutions, and deliver signed adaptive HLS streams to authorized viewers. If you already own a video library or object storage pipeline, deploy **OpenMPS** standalone to process existing files in S3-compatible buckets without re-uploading.
+**OpenVaaS is a self-hosted video platform built with Go, FFmpeg, and OpenResty.** Run a complete video library on your own servers or private cloud. Upload a video once, transcode it into multiple resolutions, and deliver signed adaptive HLS streams to authorized viewers. If you already own a video library or object storage pipeline, deploy **OpenMPS** standalone to process existing files in S3-compatible buckets without re-uploading.
 
-With FFmpeg, ffprobe, and OpenResty for the Edge data plane (`make openresty` builds it inside the repository), **a single binary runs all three services and the embedded web console**. As traffic grows, [deploy each service separately](docs/ops/DEPLOY.md)—scaling FFmpeg workers for transcoding and Edge nodes for playback bandwidth.
+**One command starts all three services and the embedded web console.** In the all-in-one deployment, a Go process runs OpenVOD, OpenMPS, and the [Edge manager](docs/design/EDGE.md). The manager starts and supervises OpenResty, which handles playback requests. As traffic grows, [deploy each service separately](docs/ops/DEPLOY.md)—scaling FFmpeg workers for transcoding and Edge nodes for playback bandwidth.
 
 | Goal | Start with | How it works |
 |---|---|---|
@@ -46,7 +46,7 @@ With FFmpeg, ffprobe, and OpenResty for the Edge data plane (`make openresty` bu
 
 ### Run with Docker Compose (recommended)
 
-No local Go or FFmpeg setup required. The image carries FFmpeg and OpenResty, the nginx with Lua that serves playback. Run from the repository root:
+The image includes FFmpeg and OpenResty. With Docker and Compose installed, run the following commands.
 
 ```sh
 git clone https://github.com/grootgordon/OpenVaaS.git
@@ -68,7 +68,7 @@ Stop with `docker compose -f deploy/quickstart.yaml down` (data persists in the 
 
 ### Verify the full pipeline with the demo script
 
-Don't have an MP4 handy? Open another terminal and run the [demo script](scripts/demo.sh) (requires Python 3):
+Don't have an MP4 handy? Run the [demo script](scripts/demo.sh) in a second terminal. Even with Compose, the script runs on the host, where `make demo` needs Make, Go 1.26+, FFmpeg, and Python 3.
 
 ```sh
 OPENVAAS_ENDPOINT=http://127.0.0.1:8080 make demo
@@ -79,14 +79,14 @@ It generates a 6-second clip, uploads it, waits for transcoding, and fetches the
 <details>
 <summary>Run from source (without Docker)</summary>
 
-Requires Go 1.26+, Make, FFmpeg 5+, and ffprobe (with `libx264` and `aac` encoders), plus OpenResty for the Edge data plane. Compose and `make run` bind the same loopback ports (8080, 8090, 8082), so run one at a time.
+Install Go 1.26+, Make, FFmpeg 5+ (with `libx264` and `aac`), and ffprobe. For OpenResty, see the [build prerequisites](docs/ops/DEPLOY.md#本地联调). Compose and `make run` bind the same loopback ports (8080, 8090, 8082), so run one at a time.
 
 ```sh
 make openresty   # once: builds OpenResty into ./bin/openresty (about 5 minutes)
 make run
 ```
 
-`make run` starts VOD, MPS, and Edge in a single process with the embedded console. SQLite databases and media files live under `./data`.
+`make run` starts OpenResty automatically. SQLite databases and media files live under `./data`.
 
 </details>
 
@@ -114,7 +114,7 @@ https://raw.githubusercontent.com/grootgordon/OpenVaaS/main/llms.txt
 
 ## Migrating from Cloud VOD / MPS
 
-Self-hosting gives you control over where videos live, where transcoding runs, and who can watch them—in exchange for owning infrastructure, storage egress, and operations. OpenVaaS provides the Edge node software: it runs on OpenResty, which the container image carries and `make openresty` builds for a source checkout. You bring the delivery network, domains, and TLS.
+Self-hosting gives you control over where videos live, where transcoding runs, and who can watch them—in exchange for owning infrastructure, storage egress, and operations. OpenVaaS provides the [Edge node software](docs/design/EDGE.md). You bring the delivery network, domains, and TLS.
 
 | Cloud concept (AWS / Alibaba Cloud / Tencent Cloud) | OpenVaaS equivalent |
 |---|---|
@@ -122,7 +122,7 @@ Self-hosting gives you control over where videos live, where transcoding runs, a
 | Transcoding preset / template group | `TemplateGroupId` (e.g., `standard`) |
 | Async media jobs (transcode, snapshot, watermark) | `OpenMPS` (`Submit*Job` by bucket & object path) |
 | Job callbacks / EventBridge / MNS | Signed callbacks with retry + periodic status polling |
-| Signed playback URL + CDN edge cache | `Edge` signature verification + HLS AES-128 |
+| Signed playback URL + CDN edge cache | `Edge` verifies signatures and caches HLS playlists and segments. |
 
 Before migrating, compare your existing API calls, parameters, and callback payloads against the [action index](docs/api/API-ACTIONS.md) and service guides.
 
